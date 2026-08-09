@@ -62,7 +62,7 @@ if [[ -f "${ARCHIVE}.sig" ]]; then
 fi
 install -m 644 "$LATEST_JSON" "$UPDATES_DIR/latest.json"
 
-PUBLIC_BASE="${EITAN_UPDATER_ENDPOINT:-https://buzz.aviz.co.il/assets/desktop-updates/latest.json}"
+PUBLIC_BASE="${EITAN_UPDATER_ENDPOINT:-https://updates.aviz.co.il/assets/desktop-updates/latest.json}"
 PUBLIC_BASE="${PUBLIC_BASE%/latest.json}"
 
 echo "==> Published to $UPDATES_DIR"
