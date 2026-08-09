@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Build an unsigned Eitan Medical macOS desktop DMG.
+# Build an unsigned Eitan Medical macOS desktop DMG with Tauri auto-updater.
 #
 # Usage:
 #   ./scripts/build-eitan-desktop.sh
+#   EITAN_PUBLISH_UPDATES=1 ./scripts/build-eitan-desktop.sh
 #
 # Environment:
-#   EITAN_MESH_LLM=1   include mesh-llm (Share Compute; much slower build)
-#
+#   EITAN_MESH_LLM=1              include mesh-llm (Share Compute; much slower build)
+#   EITAN_UPDATER_KEY             private key path (default: ~/.atrium/eitan-buzz-tauri-updater.key)
+#   EITAN_UPDATER_ENDPOINT        public latest.json URL (default: buzz.aviz.co.il/assets/desktop-updates/latest.json)
+#   EITAN_PUBLISH_UPDATES=1       copy latest.json + archive to BUZZ_WEB_DIR/desktop-updates/
+#   BUZZ_WEB_DIR                  live relay web root (default: from ~/.buzz/relay.env)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,12 +21,37 @@ if [[ -f "$ROOT/bin/activate-hermit" ]]; then
   . "$ROOT/bin/activate-hermit"
 fi
 
+EITAN_UPDATER_KEY="${EITAN_UPDATER_KEY:-$HOME/.atrium/eitan-buzz-tauri-updater.key}"
+EITAN_UPDATER_ENDPOINT="${EITAN_UPDATER_ENDPOINT:-https://buzz.aviz.co.il/assets/desktop-updates/latest.json}"
+
+if [[ ! -f "$EITAN_UPDATER_KEY" ]]; then
+  echo "error: updater private key not found at $EITAN_UPDATER_KEY" >&2
+  echo "       Generate with: (cd desktop && pnpm tauri signer generate -w \"$EITAN_UPDATER_KEY\" --ci)" >&2
+  exit 1
+fi
+if [[ ! -f "${EITAN_UPDATER_KEY}.pub" ]]; then
+  echo "error: updater public key not found at ${EITAN_UPDATER_KEY}.pub" >&2
+  exit 1
+fi
+
+export TAURI_SIGNING_PRIVATE_KEY
+TAURI_SIGNING_PRIVATE_KEY="$(tr -d '\n' < "$EITAN_UPDATER_KEY")"
+export TAURI_SIGNING_PRIVATE_KEY_PATH="$EITAN_UPDATER_KEY"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-}"
+export BUZZ_UPDATER_PUBLIC_KEY
+BUZZ_UPDATER_PUBLIC_KEY="$(tr -d '\n' < "${EITAN_UPDATER_KEY}.pub")"
+export BUZZ_UPDATER_ENDPOINT="$EITAN_UPDATER_ENDPOINT"
+
 export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-wss://buzz.aviz.co.il}"
 export BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1
 
+VERSION="$(node -p "JSON.parse(require('fs').readFileSync('desktop/src-tauri/tauri.conf.json','utf8')).version")"
+
 echo "==> Eitan desktop build"
+echo "    version: $VERSION"
 echo "    relay: $BUZZ_RELAY_URL"
 echo "    auto-connect default relay: yes"
+echo "    updater endpoint: $BUZZ_UPDATER_ENDPOINT"
 
 echo "==> Building sidecars (release)"
 cargo build --release \
@@ -44,24 +73,67 @@ else
   echo "==> mesh-llm skipped (chat client only; set EITAN_MESH_LLM=1 to include Share Compute)"
 fi
 
-echo "==> Building desktop DMG (unsigned)"
+echo "==> Writing release updater config"
+(
+  cd desktop
+  node scripts/build-release-config.mjs
+)
+
+echo "==> Building desktop DMG + updater artifacts (unsigned app bundle)"
 (
   cd desktop
   if ((${#FEATURES[@]})); then
-    pnpm tauri build --verbose --no-sign "${FEATURES[@]}"
+    pnpm tauri build --verbose --no-sign --config src-tauri/tauri.release.conf.json "${FEATURES[@]}"
   else
-    pnpm tauri build --verbose --no-sign
+    pnpm tauri build --verbose --no-sign --config src-tauri/tauri.release.conf.json
   fi
 )
 
 BUNDLE_DIR="$ROOT/desktop/src-tauri/target/release/bundle"
+MACOS_DIR="$BUNDLE_DIR/macos"
 DMG="$(find "$BUNDLE_DIR/dmg" -name '*.dmg' -type f 2>/dev/null | head -1 || true)"
 if [[ -z "$DMG" ]]; then
   echo "error: no DMG found under $BUNDLE_DIR/dmg" >&2
   exit 1
 fi
 
+ARCHIVE="$(find "$MACOS_DIR" -name '*.tar.gz' ! -name '*.sig' -type f 2>/dev/null | head -1 || true)"
+if [[ -z "$ARCHIVE" ]]; then
+  echo "error: no updater .tar.gz found under $MACOS_DIR" >&2
+  exit 1
+fi
+
+ARCHIVE_BASE="Eitan.Buzz_${VERSION}_aarch64.app.tar.gz"
+RENAMED_ARCHIVE="$MACOS_DIR/$ARCHIVE_BASE"
+if [[ "$(basename "$ARCHIVE")" != "$ARCHIVE_BASE" ]]; then
+  mv "$ARCHIVE" "$RENAMED_ARCHIVE"
+  if [[ -f "${ARCHIVE}.sig" ]]; then
+    mv "${ARCHIVE}.sig" "${RENAMED_ARCHIVE}.sig"
+  fi
+  ARCHIVE="$RENAMED_ARCHIVE"
+fi
+
+SIG="${ARCHIVE}.sig"
+if [[ ! -f "$SIG" ]]; then
+  echo "==> Signing updater archive"
+  (cd "$ROOT/desktop" && pnpm tauri signer sign "$ARCHIVE")
+fi
+
+PUBLIC_ARCHIVE_URL="${EITAN_UPDATER_ENDPOINT%/latest.json}/${ARCHIVE_BASE}"
+LATEST_JSON="$MACOS_DIR/latest.json"
+bash "$ROOT/desktop/scripts/generate-oss-latest-json.sh" "$VERSION" \
+  "darwin-aarch64:${SIG}:${PUBLIC_ARCHIVE_URL}" > "$LATEST_JSON"
+
 echo ""
 echo "==> DMG ready: $DMG"
+echo "    Updater archive: $ARCHIVE"
+echo "    Updater manifest: $LATEST_JSON"
 echo "    Install: open the DMG, drag Eitan Buzz to Applications."
 echo "    Gatekeeper: unsigned build — Right-click the app → Open on first launch."
+
+if [[ "${EITAN_PUBLISH_UPDATES:-0}" == "1" ]]; then
+  echo "==> Publishing updater artifacts"
+  EITAN_UPDATER_ARCHIVE="$ARCHIVE" \
+    EITAN_UPDATER_LATEST_JSON="$LATEST_JSON" \
+    "$ROOT/scripts/publish-eitan-desktop-updates.sh"
+fi
