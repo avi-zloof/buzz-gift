@@ -101,6 +101,18 @@ If a fix is generally useful, open a PR to `block/buzz` and drop it from this br
 
 Maintain a short list of intentional divergences in this file (below) as they accumulate.
 
+### Desktop install channel
+
+Every `./scripts/build-eitan-desktop.sh` **publishes by default** to
+`updates.aviz.co.il/assets/desktop-updates/` (`latest.json` + signed
+`.app.tar.gz` + `install-eitan-buzz.sh`). Opt out with `EITAN_PUBLISH_UPDATES=0`.
+
+Install / upgrade on any Mac:
+
+```bash
+curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.sh | bash
+```
+
 ### Intentional divergences (update when you change product code)
 
 - **`block/buzz#4994` (ACP agent profile publish / kind:10100)** — cherry-pick or merge until upstream lands on `main`, then drop this bullet after the next `git merge main`.
