@@ -103,7 +103,12 @@ Maintain a short list of intentional divergences in this file (below) as they ac
 
 ### Intentional divergences (update when you change product code)
 
-_None yet — branch created from upstream `main` at bootstrap. Add bullets here as commits land._
+- **`block/buzz#4994` (ACP agent profile publish / kind:10100)** — cherry-pick or merge until upstream lands on `main`, then drop this bullet after the next `git merge main`.
+  - **Symptom:** Setting an agent to “everyone” / “some” (allowlist) does **not** make it reliably `@`-mentionable on other laptops or in newly created channels. Humans appear in `@`; remote agents often do not — even when the agent is already a channel `bot` member.
+  - **Root cause (verified on `buzz2.aviz.co.il`):** Desktop mention eligibility reads replaceable kind:**10100** (`respond_to`, `channel_ids`). Nothing in stock Desktop/ACP kept that record in sync. A stale 10100 (e.g. only `#Atrium` in `channel_ids` while the agent was also in `#Buzz`) is treated as an **explicit hide**, which is worse than having no 10100 at all. Manual republish-per-channel is not enterprise-maintainable.
+  - **Upstream tracker (watch `main` progress):** [#2508](https://github.com/block/buzz/issues/2508), [#3776](https://github.com/block/buzz/issues/3776), [#3277](https://github.com/block/buzz/issues/3277), [#5363](https://github.com/block/buzz/issues/5363) (post-#4913 residual). Mention-UI-only PRs (e.g. #4137) are **not** sufficient on current `main` if 10100 never auto-updates.
+  - **What #4994 changes:** `buzz-acp` publishes full kind:10100 on start and **republishes on membership change**; channel-add policy moves to kind:**10101** (relay + CLI). Requires **relay + agent-host Desktop/ACP** rebuild — not relay restart alone.
+  - **Roll-out check:** agent set to anyone → join/create channel → other laptop `@` without hand-publishing 10100. When `upstream/main` contains equivalent commits, remove this bullet after syncing.
 
 ---
 
@@ -127,6 +132,16 @@ Upstream tags (`desktop-v0.5.7`) document Block’s cuts. **Our** tags document 
 | `~/Documents/github/buzz` | Existing relay deploy artifacts (`docker-compose`, `target`, `web`) — do not confuse with the fork |
 
 Long-term: build and deploy the relay **from `eitan/medical`** so clients and server stay aligned. Until then, treat the deploy tree as runtime-only.
+
+### Runtime model (keep Docker; rebuild binary)
+
+**Docker is infra only** (Postgres `:55432`, Redis, MinIO) — leave it running across app updates.  
+**Relay** is a native binary (`cargo build -p buzz-relay`) via LaunchAgent + `~/.buzz/relay.env` on `:3100`.  
+**Tunnel** `buzz.aviz.co.il` → `:3100` stays as-is.
+
+On code change from this branch: rebuild relay (+ `web/dist` if needed) → point `BUZZ_RELAY_BIN` / `BUZZ_WEB_DIR` at this tree → restart relay. **Do not rebuild Docker for normal Buzz source changes.** Keep relay keys and `RELAY_URL=wss://buzz.aviz.co.il`. Run new migrations against the live DB before swapping a newer binary.
+
+Also stored for agents in Confluence: [proven learnings](https://eitanmedical.atlassian.net/wiki/spaces/Atrium/pages/2583265291/eitan-buzz-proven-learnings) + [playbook](https://eitanmedical.atlassian.net/wiki/spaces/Atrium/pages/2583232523/eitan-buzz-execution-playbook).
 
 ---
 
