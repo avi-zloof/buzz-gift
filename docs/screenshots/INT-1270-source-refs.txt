@@ -1,0 +1,3 @@
+User before refs (auth media):
+Buzz: https://buzz2.aviz.co.il/media/8f8bb13609d991d4060ed161b6fc47e64931696a52572c65991dbe2d48afcd73.png
+ChatGPT: https://buzz2.aviz.co.il/media/76a2b60c9083f91ea837b14eccc43f163f569022af18950fe41013568c54e3aa.png

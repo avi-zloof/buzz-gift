@@ -60,7 +60,7 @@ class _SearchMotionField extends StatelessWidget {
                   hintStyle: searchInputTextStyle.copyWith(
                     color: placeholderColor,
                     fontSize: _searchIdleTextSize,
-                    height: 20 / _searchIdleTextSize,
+                    height: 22 / _searchIdleTextSize,
                   ),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
