@@ -54,6 +54,39 @@ cd mobile && flutter run -d emulator-5554
 Gradle resolves dependencies from Maven Central and Google (`mobile/android/settings.gradle.kts`);
 no Block Artifactory mirror is required for local debug builds.
 
+### iOS Simulator
+
+Homebrew supplies CocoaPods (`brew install cocoapods`). Xcode (with iOS Simulator)
+comes from the App Store or `xcode-select`. Hermit ships Flutter. Activate both,
+install pods once, apply worktree overrides, then build or run:
+
+```bash
+eval "$(/opt/homebrew/bin/brew shellenv)"
+. ./bin/activate-hermit
+
+# One-time pod bootstrap:
+cd mobile/ios && pod install && cd ../..
+
+# Worktree debug identity (once per branch switch):
+./scripts/mobile-worktree-overrides.sh
+
+# Boot Simulator (if not already running):
+open -a Simulator
+
+# Run on a booted iPhone simulator:
+cd mobile && flutter run -d ios
+# Or target a specific simulator by id:
+# flutter run -d 423C9331-0AF2-4711-B448-10CA25C296B3
+```
+
+To create a dedicated simulator device (once):
+
+```bash
+xcrun simctl create "Eitan-Buzz iPhone 17" \
+  "com.apple.CoreSimulator.SimDeviceType.iPhone-17" \
+  "com.apple.CoreSimulator.SimRuntime.iOS-26-5"
+```
+
 ### Worktree-aware debug identity
 
 Debug builds produced from a git worktree get a unique app identifier keyed
