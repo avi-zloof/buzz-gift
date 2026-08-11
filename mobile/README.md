@@ -19,6 +19,41 @@ just mobile-dev
 cd mobile && flutter run
 ```
 
+### Android emulator
+
+Hermit ships OpenJDK 17 and the Android SDK command-line tools (`openjdk-17.0.20_8`,
+`android-cmdline-tools@latest`). Activate Hermit, point Flutter at a local SDK, install
+the platform packages once, then build or run:
+
+```bash
+. ./bin/activate-hermit
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+# One-time SDK bootstrap (licenses + platform/build-tools/emulator/image):
+mkdir -p "$ANDROID_HOME"
+yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+sdkmanager --sdk_root="$ANDROID_HOME" \
+  "platform-tools" "cmdline-tools;latest" \
+  "platforms;android-36" "build-tools;36.0.0" \
+  "ndk;28.2.13676358" "emulator" \
+  "system-images;android-36;google_apis;arm64-v8a"
+
+flutter config --android-sdk "$ANDROID_HOME"
+
+# Create and start an AVD (once):
+echo no | avdmanager create avd -n buzz_emulator \
+  -k "system-images;android-36;google_apis;arm64-v8a"
+emulator -avd buzz_emulator &
+
+# Build or run from repo root:
+just mobile-build-android
+cd mobile && flutter run -d emulator-5554
+```
+
+Gradle resolves dependencies from Maven Central and Google (`mobile/android/settings.gradle.kts`);
+no Block Artifactory mirror is required for local debug builds.
+
 ### Worktree-aware debug identity
 
 Debug builds produced from a git worktree get a unique app identifier keyed
