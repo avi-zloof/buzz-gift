@@ -52,7 +52,7 @@ class _PairingWelcomeView extends StatelessWidget {
                   ),
                   child: const TappableFlappingBee(
                     width: 76,
-                    color: _onboardingInk,
+                    color: _onboardingEitanGreen,
                   ),
                 ),
                 const SizedBox(height: Grid.sm),

@@ -19,6 +19,7 @@ const _onboardingChartreuse = Color(0xFFD7D72E);
 const _onboardingShellBottom = Color(0xFFD7E7F6);
 const _onboardingCtaLabel = Color(0xFFD7E6F0);
 const _onboardingInk = Color(0xFF111111);
+const _onboardingEitanGreen = Color(0xFF79B82A);
 const _onboardingMutedInk = Color(0xB3111111);
 
 class PairingPage extends HookConsumerWidget {

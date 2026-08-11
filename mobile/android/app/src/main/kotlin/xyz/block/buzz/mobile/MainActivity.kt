@@ -1,19 +1,14 @@
 package xyz.block.buzz.mobile
 
-import android.content.Intent
-import android.content.pm.ShortcutInfo
-import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
-import android.graphics.drawable.Icon
 import android.media.MediaExtractor
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.os.Build
-import android.os.Bundle
 import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -84,39 +79,6 @@ internal object AndroidImageProcessor {
 
 class MainActivity : FlutterActivity() {
     private var mediaUploadChannel: MethodChannel? = null
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        maybeRequestHomeScreenPin()
-    }
-
-    private fun maybeRequestHomeScreenPin() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-
-        val prefs = getSharedPreferences(HOME_SCREEN_PIN_PREFS, MODE_PRIVATE)
-        if (prefs.getBoolean(HOME_SCREEN_PIN_REQUESTED_KEY, false)) return
-
-        prefs.edit().putBoolean(HOME_SCREEN_PIN_REQUESTED_KEY, true).apply()
-
-        val shortcutManager = getSystemService(ShortcutManager::class.java) ?: return
-        if (!shortcutManager.isRequestPinShortcutSupported) return
-
-        val launchIntent =
-            packageManager.getLaunchIntentForPackage(packageName) ?: return
-        launchIntent.action = Intent.ACTION_MAIN
-        launchIntent.addCategory(Intent.CATEGORY_LAUNCHER)
-
-        val appLabel = applicationInfo.loadLabel(packageManager).toString()
-        val shortcut =
-            ShortcutInfo.Builder(this, HOME_SCREEN_PIN_SHORTCUT_ID)
-                .setShortLabel(appLabel)
-                .setLongLabel(appLabel)
-                .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
-                .setIntent(launchIntent)
-                .build()
-
-        shortcutManager.requestPinShortcut(shortcut, null)
-    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -381,8 +343,5 @@ class MainActivity : FlutterActivity() {
         private const val GENERATE_VIDEO_POSTER_METHOD = "generateVideoPoster"
         private const val REQUIRES_LEGACY_MEDIA_STORAGE_PERMISSION_METHOD =
             "requiresLegacyMediaStoragePermission"
-        private const val HOME_SCREEN_PIN_PREFS = "buzz_home_screen_pin"
-        private const val HOME_SCREEN_PIN_REQUESTED_KEY = "pin_requested"
-        private const val HOME_SCREEN_PIN_SHORTCUT_ID = "eitan_buzz_launch"
     }
 }
