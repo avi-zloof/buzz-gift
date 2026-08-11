@@ -30,14 +30,50 @@ export function relayAgentIsSharedWithUser(
   );
 }
 
-export function relayAgentCanRespondInChannel(
-  agent: Pick<RelayAgent, "channelIds" | "respondTo" | "respondToAllowlist">,
+export function relayAgentIsPresentInChannel(
+  agent: Pick<RelayAgent, "pubkey" | "channelIds">,
   channelId: string,
-  currentPubkey?: string | null,
+  liveChannelMemberPubkeys?: ReadonlySet<string>,
 ) {
   return (
-    agent.channelIds.includes(channelId) &&
-    relayAgentIsSharedWithUser(agent, new Set([channelId]), currentPubkey)
+    agent.channelIds.includes(channelId) ||
+    (liveChannelMemberPubkeys?.has(normalizePubkey(agent.pubkey)) ?? false)
+  );
+}
+
+export function relayAgentCanRespondInChannel(
+  agent: Pick<
+    RelayAgent,
+    "pubkey" | "channelIds" | "respondTo" | "respondToAllowlist"
+  >,
+  channelId: string,
+  currentPubkey?: string | null,
+  liveChannelMemberPubkeys?: ReadonlySet<string>,
+) {
+  if (
+    !relayAgentIsPresentInChannel(agent, channelId, liveChannelMemberPubkeys)
+  ) {
+    return false;
+  }
+
+  const normalizedCurrentPubkey = currentPubkey
+    ? normalizePubkey(currentPubkey)
+    : null;
+
+  if (agent.respondTo === "allowlist" && normalizedCurrentPubkey) {
+    return agent.respondToAllowlist
+      .map((pubkey) => normalizePubkey(pubkey))
+      .includes(normalizedCurrentPubkey);
+  }
+
+  if (agent.respondTo === "anyone") {
+    return true;
+  }
+
+  return relayAgentIsSharedWithUser(
+    agent,
+    new Set([channelId]),
+    currentPubkey,
   );
 }
 
@@ -49,12 +85,15 @@ export type AgentEligibilityScope =
 export function getMentionableAgentPubkeys({
   currentPubkey,
   eligibilityScope,
+  liveChannelMemberPubkeys,
   managedAgentPubkeys,
   relayAgents,
   sharedChannelIds,
 }: {
   currentPubkey?: string | null;
   eligibilityScope: AgentEligibilityScope;
+  /** Live channel member pubkeys for channel-scoped eligibility (authoritative over stale kind:10100 channel_ids). */
+  liveChannelMemberPubkeys?: ReadonlySet<string>;
   managedAgentPubkeys: Iterable<string>;
   relayAgents: readonly RelayAgent[] | undefined;
   sharedChannelIds: ReadonlySet<string>;
@@ -73,6 +112,7 @@ export function getMentionableAgentPubkeys({
               agent,
               eligibilityScope.channelId,
               currentPubkey,
+              liveChannelMemberPubkeys,
             );
     if (isAllowed) {
       pubkeys.add(normalizePubkey(agent.pubkey));
