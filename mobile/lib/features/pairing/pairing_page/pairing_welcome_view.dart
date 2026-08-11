@@ -52,12 +52,12 @@ class _PairingWelcomeView extends StatelessWidget {
                   ),
                   child: const TappableFlappingBee(
                     width: 76,
-                    color: _onboardingInk,
+                    color: _onboardingEitanGreen,
                   ),
                 ),
                 const SizedBox(height: Grid.sm),
                 Text(
-                  'Welcome to Buzz',
+                  'Welcome to Eitan-Buzz',
                   textAlign: TextAlign.center,
                   style: context.textTheme.headlineSmall?.copyWith(
                     color: _onboardingInk,

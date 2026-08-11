@@ -20,7 +20,13 @@ void main() {
       );
 
       expect(find.byType(TappableFlappingBee), findsOneWidget);
-      expect(find.text('Welcome to Buzz'), findsOneWidget);
+      expect(
+        tester
+            .widget<TappableFlappingBee>(find.byType(TappableFlappingBee))
+            .color,
+        const Color(0xFF79B82A),
+      );
+      expect(find.text('Welcome to Eitan-Buzz'), findsOneWidget);
       expect(find.text('Scan a QR code'), findsOneWidget);
       expect(find.text('Use pairing code'), findsOneWidget);
       expect(find.text('Connect'), findsNothing);
