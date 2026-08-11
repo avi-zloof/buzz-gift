@@ -9,6 +9,7 @@ import {
   isAgentIdentityInAllowedList,
   isAgentMentionChannelType,
   relayAgentCanRespondInChannel,
+  relayAgentIsPresentInChannel,
   relayAgentIsSharedWithUser,
   shouldHideAgentFromMentions,
   uniqueAutocompleteLabels,
@@ -112,6 +113,7 @@ test("relayAgentIsSharedWithUser: accepts allowlist agents for the current user"
 
 test("relayAgentCanRespondInChannel: requires exact channel membership and viewer access", () => {
   const agent = {
+    pubkey: PUB_B,
     respondTo: "allowlist",
     respondToAllowlist: [CURRENT_PUBKEY],
     channelIds: ["general"],
@@ -128,6 +130,111 @@ test("relayAgentCanRespondInChannel: requires exact channel membership and viewe
   assert.equal(
     relayAgentCanRespondInChannel(agent, "general", OTHER_OWNER_PUBKEY),
     false,
+  );
+});
+
+test("relayAgentCanRespondInChannel: live channel membership overrides stale kind:10100 channel_ids", () => {
+  const agent = {
+    pubkey: PUB_B,
+    respondTo: "allowlist",
+    respondToAllowlist: [CURRENT_PUBKEY],
+    channelIds: ["atrium-dm-only"],
+  };
+  const liveMembers = new Set([PUB_B]);
+
+  assert.equal(
+    relayAgentIsPresentInChannel(agent, "buzz", liveMembers),
+    true,
+  );
+  assert.equal(
+    relayAgentCanRespondInChannel(agent, "buzz", CURRENT_PUBKEY, liveMembers),
+    true,
+  );
+  assert.equal(
+    relayAgentCanRespondInChannel(
+      agent,
+      "buzz",
+      OTHER_OWNER_PUBKEY,
+      liveMembers,
+    ),
+    false,
+  );
+});
+
+test("relayAgentCanRespondInChannel: anyone mode accepts live membership without stale channel_ids", () => {
+  const agent = {
+    pubkey: PUB_B,
+    respondTo: "anyone",
+    respondToAllowlist: [],
+    channelIds: ["other"],
+  };
+  const liveMembers = new Set([PUB_B]);
+
+  assert.equal(
+    relayAgentCanRespondInChannel(agent, "buzz", CURRENT_PUBKEY, liveMembers),
+    true,
+  );
+});
+
+test("relayAgentCanRespondInChannel: agent absent from channel and stale channel_ids stays not mentionable", () => {
+  const agent = {
+    pubkey: PUB_B,
+    respondTo: "allowlist",
+    respondToAllowlist: [CURRENT_PUBKEY],
+    channelIds: ["atrium-dm-only"],
+  };
+
+  assert.equal(
+    relayAgentCanRespondInChannel(agent, "buzz", CURRENT_PUBKEY),
+    false,
+  );
+});
+
+test("getMentionableAgentPubkeys: allowlisted viewer + live member agent with stale channel_ids", () => {
+  const relayAgents = [
+    {
+      pubkey: PUB_B,
+      respondTo: "allowlist",
+      respondToAllowlist: [CURRENT_PUBKEY],
+      channelIds: ["atrium-dm-only"],
+    },
+  ];
+  const liveMembers = new Set([PUB_B]);
+
+  assert.deepEqual(
+    getMentionableAgentPubkeys({
+      currentPubkey: CURRENT_PUBKEY,
+      eligibilityScope: { type: "channel", channelId: "buzz" },
+      liveChannelMemberPubkeys: liveMembers,
+      managedAgentPubkeys: [PUB_A],
+      relayAgents,
+      sharedChannelIds: new Set(["buzz"]),
+    }),
+    new Set([PUB_A, PUB_B]),
+  );
+});
+
+test("getMentionableAgentPubkeys: non-allowlisted viewer excluded even when agent is live member", () => {
+  const relayAgents = [
+    {
+      pubkey: PUB_B,
+      respondTo: "allowlist",
+      respondToAllowlist: [CURRENT_PUBKEY],
+      channelIds: ["atrium-dm-only"],
+    },
+  ];
+  const liveMembers = new Set([PUB_B]);
+
+  assert.deepEqual(
+    getMentionableAgentPubkeys({
+      currentPubkey: OTHER_OWNER_PUBKEY,
+      eligibilityScope: { type: "channel", channelId: "buzz" },
+      liveChannelMemberPubkeys: liveMembers,
+      managedAgentPubkeys: [PUB_A],
+      relayAgents,
+      sharedChannelIds: new Set(["buzz"]),
+    }),
+    new Set([PUB_A]),
   );
 });
 
