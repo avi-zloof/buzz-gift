@@ -54,19 +54,43 @@ function canonicalOrigin(url: string): string | null {
   }
 }
 
+/** When true, cross-origin web builds fetch relay HTTP via Vite's dev/preview proxy. */
+function shouldUseViteRelayHttpProxy(): boolean {
+  const flag =
+    import.meta.env?.VITE_WEB_RELAY_HTTP_PROXY?.trim().toLowerCase() ?? "";
+  return flag === "1" || flag === "true" || flag === "yes";
+}
+
+/**
+ * HTTP base URL for relay fetch in the browser.
+ *
+ * Same-origin (app served from the relay host) uses the relay URL directly.
+ * Cross-origin defaults to the absolute relay URL (CORS) so preview/production
+ * work without Vite proxying. Opt in to the proxy with
+ * `VITE_WEB_RELAY_HTTP_PROXY=true`.
+ */
+export function resolveWebRelayHttpFetchUrl(
+  relayHttp: string,
+  pageOrigin: string,
+  preferViteProxy = shouldUseViteRelayHttpProxy(),
+): string {
+  const relayOrigin = canonicalOrigin(relayHttp);
+  if (relayOrigin && relayOrigin === pageOrigin) {
+    return relayHttp;
+  }
+  if (preferViteProxy) {
+    return "";
+  }
+  return relayHttp;
+}
+
 export function getWebRelayHttpUrl(): string {
   const relayHttp =
     relayHttpUrlOverride ?? getWebRelayWsUrl().replace(/^ws/i, "http");
   if (typeof window === "undefined" || !isWebClient()) {
     return relayHttp;
   }
-  const pageOrigin = window.location.origin;
-  const relayOrigin = canonicalOrigin(relayHttp);
-  if (relayOrigin && relayOrigin === pageOrigin) {
-    return relayHttp;
-  }
-  // Dev/preview on a different origin than the relay: use Vite's proxied bridge.
-  return "";
+  return resolveWebRelayHttpFetchUrl(relayHttp, window.location.origin);
 }
 
 export function clearWebRelayOverrides(): void {
