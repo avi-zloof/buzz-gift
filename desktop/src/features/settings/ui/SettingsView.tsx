@@ -13,6 +13,7 @@ import {
   useFeatureSnapshot,
 } from "@/shared/features/useFeatureEnabled";
 import { topChromeBackdrop } from "@/shared/layout/chromeLayout";
+import { isWebClient } from "@/shared/platform/runtime";
 import { cn } from "@/shared/lib/cn";
 import {
   Sidebar,
@@ -110,6 +111,20 @@ function SettingsSectionButton({
   );
 }
 
+const WEB_HIDDEN_SETTINGS_SECTIONS = new Set<SettingsSection>([
+  "voice",
+  "experimental",
+  "agents",
+  "channel-templates",
+  "compute",
+  "shortcuts",
+  "custom-emoji",
+  "local-archive",
+  "mobile",
+  "updates",
+  "moderation",
+]);
+
 export function SettingsView({
   currentPubkey,
   fallbackDisplayName,
@@ -132,6 +147,9 @@ export function SettingsView({
   const featureState = useFeatureSnapshot();
   const visibleSections = React.useMemo(() => {
     return settingsSections.filter((s) => {
+      if (isWebClient() && WEB_HIDDEN_SETTINGS_SECTIONS.has(s.value)) {
+        return false;
+      }
       // Feature gate check. Manifest is preview-only — if the gate id is in
       // the manifest, it's preview and needs an opt-in; if it's not, it's
       // stable and renders unconditionally (fail-open).
@@ -159,7 +177,9 @@ export function SettingsView({
   }, []);
 
   React.useEffect(() => {
-    void getVersion().then(setAppVersion);
+    if (!isWebClient()) {
+      void getVersion().then(setAppVersion);
+    }
   }, []);
 
   React.useEffect(() => {

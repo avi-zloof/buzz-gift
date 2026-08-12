@@ -245,6 +245,8 @@ export function buildOwnerFields({
 }): ProfileField[] {
   const fields: ProfileField[] = [];
   const respondTo = managedAgent?.respondTo ?? relayAgent?.respondTo ?? null;
+  const respondToAllowlist =
+    managedAgent?.respondToAllowlist ?? relayAgent?.respondToAllowlist ?? [];
   const respondToDisplayValue = respondTo
     ? respondTo === "owner-only"
       ? ownerDisplayName
@@ -388,7 +390,10 @@ export function buildOwnerFields({
 
   if (respondToDisplayValue) {
     fields.push({
-      displayValue: respondToDisplayValue,
+      displayValue:
+        respondTo === "allowlist" && respondToAllowlist.length > 0
+          ? `${respondToDisplayValue} (${respondToAllowlist.length} people)`
+          : respondToDisplayValue,
       icon: Ear,
       label: "Who can send instructions",
       testId: "user-profile-respond-to",

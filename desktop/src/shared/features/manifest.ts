@@ -7,7 +7,7 @@ import type { FeatureDefinition, FeaturesManifest } from "./types";
 // On parse failure we fall back to an empty manifest and log a console warning.
 // The app keeps working; gated UI stays hidden; nothing accidentally leaks.
 
-const FeaturePlatformSchema = z.enum(["desktop", "mobile"]);
+const FeaturePlatformSchema = z.enum(["desktop", "mobile", "web"]);
 
 const FeatureDefinitionSchema = z.object({
   id: z.string().min(1),

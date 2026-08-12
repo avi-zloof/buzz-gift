@@ -20,6 +20,7 @@ import { TeamDeleteDialog } from "./TeamDeleteDialog";
 import { TeamDialog } from "./TeamDialog";
 import { TeamsSection } from "./TeamsSection";
 import { UnifiedAgentsSection } from "./UnifiedAgentsSection";
+import { RelayAgentsSection } from "./RelayAgentsSection";
 import { useManagedAgentActions } from "./useManagedAgentActions";
 import { usePersonaActions } from "./usePersonaActions";
 import { useTeamActions } from "./useTeamActions";
@@ -35,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { PageHeader } from "@/shared/ui/PageHeader";
+import { isWebClient } from "@/shared/platform/runtime";
 import { getInheritedAgentDefaults } from "./bakedEnvHelpers";
 
 export function AgentsView() {
@@ -135,162 +137,179 @@ export function AgentsView() {
         >
           <PageHeader
             action={
-              <>
-                <div className="flex flex-wrap justify-end gap-2 [@container(max-width:40rem)]:hidden">
-                  <Button
-                    data-testid="agent-defaults-button"
-                    ref={fullAiDefaultsTriggerRef}
-                    onClick={(event) => openAiDefaults(event.currentTarget)}
-                    size="sm"
-                    variant="outline"
-                  >
-                    <Settings2 />
-                    {hasSavedAgentDefaults
-                      ? "Agent defaults"
-                      : "Set agent defaults"}
-                  </Button>
-                  {runningAgentCount > 0 ? (
+              isWebClient() ? undefined : (
+                <>
+                  <div className="flex flex-wrap justify-end gap-2 [@container(max-width:40rem)]:hidden">
                     <Button
-                      disabled={isActionPending}
-                      onClick={() => {
-                        void agents.handleBulkStopRunning();
-                      }}
+                      data-testid="agent-defaults-button"
+                      ref={fullAiDefaultsTriggerRef}
+                      onClick={(event) => openAiDefaults(event.currentTarget)}
                       size="sm"
                       variant="outline"
-                    >
-                      <OctagonX />
-                      Stop running agents
-                    </Button>
-                  ) : null}
-                </div>
-
-                <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      aria-label="Agent actions"
-                      className="hidden [@container(max-width:40rem)]:inline-flex"
-                      data-testid="agent-actions-menu-trigger"
-                      ref={compactActionsTriggerRef}
-                      size="icon"
-                      type="button"
-                      variant="outline"
-                    >
-                      <EllipsisVertical />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        openAiDefaults(compactActionsTriggerRef.current);
-                      }}
                     >
                       <Settings2 />
                       {hasSavedAgentDefaults
                         ? "Agent defaults"
                         : "Set agent defaults"}
-                    </DropdownMenuItem>
+                    </Button>
                     {runningAgentCount > 0 ? (
-                      <DropdownMenuItem
+                      <Button
                         disabled={isActionPending}
-                        onSelect={() => {
+                        onClick={() => {
                           void agents.handleBulkStopRunning();
                         }}
+                        size="sm"
+                        variant="outline"
                       >
                         <OctagonX />
                         Stop running agents
-                      </DropdownMenuItem>
+                      </Button>
                     ) : null}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
+                  </div>
+
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        aria-label="Agent actions"
+                        className="hidden [@container(max-width:40rem)]:inline-flex"
+                        data-testid="agent-actions-menu-trigger"
+                        ref={compactActionsTriggerRef}
+                        size="icon"
+                        type="button"
+                        variant="outline"
+                      >
+                        <EllipsisVertical />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          openAiDefaults(compactActionsTriggerRef.current);
+                        }}
+                      >
+                        <Settings2 />
+                        {hasSavedAgentDefaults
+                          ? "Agent defaults"
+                          : "Set agent defaults"}
+                      </DropdownMenuItem>
+                      {runningAgentCount > 0 ? (
+                        <DropdownMenuItem
+                          disabled={isActionPending}
+                          onSelect={() => {
+                            void agents.handleBulkStopRunning();
+                          }}
+                        >
+                          <OctagonX />
+                          Stop running agents
+                        </DropdownMenuItem>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              )
             }
-            description="Set up and manage your agents."
+            description={
+              isWebClient()
+                ? "Browse community agents on the relay. @mention live agents in channels; use Buzz desktop to run local harnesses."
+                : "Set up and manage your agents."
+            }
             title="Agents"
           />
           <div className="flex flex-col gap-8">
-            <UnifiedAgentsSection
-              defaultModel={inheritedDefaults.model.value}
-              actionErrorMessage={agents.actionErrorMessage}
-              actionNoticeMessage={agents.actionNoticeMessage}
-              agents={agents.managedAgents}
-              agentsError={
-                agents.managedAgentsQuery.error instanceof Error
-                  ? agents.managedAgentsQuery.error
-                  : null
-              }
-              isActionPending={isActionPending}
-              isAgentsLoading={agents.managedAgentsQuery.isLoading}
-              startingAgentPubkey={agents.startingAgentPubkey}
-              restartingAgentPubkey={agents.restartingAgentPubkey}
-              startingPersonaIds={agents.startingPersonaIds}
-              onOpenAgentProfile={(pubkey, options) => {
-                openProfilePanel?.(pubkey, options);
-              }}
-              onOpenPersonaProfile={(persona) => {
-                openPersonaProfilePanel?.(persona);
-              }}
-              onStartAgent={(pubkey) => {
-                void agents.handleStart(pubkey);
-              }}
-              onRestartAgent={(pubkey) => {
-                void agents.handleRestart(pubkey);
-              }}
-              onStartPersona={(persona) => {
-                void agents.handleStartPersona(persona);
-              }}
-              // Persona props
-              personas={personas.libraryPersonas}
-              personasError={
-                personas.personasQuery.error instanceof Error
-                  ? personas.personasQuery.error
-                  : null
-              }
-              personaFeedbackErrorMessage={
-                personas.personaFeedbackSurface === "library"
-                  ? personas.personaErrorMessage
-                  : null
-              }
-              personaFeedbackNoticeMessage={
-                personas.personaFeedbackSurface === "library"
-                  ? personas.personaNoticeMessage
-                  : null
-              }
-              isPersonasLoading={personas.personasQuery.isLoading}
-              isPersonasPending={personas.isPending}
-              onOpenCatalog={openUnifiedCatalog}
-              onDuplicatePersona={personas.openDuplicate}
-              onEditPersona={personas.openEdit}
-              onSharePersona={personas.openShare}
-              onDeactivatePersona={(persona) => {
-                void personas.handleSetActive(persona, false, "library");
-              }}
-              onDeletePersona={personas.openDelete}
-            />
+            {isWebClient() ? (
+              <RelayAgentsSection
+                onOpenAgentProfile={(pubkey) => {
+                  openProfilePanel?.(pubkey);
+                }}
+              />
+            ) : null}
+            {!isWebClient() ? (
+              <UnifiedAgentsSection
+                defaultModel={inheritedDefaults.model.value}
+                actionErrorMessage={agents.actionErrorMessage}
+                actionNoticeMessage={agents.actionNoticeMessage}
+                agents={agents.managedAgents}
+                agentsError={
+                  agents.managedAgentsQuery.error instanceof Error
+                    ? agents.managedAgentsQuery.error
+                    : null
+                }
+                isActionPending={isActionPending}
+                isAgentsLoading={agents.managedAgentsQuery.isLoading}
+                startingAgentPubkey={agents.startingAgentPubkey}
+                restartingAgentPubkey={agents.restartingAgentPubkey}
+                startingPersonaIds={agents.startingPersonaIds}
+                onOpenAgentProfile={(pubkey, options) => {
+                  openProfilePanel?.(pubkey, options);
+                }}
+                onOpenPersonaProfile={(persona) => {
+                  openPersonaProfilePanel?.(persona);
+                }}
+                onStartAgent={(pubkey) => {
+                  void agents.handleStart(pubkey);
+                }}
+                onRestartAgent={(pubkey) => {
+                  void agents.handleRestart(pubkey);
+                }}
+                onStartPersona={(persona) => {
+                  void agents.handleStartPersona(persona);
+                }}
+                // Persona props
+                personas={personas.libraryPersonas}
+                personasError={
+                  personas.personasQuery.error instanceof Error
+                    ? personas.personasQuery.error
+                    : null
+                }
+                personaFeedbackErrorMessage={
+                  personas.personaFeedbackSurface === "library"
+                    ? personas.personaErrorMessage
+                    : null
+                }
+                personaFeedbackNoticeMessage={
+                  personas.personaFeedbackSurface === "library"
+                    ? personas.personaNoticeMessage
+                    : null
+                }
+                isPersonasLoading={personas.personasQuery.isLoading}
+                isPersonasPending={personas.isPending}
+                onOpenCatalog={openUnifiedCatalog}
+                onDuplicatePersona={personas.openDuplicate}
+                onEditPersona={personas.openEdit}
+                onSharePersona={personas.openShare}
+                onDeactivatePersona={(persona) => {
+                  void personas.handleSetActive(persona, false, "library");
+                }}
+                onDeletePersona={personas.openDelete}
+              />
+            ) : null}
 
-            <TeamsSection
-              error={
-                teamActions.teamsQuery.error instanceof Error
-                  ? teamActions.teamsQuery.error
-                  : null
-              }
-              isLoading={teamActions.teamsQuery.isLoading}
-              isPending={
-                teamActions.createTeamMutation.isPending ||
-                teamActions.updateTeamMutation.isPending ||
-                teamActions.deleteTeamMutation.isPending
-              }
-              onCreate={teamActions.openCreateDialog}
-              onDelete={teamActions.setTeamToDelete}
-              onDuplicate={teamActions.openDuplicateDialog}
-              onEdit={teamActions.openEditDialog}
-              onAddToChannel={teamActions.setTeamToAddToChannel}
-              onShare={teamActions.openShare}
-              onImport={() => {
-                teamImportInputRef.current?.click();
-              }}
-              personas={personas.libraryPersonas}
-              teams={teamActions.teams}
-            />
+            {!isWebClient() ? (
+              <TeamsSection
+                error={
+                  teamActions.teamsQuery.error instanceof Error
+                    ? teamActions.teamsQuery.error
+                    : null
+                }
+                isLoading={teamActions.teamsQuery.isLoading}
+                isPending={
+                  teamActions.createTeamMutation.isPending ||
+                  teamActions.updateTeamMutation.isPending ||
+                  teamActions.deleteTeamMutation.isPending
+                }
+                onCreate={teamActions.openCreateDialog}
+                onDelete={teamActions.setTeamToDelete}
+                onDuplicate={teamActions.openDuplicateDialog}
+                onEdit={teamActions.openEditDialog}
+                onAddToChannel={teamActions.setTeamToAddToChannel}
+                onShare={teamActions.openShare}
+                onImport={() => {
+                  teamImportInputRef.current?.click();
+                }}
+                personas={personas.libraryPersonas}
+                teams={teamActions.teams}
+              />
+            ) : null}
           </div>
         </div>
       </div>

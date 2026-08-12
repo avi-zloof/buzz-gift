@@ -33,6 +33,7 @@ import type { UseMentionsResult } from "@/features/messages/lib/useMentions";
 import type { UseRichTextEditorResult } from "@/features/messages/lib/useRichTextEditor";
 import type { UseDraftsResult } from "@/features/messages/lib/useDrafts";
 import { invokeTauri } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 import type { CustomEmoji } from "@/shared/lib/remarkCustomEmoji";
 import type { AcpRuntime, ChannelType, ManagedAgent } from "@/shared/api/types";
 import { normalizePubkey, truncatePubkey } from "@/shared/lib/pubkey";
@@ -252,6 +253,14 @@ export function useMentionSendFlow({
         };
       }
 
+      if (isWebClient()) {
+        return {
+          errors: [] as string[],
+          agents: [] as ManagedAgent[],
+          pubkeys: [] as string[],
+        };
+      }
+
       const runtimes = await getAvailableRuntimes();
       const defaultRuntime = runtimes[0] ?? null;
       const errors: string[] = [];
@@ -464,7 +473,7 @@ export function useMentionSendFlow({
           return;
         }
 
-        if (preparedAgentPubkeys.length > 0 && sendChannelId) {
+        if (preparedAgentPubkeys.length > 0 && sendChannelId && !isWebClient()) {
           try {
             await invokeTauri("sync_agents_to_active_huddle", {
               channelId: sendChannelId,

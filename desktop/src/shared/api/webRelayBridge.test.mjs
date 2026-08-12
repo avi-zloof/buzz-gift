@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { channelMembersFrom39002Event } from "./webChannelMembersParse.ts";
+import { isPGatedFilterAuthorized } from "./webRelayPgGate.ts";
+
+const PUBKEY = "ab".repeat(32);
 
 test("channelMembersFrom39002Event reads p-tags with roles", () => {
   const members = channelMembersFrom39002Event({
@@ -62,5 +65,20 @@ test("channelMembersFrom39002Event requires d tag", () => {
         tags: [["p", "member-pk"]],
       }),
     /missing required `d` tag/,
+  );
+});
+
+test("p-gated gift wrap query requires own #p filter (NIP-17 read path guard)", () => {
+  assert.equal(
+    isPGatedFilterAuthorized({ kinds: [1059], "#p": [PUBKEY] }, PUBKEY),
+    true,
+  );
+  assert.equal(isPGatedFilterAuthorized({ kinds: [1059] }, PUBKEY), false);
+});
+
+test("non p-gated kinds pass without #p filter", () => {
+  assert.equal(
+    isPGatedFilterAuthorized({ kinds: [9], "#h": ["channel-id"] }, PUBKEY),
+    true,
   );
 });

@@ -14,14 +14,21 @@ import type {
 import { invokeTauri } from "@/shared/api/tauri";
 import { isWebClient } from "@/shared/platform/runtime";
 import {
+  webArchiveChannel,
   webCreateChannel,
+  webDeleteChannel,
   webEnsureStarterChannels,
+  webGetChannelDetails,
   webGetChannelMembers,
   webGetChannelMessagesBefore,
   webGetChannels,
   webHideDm,
   webJoinChannel,
   webOpenDm,
+  webSetChannelPurpose,
+  webSetChannelTopic,
+  webUnarchiveChannel,
+  webUpdateChannel,
 } from "@/shared/api/webRelayBridge";
 
 export type RawChannel = {
@@ -160,6 +167,9 @@ export async function hideDm(channelId: string): Promise<void> {
 export async function getChannelDetails(
   channelId: string,
 ): Promise<ChannelDetail> {
+  if (isWebClient()) {
+    return fromRawChannelDetail(await webGetChannelDetails(channelId));
+  }
   const detail = await invokeTauri<RawChannelDetail>("get_channel_details", {
     channelId,
   });
@@ -169,6 +179,9 @@ export async function getChannelDetails(
 export async function updateChannel(
   input: UpdateChannelInput,
 ): Promise<ChannelDetail> {
+  if (isWebClient()) {
+    return fromRawChannelDetail(await webUpdateChannel(input));
+  }
   const channel = await invokeTauri<RawChannelDetail>("update_channel", {
     input,
   });
@@ -178,24 +191,44 @@ export async function updateChannel(
 export async function setChannelTopic(
   input: SetChannelTopicInput,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webSetChannelTopic(input);
+    return;
+  }
   await invokeTauri("set_channel_topic", input);
 }
 
 export async function setChannelPurpose(
   input: SetChannelPurposeInput,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webSetChannelPurpose(input);
+    return;
+  }
   await invokeTauri("set_channel_purpose", input);
 }
 
 export async function archiveChannel(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webArchiveChannel(channelId);
+    return;
+  }
   await invokeTauri("archive_channel", { channelId });
 }
 
 export async function unarchiveChannel(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webUnarchiveChannel(channelId);
+    return;
+  }
   await invokeTauri("unarchive_channel", { channelId });
 }
 
 export async function deleteChannel(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webDeleteChannel(channelId);
+    return;
+  }
   await invokeTauri("delete_channel", { channelId });
 }
 

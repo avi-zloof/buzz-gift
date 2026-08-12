@@ -10,7 +10,7 @@ browser keystore (PBKDF2 + AES-GCM in IndexedDB) and relay-side static serve.
 cd desktop
 pnpm install
 pnpm build:web
-pnpm vite preview --mode web --base /app/
+pnpm exec vite preview --mode web --base /app/ --port 4173 --host 127.0.0.1 --strictPort
 ```
 
 Open `http://127.0.0.1:4173/app/` — hash routes look like `/app/#/…`.

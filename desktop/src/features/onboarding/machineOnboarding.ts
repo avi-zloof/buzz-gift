@@ -2,6 +2,7 @@ import * as React from "react";
 import { type QueryStatus, useQueryClient } from "@tanstack/react-query";
 
 import { useIdentityQuery } from "@/shared/api/hooks";
+import { isWebClient } from "@/shared/platform/runtime";
 
 const MACHINE_ONBOARDING_COMPLETION_STORAGE_KEY =
   "buzz-machine-onboarding-complete.v2";
@@ -203,6 +204,7 @@ export function useMachineOnboardingState({
   }, [currentPubkey]);
 
   const relaunchRequired =
+    !isWebClient() &&
     ((bootedLost && !identityLost) || (bootedLocked && !identityLocked)) &&
     identityQuery.status === "success";
   const hasCompletedCurrentPubkey =

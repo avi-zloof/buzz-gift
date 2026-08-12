@@ -1,5 +1,5 @@
 /** Platforms a feature is available on */
-export type FeaturePlatform = "desktop" | "mobile";
+export type FeaturePlatform = "desktop" | "mobile" | "web";
 
 /**
  * A single feature definition from the manifest.
