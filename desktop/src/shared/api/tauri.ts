@@ -34,6 +34,7 @@ import {
   getWebRelayHttpUrl,
   getWebRelayWsUrl,
   setWebRelayOverrides,
+  shouldAutoConnectWebDefaultRelay,
 } from "@/shared/platform/webRelayConfig";
 import {
   fromRawInstallRuntimeResult,
@@ -406,7 +407,7 @@ export function getDefaultRelayUrl(): Promise<string> {
 
 export function autoConnectDefaultRelayEnabled(): Promise<boolean> {
   if (isWebClient()) {
-    return Promise.resolve(false);
+    return Promise.resolve(shouldAutoConnectWebDefaultRelay());
   }
   if (!isTauri()) {
     return Promise.resolve(false);

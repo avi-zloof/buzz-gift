@@ -44,6 +44,7 @@ import { RelaunchRequiredScreen } from "@/features/onboarding/ui/RelaunchRequire
 import { ResetFailedScreen } from "@/features/onboarding/ui/ResetFailedScreen";
 import { loadCommunityDiscoveryAfterLeave } from "@/features/communities/communityStorage";
 import { useCommunityInit } from "@/features/communities/useCommunityInit";
+import { useWebDefaultCommunityAutoConnect } from "@/features/communities/useWebDefaultCommunityAutoConnect";
 import { useNestNotifications } from "@/features/communities/useNestNotifications";
 import { useCommunities } from "@/features/communities/useCommunities";
 import {
@@ -450,6 +451,17 @@ function CommunityApp({
   const bootSplashPhase = useBootSplashHold();
 
   const transaction = communityOnboarding.transaction;
+  const webDefaultCommunityAutoConnectPending =
+    useWebDefaultCommunityAutoConnect({
+      activeCommunityRelayUrl: activeCommunity?.relayUrl,
+      currentPubkey,
+      defaultRelayUrl:
+        community.needsSetup && "defaultRelayUrl" in community
+          ? community.defaultRelayUrl
+          : undefined,
+      start: communityOnboarding.start,
+      transactionId: transaction?.id,
+    });
   useEffect(() => {
     if (transaction?.stage !== "connecting") {
       connectingTransactionRef.current = null;
@@ -512,7 +524,7 @@ function CommunityApp({
 
   let appContent: ReactNode = null;
   if (!transaction) {
-    if (community.needsSetup) {
+    if (community.needsSetup && !webDefaultCommunityAutoConnectPending) {
       // Show welcome setup for first-run users with no communities
       appContent = (
         <WelcomeSetup
@@ -522,6 +534,8 @@ function CommunityApp({
           }
         />
       );
+    } else if (community.needsSetup && webDefaultCommunityAutoConnectPending) {
+      appContent = <AppLoadingGate />;
     } else if ("error" in community && community.error) {
       // Surface apply failures so the user can retry or change community.
       appContent = (

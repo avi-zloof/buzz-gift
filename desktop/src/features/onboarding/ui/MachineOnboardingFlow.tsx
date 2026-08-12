@@ -83,9 +83,16 @@ export function MachineOnboardingFlow({
    */
   navigateAfterComplete?: (nav: PostOnboardingNavigation) => void;
 }) {
-  const [page, setPage] = React.useState<MachineOnboardingPage>(
-    identityLost ? "key-import" : (initialPage ?? "identity"),
-  );
+  const [page, setPage] = React.useState<MachineOnboardingPage>(() => {
+    if (identityLost) return "key-import";
+    if (
+      isWebClient() &&
+      (initialPage === "setup" || initialPage === "config")
+    ) {
+      return "identity";
+    }
+    return initialPage ?? "identity";
+  });
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, setIsPending] = React.useState(false);
   const [identityWasImported, setIdentityWasImported] = React.useState(false);
@@ -137,6 +144,13 @@ export function MachineOnboardingFlow({
     }
     setPage("setup");
   }, [finishMachineOnboarding]);
+
+  React.useEffect(() => {
+    if (!isWebClient()) return;
+    if (page === "setup" || page === "config") {
+      finishMachineOnboarding();
+    }
+  }, [finishMachineOnboarding, page]);
 
   const loadFreshIdentity = React.useCallback(async () => {
     setIsPending(true);

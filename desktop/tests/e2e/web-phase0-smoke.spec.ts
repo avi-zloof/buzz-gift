@@ -7,7 +7,8 @@ import {
   clearBrowserStorage,
   completeCommunityOnboarding,
   expectRelayAuth,
-  joinBuzz2Community,
+  expectWebSkipsCommunityJoinChoice,
+  expectWebSkipsHarnessSetup,
   watchRelayAuth,
 } from "./webSmokeHelpers";
 
@@ -73,12 +74,10 @@ test.describe("INT-1275 web Phase 0 smoke", () => {
     await expect(page.getByTestId("onboarding-next")).toBeEnabled();
     await page.getByTestId("onboarding-next").click();
 
-    await expect(page.getByTestId("onboarding-page-2")).toHaveCount(0, {
-      timeout: 30_000,
-    });
+    await expectWebSkipsHarnessSetup(page);
     await saveScreenshot(page, "04-harness-skipped-on-web");
 
-    await joinBuzz2Community(page);
+    await expectWebSkipsCommunityJoinChoice(page);
     await completeCommunityOnboarding(page, "Web Phase0");
     await expectRelayAuth(page, auth);
 
@@ -120,12 +119,10 @@ test.describe("INT-1275 web Phase 0 smoke", () => {
     await page.getByTestId("nostr-import-nsec-input").fill(importedNsec);
     await page.getByTestId("nostr-import-submit").click();
 
-    await expect(page.getByTestId("onboarding-page-2")).toHaveCount(0, {
-      timeout: 30_000,
-    });
+    await expectWebSkipsHarnessSetup(page);
     await saveScreenshot(page, "09-import-harness-skipped-on-web");
 
-    await joinBuzz2Community(page);
+    await expectWebSkipsCommunityJoinChoice(page);
     await expect(page.getByTestId("machine-onboarding-gate")).toHaveCount(0, {
       timeout: 60_000,
     });

@@ -32,6 +32,7 @@ import {
   OnboardingSlideTransition,
 } from "./OnboardingSlideTransition";
 import type { SetupStepActions, SetupStepState } from "./types";
+import { isWebClient } from "@/shared/platform/runtime";
 
 type SetupStepProps = {
   actions: SetupStepActions;
@@ -758,6 +759,17 @@ export function SetupStep({
   onReadyRuntimeIdsChange,
 }: SetupStepProps) {
   const state = useSetupStepState();
+
+  // Defense in depth: browser builds never surface harness setup.
+  React.useEffect(() => {
+    if (isWebClient()) {
+      actions.next([]);
+    }
+  }, [actions]);
+
+  if (isWebClient()) {
+    return null;
+  }
 
   return (
     <SetupStepContent
