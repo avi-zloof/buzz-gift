@@ -1,10 +1,77 @@
 import { invokeTauri } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 import type {
   AgentPersona,
   CreatePersonaInput,
   RespondToMode,
   UpdatePersonaInput,
 } from "@/shared/api/types";
+
+const WEB_BUILTIN_PERSONAS: AgentPersona[] = [
+  {
+    id: "builtin:fizz",
+    displayName: "Fizz",
+    avatarUrl: null,
+    systemPrompt: "Welcome guide",
+    runtime: null,
+    model: null,
+    provider: null,
+    namePool: [],
+    isBuiltIn: true,
+    isActive: true,
+    shared: true,
+    sourceTeam: null,
+    catalogSource: null,
+    envVars: {},
+    respondTo: null,
+    respondToAllowlist: [],
+    parallelism: null,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  },
+  {
+    id: "builtin:honey",
+    displayName: "Honey",
+    avatarUrl: null,
+    systemPrompt: "Welcome teammate",
+    runtime: null,
+    model: null,
+    provider: null,
+    namePool: [],
+    isBuiltIn: true,
+    isActive: true,
+    shared: true,
+    sourceTeam: null,
+    catalogSource: null,
+    envVars: {},
+    respondTo: null,
+    respondToAllowlist: [],
+    parallelism: null,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  },
+  {
+    id: "builtin:bumble",
+    displayName: "Bumble",
+    avatarUrl: null,
+    systemPrompt: "Welcome teammate",
+    runtime: null,
+    model: null,
+    provider: null,
+    namePool: [],
+    isBuiltIn: true,
+    isActive: true,
+    shared: true,
+    sourceTeam: null,
+    catalogSource: null,
+    envVars: {},
+    respondTo: null,
+    respondToAllowlist: [],
+    parallelism: null,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  },
+];
 
 export type RawPersona = {
   id: string;
@@ -65,6 +132,9 @@ export function fromRawPersona(persona: RawPersona): AgentPersona {
 }
 
 export async function listPersonas(): Promise<AgentPersona[]> {
+  if (isWebClient()) {
+    return WEB_BUILTIN_PERSONAS;
+  }
   return (await invokeTauri<RawPersona[]>("list_personas")).map(fromRawPersona);
 }
 

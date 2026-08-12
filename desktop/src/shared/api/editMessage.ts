@@ -1,4 +1,6 @@
 import { invokeTauri } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
+import { webEditMessage } from "@/shared/api/webRelayBridge";
 
 export async function editMessage(
   channelId: string,
@@ -9,6 +11,16 @@ export async function editMessage(
   mentionPubkeys?: string[],
   suppressLinkPreviews?: boolean,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webEditMessage({
+      channelId,
+      eventId,
+      content,
+      mediaTags,
+      emojiTags,
+    });
+    return;
+  }
   await invokeTauri("edit_message", {
     input: {
       channelId,

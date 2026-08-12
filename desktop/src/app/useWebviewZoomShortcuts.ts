@@ -1,4 +1,5 @@
 import * as React from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 import { hasPrimaryShortcutModifier } from "@/shared/lib/platform";
@@ -90,16 +91,18 @@ export function useWebviewZoomShortcuts() {
   const zoomFactorRef = React.useRef(DEFAULT_ZOOM_FACTOR);
 
   React.useLayoutEffect(() => {
-    const webview = getCurrentWebview();
     const storedZoomFactor = readStoredZoomFactor();
 
     zoomFactorRef.current = storedZoomFactor;
     applyTextScale(storedZoomFactor);
 
-    // Keep the webview coordinate system stable; only text should scale.
-    void webview.setZoom(DEFAULT_ZOOM_FACTOR).catch((error) => {
-      console.error("Failed to reset webview zoom", error);
-    });
+    if (isTauri()) {
+      const webview = getCurrentWebview();
+      // Keep the webview coordinate system stable; only text should scale.
+      void webview.setZoom(DEFAULT_ZOOM_FACTOR).catch((error) => {
+        console.error("Failed to reset webview zoom", error);
+      });
+    }
 
     function handleKeyDown(event: KeyboardEvent) {
       const action = getZoomAction(event);

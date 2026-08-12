@@ -13,6 +13,16 @@ import type {
 } from "@/shared/api/types";
 import { invokeTauri } from "@/shared/api/tauri";
 import { isWebClient } from "@/shared/platform/runtime";
+import {
+  webCreateChannel,
+  webEnsureStarterChannels,
+  webGetChannelMembers,
+  webGetChannelMessagesBefore,
+  webGetChannels,
+  webHideDm,
+  webJoinChannel,
+  webOpenDm,
+} from "@/shared/api/webRelayBridge";
 
 export type RawChannel = {
   id: string;
@@ -108,7 +118,7 @@ function fromRawChannelMember(member: RawChannelMember): ChannelMember {
 
 export async function getChannels(): Promise<Channel[]> {
   if (isWebClient()) {
-    return [];
+    return (await webGetChannels()).map(fromRawChannel);
   }
   const channels = await invokeTauri<RawChannel[]>("get_channels");
   return channels.map(fromRawChannel);
@@ -117,20 +127,33 @@ export async function getChannels(): Promise<Channel[]> {
 export async function createChannel(
   input: CreateChannelInput,
 ): Promise<Channel> {
+  if (isWebClient()) {
+    return fromRawChannel(await webCreateChannel(input));
+  }
   return fromRawChannel(await invokeTauri<RawChannel>("create_channel", input));
 }
 
 export async function ensureStarterChannels(): Promise<Channel[]> {
+  if (isWebClient()) {
+    return (await webEnsureStarterChannels()).map(fromRawChannel);
+  }
   return (await invokeTauri<RawChannel[]>("ensure_starter_channels")).map(
     fromRawChannel,
   );
 }
 
 export async function openDm(input: OpenDmInput): Promise<Channel> {
+  if (isWebClient()) {
+    return fromRawChannel(await webOpenDm(input));
+  }
   return fromRawChannel(await invokeTauri<RawChannel>("open_dm", input));
 }
 
 export async function hideDm(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webHideDm(channelId);
+    return;
+  }
   await invokeTauri<void>("hide_dm", { channelId });
 }
 
@@ -198,6 +221,9 @@ export async function getChannelMessagesBefore(
   cursor: ChannelPageCursor,
   limit?: number,
 ): Promise<ChannelMessagesPageResponse> {
+  if (isWebClient()) {
+    return webGetChannelMessagesBefore(channelId, cursor, limit);
+  }
   const response = await invokeTauri<RawChannelMessagesPageResponse>(
     "get_channel_messages_before",
     {
@@ -222,6 +248,9 @@ export async function getChannelMessagesBefore(
 export async function getChannelMembers(
   channelId: string,
 ): Promise<ChannelMember[]> {
+  if (isWebClient()) {
+    return webGetChannelMembers(channelId);
+  }
   const response = await invokeTauri<RawChannelMembersResponse>(
     "get_channel_members",
     { channelId },
@@ -230,5 +259,9 @@ export async function getChannelMembers(
 }
 
 export async function joinChannel(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webJoinChannel(channelId);
+    return;
+  }
   await invokeTauri<void>("join_channel", { channelId });
 }

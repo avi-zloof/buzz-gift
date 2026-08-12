@@ -1,4 +1,5 @@
 import { decode, npubEncode, nsecEncode } from "nostr-tools/nip19";
+import { getConversationKey, v2 as nip44v2 } from "nostr-tools/nip44";
 import {
   finalizeEvent,
   generateSecretKey,
@@ -427,6 +428,26 @@ export async function saveBrowserNcryptsecCopy(
   anchor.click();
   URL.revokeObjectURL(url);
   return "download";
+}
+
+export async function nip44EncryptToSelfBrowser(
+  plaintext: string,
+): Promise<string> {
+  ensureSessionSecretKey();
+  const secretKey = sessionSecretKey as Uint8Array;
+  const publicKey = getPublicKey(secretKey);
+  const conversationKey = getConversationKey(secretKey, publicKey);
+  return nip44v2.encrypt(plaintext, conversationKey);
+}
+
+export async function nip44DecryptFromSelfBrowser(
+  ciphertext: string,
+): Promise<string> {
+  ensureSessionSecretKey();
+  const secretKey = sessionSecretKey as Uint8Array;
+  const publicKey = getPublicKey(secretKey);
+  const conversationKey = getConversationKey(secretKey, publicKey);
+  return nip44v2.decrypt(ciphertext, conversationKey);
 }
 
 export async function verifyBrowserNcryptsecBackup(

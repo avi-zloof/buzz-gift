@@ -17,6 +17,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { isWebClient } from "@/shared/platform/runtime";
+import { getWebRelayHttpUrl } from "@/shared/platform/webRelayConfig";
+
 // Matches: https://anything.com/media/{64-hex}.{ext}
 // Also matches thumbnails: /media/{64-hex}.thumb.jpg
 const RELAY_MEDIA_RE =
@@ -239,15 +242,22 @@ async function fetchProxyPort(): Promise<number | null> {
  * classification independent from incidental image/video rendering.
  */
 export function ensureRelayOriginFetch(): void {
+  if (isWebClient()) {
+    if (!cachedRelayOrigin) {
+      cachedRelayOrigin = canonicalOrigin(getWebRelayHttpUrl());
+      if (cachedRelayOrigin) {
+        notifyRelayOriginListeners();
+      }
+    }
+    return;
+  }
   if (!portPromise && typeof window !== "undefined") {
     portPromise = fetchProxyPort();
   }
 }
 
 /** Eagerly fetch the port at module load so it's ready by first render. */
-// The try/catch inside fetchProxyPort handles non-Tauri environments gracefully
-// (invoke will throw, we retry until timeout, then give up — no side effects).
-if (typeof window !== "undefined") {
+if (typeof window !== "undefined" && !isWebClient()) {
   portPromise = fetchProxyPort();
 }
 
@@ -310,6 +320,15 @@ export function mediaProxyUrl(port: number, mediaPath: string): string {
  * Falls back to buzz-media:// if the proxy port isn't available yet.
  */
 export function rewriteRelayUrl(url: string): string {
+  if (isWebClient()) {
+    const relayOrigin = canonicalOrigin(getWebRelayHttpUrl());
+    const urlOrigin = canonicalOrigin(url);
+    if (relayOrigin && urlOrigin === relayOrigin) {
+      return url;
+    }
+    return url;
+  }
+
   const m = RELAY_MEDIA_RE.exec(url);
   if (!m) return url;
 

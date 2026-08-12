@@ -1,5 +1,7 @@
 import { invoke as invokeTauriRaw, isTauri } from "@tauri-apps/api/core";
 import { type BlobDescriptor, invokeTauri } from "./tauri";
+import { isWebClient } from "@/shared/platform/runtime";
+import { webUploadMediaFile } from "@/shared/api/webMediaUpload";
 
 function encodeRawIpcHeader(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -18,6 +20,13 @@ export async function uploadMediaFile(
   progressId?: string,
   signal?: AbortSignal,
 ): Promise<BlobDescriptor> {
+  if (isWebClient()) {
+    void progressId;
+    if (signal?.aborted) {
+      throw new Error("upload cancelled");
+    }
+    return webUploadMediaFile(file);
+  }
   const headers: Record<string, string> = {
     "x-buzz-filename": encodeRawIpcHeader(file.name),
   };
@@ -60,6 +69,13 @@ export async function pickAndUploadImage(): Promise<BlobDescriptor | null> {
 export async function fetchMediaBytes(
   url: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (isWebClient()) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch media: ${response.status}`);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
   // The Rust command replies with `tauri::ipc::Response`, so the bytes
   // arrive as a raw ArrayBuffer rather than a JSON number array.
   const bytes = await invokeTauri<ArrayBuffer>("fetch_media_bytes", { url });

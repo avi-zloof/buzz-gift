@@ -9,6 +9,13 @@ import type {
   UsersBatchResponse,
 } from "@/shared/api/types";
 import { isWebClient } from "@/shared/platform/runtime";
+import {
+  webGetProfile,
+  webGetUserProfile,
+  webGetUsersBatch,
+  webSearchUsers,
+  webUpdateProfile,
+} from "@/shared/api/webRelayBridge";
 
 type RawProfile = {
   pubkey: string;
@@ -75,16 +82,7 @@ function fromRawUserSearchResult(user: RawUserSearchResult): UserSearchResult {
 
 export async function getProfile(): Promise<Profile> {
   if (isWebClient()) {
-    const identity = await getIdentity();
-    return {
-      pubkey: identity.pubkey,
-      displayName: identity.displayName,
-      avatarUrl: null,
-      about: null,
-      nip05Handle: null,
-      ownerPubkey: null,
-      hasProfileEvent: true,
-    };
+    return webGetProfile();
   }
   const profile = await invokeTauri<RawProfile>("get_profile");
   return fromRawProfile(profile);
@@ -94,16 +92,7 @@ export async function updateProfile(
   input: UpdateProfileInput,
 ): Promise<Profile> {
   if (isWebClient()) {
-    const identity = await getIdentity();
-    return {
-      pubkey: identity.pubkey,
-      displayName: input.displayName ?? identity.displayName,
-      avatarUrl: input.avatarUrl ?? null,
-      about: input.about ?? null,
-      nip05Handle: null,
-      ownerPubkey: null,
-      hasProfileEvent: true,
-    };
+    return webUpdateProfile(input);
   }
   const profile = await invokeTauri<RawProfile>("update_profile", input);
   return fromRawProfile(profile);
@@ -123,6 +112,10 @@ export async function updateProfileAtRelay(input: {
 }
 
 export async function getUserProfile(pubkey?: string): Promise<Profile> {
+  if (isWebClient()) {
+    const identity = await getIdentity();
+    return webGetUserProfile(pubkey ?? identity.pubkey);
+  }
   const profile = await invokeTauri<RawProfile>("get_user_profile", { pubkey });
   return fromRawProfile(profile);
 }
@@ -130,6 +123,9 @@ export async function getUserProfile(pubkey?: string): Promise<Profile> {
 export async function getUsersBatch(
   pubkeys: string[],
 ): Promise<UsersBatchResponse> {
+  if (isWebClient()) {
+    return webGetUsersBatch(pubkeys);
+  }
   const response = await invokeTauri<RawUsersBatchResponse>("get_users_batch", {
     pubkeys,
   });
@@ -150,6 +146,9 @@ export async function searchUsers(
   limit = 8,
   cursor?: string | null,
 ): Promise<UserSearchPage> {
+  if (isWebClient()) {
+    return webSearchUsers(query, limit, cursor);
+  }
   const response = await invokeTauri<RawSearchUsersResponse>("search_users", {
     query,
     limit,

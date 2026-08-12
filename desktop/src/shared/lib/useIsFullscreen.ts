@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as React from "react";
 
@@ -13,6 +14,10 @@ export function useIsFullscreen(): boolean {
   const [isFullscreen, setIsFullscreen] = React.useState(false);
 
   React.useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+
     let unlisten: (() => void) | undefined;
     let cancelled = false;
 
