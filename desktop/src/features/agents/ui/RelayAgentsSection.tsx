@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Bot, Info } from "lucide-react";
 
+import { WebAgentControlNotice } from "@/features/agents/ui/WebAgentControlNotice";
 import { useRelayAgentsQuery } from "@/features/agents/hooks";
 import { useChannelsQuery } from "@/features/channels/hooks";
 import { Badge } from "@/shared/ui/badge";
@@ -84,6 +85,7 @@ export function RelayAgentsSection({
           desktop.
         </p>
       </div>
+      <WebAgentControlNotice variant="directory" />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {relayAgents.map((agent) => (
           <Card

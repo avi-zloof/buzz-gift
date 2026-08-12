@@ -45,16 +45,6 @@ async function saveScreenshot(
   return filePath;
 }
 
-async function ensureWebUnlocked(page: import("@playwright/test").Page) {
-  const locked = page.getByTestId("keyring-locked");
-  if (!(await locked.isVisible().catch(() => false))) {
-    return;
-  }
-  await page.getByTestId("web-identity-unlock-password").fill(BACKUP_PASSWORD);
-  await page.getByTestId("web-identity-unlock-submit").click();
-  await expect(locked).toHaveCount(0, { timeout: 30_000 });
-}
-
 async function bootWebClient(page: import("@playwright/test").Page) {
   await clearBrowserStorage(page);
   await page.waitForLoadState("networkidle");
@@ -103,9 +93,49 @@ async function bootWebClient(page: import("@playwright/test").Page) {
   });
 }
 
+async function openFirstChannel(page: import("@playwright/test").Page) {
+  const generalChannel = page.getByTestId("channel-general");
+  const channelLink = (await generalChannel.isVisible().catch(() => false))
+    ? generalChannel
+    : page.locator('[data-testid^="channel-"]').nth(0);
+  await expect(channelLink).toBeVisible({ timeout: 120_000 });
+  await channelLink.click();
+  await expect(page.getByTestId("message-composer")).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+function messageRowForText(page: import("@playwright/test").Page, text: string) {
+  return page.getByTestId("message-row").filter({ hasText: text }).last();
+}
+
+async function openMoreActionsMenu(
+  page: import("@playwright/test").Page,
+  messageId: string,
+) {
+  const row = page.locator(`[data-message-id="${messageId}"]`);
+  await row.hover();
+  await page.getByTestId(`more-actions-${messageId}`).click();
+  await expect(page.locator('[role="menuitem"]').first()).toBeVisible({
+    timeout: 10_000,
+  });
+}
+
+async function sendChannelMessage(
+  page: import("@playwright/test").Page,
+  content: string,
+) {
+  const composer = page.getByTestId("message-input");
+  await composer.fill(content);
+  await composer.press("Enter");
+  await expect(page.getByText(content, { exact: false })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
 test.describe("INT-1279 web Phase 2 smoke", () => {
-  test("agents directory → settings → message actions", async ({ page }) => {
-    test.setTimeout(420_000);
+  test("agents → settings → workflows → message actions", async ({ page }) => {
+    test.setTimeout(540_000);
 
     await bootWebClient(page);
     await saveScreenshot(page, "01-connected");
@@ -118,6 +148,9 @@ test.describe("INT-1279 web Phase 2 smoke", () => {
     await expect(page.getByTestId("relay-agents-section")).toBeVisible({
       timeout: 60_000,
     });
+    await expect(
+      page.getByTestId("web-agent-control-notice-directory"),
+    ).toBeVisible();
     await saveScreenshot(page, "02-agents-directory");
 
     await page.getByTestId("open-settings").click();
@@ -131,38 +164,93 @@ test.describe("INT-1279 web Phase 2 smoke", () => {
     await saveScreenshot(page, "03-settings-web");
     await page.keyboard.press("Escape");
 
-    const generalChannel = page.getByTestId("channel-general");
-    const channelLink = (await generalChannel
-      .isVisible()
-      .catch(() => false))
-      ? generalChannel
-      : page.locator('[data-testid^="channel-"]').nth(0);
-    await expect(channelLink).toBeVisible({ timeout: 120_000 });
-    await channelLink.click();
-
-    await expect(page.getByTestId("message-composer")).toBeVisible({
-      timeout: 30_000,
+    await page.getByTestId("open-workflows-view").click();
+    await expect(page.getByTestId("workflows-view")).toBeVisible({
+      timeout: 60_000,
     });
+    await saveScreenshot(page, "03b-workflows-web");
+
+    await openFirstChannel(page);
 
     const marker = `web-phase2-${Date.now()}`;
+    await sendChannelMessage(page, marker);
+    await saveScreenshot(page, "04-message-sent");
+
+    const sentRow = messageRowForText(page, marker);
+    const messageId = await sentRow.getAttribute("data-message-id");
+    expect(messageId).toBeTruthy();
+
+    const editedMarker = `${marker}-edited`;
+    await openMoreActionsMenu(page, messageId!);
+    await page.getByTestId(`edit-message-${messageId}`).click();
+    await expect(page.getByTestId("edit-target")).toBeVisible({
+      timeout: 10_000,
+    });
     const composer = page.getByTestId("message-input");
-    await composer.fill(marker);
+    await composer.click();
+    await page.keyboard.press("ControlOrMeta+A");
+    await composer.fill(editedMarker);
     await composer.press("Enter");
-    await expect(page.getByText(marker, { exact: false })).toBeVisible({
+    await expect(page.getByText(editedMarker, { exact: false })).toBeVisible({
       timeout: 30_000,
     });
-    await saveScreenshot(page, "04-message-sent");
+    await saveScreenshot(page, "06-message-edited");
+
+    const editedRow = messageRowForText(page, editedMarker);
+    await editedRow.hover();
+    const thumbsUp = editedRow.getByRole("button", { name: "React with +1" });
+    const heart = editedRow.getByRole("button", { name: "React with heart" });
+    const quickReaction = (await thumbsUp.isVisible().catch(() => false))
+      ? thumbsUp
+      : heart;
+    await expect(quickReaction).toBeVisible({ timeout: 10_000 });
+    await quickReaction.click();
+    await expect(editedRow.getByTestId("message-reactions")).toBeVisible({
+      timeout: 15_000,
+    });
+    await saveScreenshot(page, "07-reaction-added");
+
+    const replyMarker = `${marker}-reply`;
+    await editedRow.hover();
+    await page.getByTestId(`reply-message-${messageId}`).click();
+    await expect(page.getByTestId("reply-target")).toBeVisible({
+      timeout: 10_000,
+    });
+    await composer.fill(replyMarker);
+    await composer.press("Enter");
+    await expect(page.getByText(replyMarker, { exact: false })).toBeVisible({
+      timeout: 30_000,
+    });
+    await saveScreenshot(page, "08-thread-reply");
 
     await page.getByTestId("open-search").click();
     await expect(page.getByTestId("search-dialog-input")).toBeVisible({
       timeout: 15_000,
     });
-    await page.getByTestId("search-dialog-input").fill(marker);
+    await page.getByTestId("search-dialog-input").fill(replyMarker);
     await expect(
-      page.getByTestId("search-results").getByText(marker, { exact: false }),
+      page
+        .getByTestId("search-results")
+        .getByText(replyMarker, { exact: false }),
     ).toBeVisible({
       timeout: 30_000,
     });
     await saveScreenshot(page, "05-search-hit");
+    await page.keyboard.press("Escape");
+
+    const replyRow = messageRowForText(page, replyMarker);
+    const replyId = await replyRow.getAttribute("data-message-id");
+    expect(replyId).toBeTruthy();
+    await openMoreActionsMenu(page, replyId!);
+    await page.getByTestId(`delete-message-${replyId}`).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible({
+      timeout: 10_000,
+    });
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete" })
+      .click();
+    await expect(replyRow).toHaveCount(0, { timeout: 30_000 });
+    await saveScreenshot(page, "09-message-deleted");
   });
 });

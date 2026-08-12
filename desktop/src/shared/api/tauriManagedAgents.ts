@@ -9,7 +9,17 @@ import type {
   ManagedAgentRuntimeStatus,
 } from "@/shared/api/types";
 
+const WEB_MANAGED_AGENT_ERROR =
+  "Local agent process control requires Buzz desktop. The web client can @mention live relay agents (kind:10100) already in a channel.";
+
+function assertDesktopManagedAgentSurface() {
+  if (isWebClient()) {
+    throw new Error(WEB_MANAGED_AGENT_ERROR);
+  }
+}
+
 export async function startManagedAgent(pubkey: string): Promise<ManagedAgent> {
+  assertDesktopManagedAgentSurface();
   const response = await invokeTauri<RawManagedAgent>("start_managed_agent", {
     pubkey,
   });
@@ -17,6 +27,7 @@ export async function startManagedAgent(pubkey: string): Promise<ManagedAgent> {
 }
 
 export async function stopManagedAgent(pubkey: string): Promise<ManagedAgent> {
+  assertDesktopManagedAgentSurface();
   const response = await invokeTauri<RawManagedAgent>("stop_managed_agent", {
     pubkey,
   });
@@ -27,6 +38,7 @@ export async function setManagedAgentStartOnAppLaunch(
   pubkey: string,
   startOnAppLaunch: boolean,
 ): Promise<ManagedAgent> {
+  assertDesktopManagedAgentSurface();
   const response = await invokeTauri<RawManagedAgent>(
     "set_managed_agent_start_on_app_launch",
     {
@@ -41,6 +53,7 @@ export async function setManagedAgentAutoRestart(
   pubkey: string,
   autoRestartOnConfigChange: boolean,
 ): Promise<ManagedAgent> {
+  assertDesktopManagedAgentSurface();
   const response = await invokeTauri<RawManagedAgent>(
     "set_managed_agent_auto_restart",
     {
@@ -54,6 +67,9 @@ export async function setManagedAgentAutoRestart(
 export async function listManagedAgentRuntimes(): Promise<
   ManagedAgentRuntimeStatus[]
 > {
+  if (isWebClient()) {
+    return [];
+  }
   return invokeTauri<ManagedAgentRuntimeStatus[]>(
     "list_managed_agent_runtimes",
   );
@@ -63,6 +79,7 @@ export async function startManagedAgentRuntime(
   pubkey: string,
   relayUrl: string,
 ): Promise<ManagedAgentRuntimeStatus> {
+  assertDesktopManagedAgentSurface();
   return invokeTauri("start_managed_agent_runtime", { pubkey, relayUrl });
 }
 
@@ -70,6 +87,7 @@ export async function stopManagedAgentRuntime(
   pubkey: string,
   relayUrl: string,
 ): Promise<ManagedAgentRuntimeStatus> {
+  assertDesktopManagedAgentSurface();
   return invokeTauri("stop_managed_agent_runtime", { pubkey, relayUrl });
 }
 
@@ -77,6 +95,7 @@ export async function restartManagedAgentRuntime(
   pubkey: string,
   relayUrl: string,
 ): Promise<ManagedAgentRuntimeStatus> {
+  assertDesktopManagedAgentSurface();
   return invokeTauri("restart_managed_agent_runtime", { pubkey, relayUrl });
 }
 
@@ -84,6 +103,7 @@ export async function putManagedAgentRuntimeLifecycle(
   outerPubkey: string,
   payload: unknown,
 ): Promise<ManagedAgentRuntimeStatus> {
+  assertDesktopManagedAgentSurface();
   return invokeTauri("put_managed_agent_runtime_lifecycle", {
     outerPubkey,
     payload,

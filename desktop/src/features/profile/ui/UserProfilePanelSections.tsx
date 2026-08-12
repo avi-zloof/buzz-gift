@@ -7,6 +7,7 @@ import {
   UserPlus,
 } from "lucide-react";
 
+import { WebAgentControlNotice } from "@/features/agents/ui/WebAgentControlNotice";
 import { MemorySection } from "@/features/agent-memory/ui/MemorySection";
 import { useAgentWorking } from "@/features/agents/agentWorkingSignal";
 import { getManagedAgentPrimaryActionLabel } from "@/features/agents/lib/managedAgentControlActions";
@@ -70,6 +71,7 @@ export type ProfileSummaryViewProps = {
   displayName: string;
   followMutation: ReturnType<typeof useFollowMutation>;
   canInstantiateAgent: boolean;
+  showWebAgentCreationNotice?: boolean;
   agentInstruction: string | null;
   handleAgentPrimaryAction: () => void;
   handleAgentRestart: () => void;
@@ -185,6 +187,7 @@ export function ProfileSummaryView({
   displayName,
   followMutation,
   canInstantiateAgent,
+  showWebAgentCreationNotice = false,
   agentInstruction,
   handleAgentPrimaryAction,
   handleAgentRestart,
@@ -342,7 +345,9 @@ export function ProfileSummaryView({
         userStatus={userStatus}
       />
 
-      {canInstantiateAgent ? (
+      {showWebAgentCreationNotice ? (
+        <WebAgentControlNotice variant="persona-start" />
+      ) : canInstantiateAgent ? (
         <ProfilePersonaPrimaryActions
           canEditAgent={canEditAgent}
           disabled={isAgentActionPending}

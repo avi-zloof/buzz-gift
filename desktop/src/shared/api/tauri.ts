@@ -974,6 +974,11 @@ export async function listManagedAgents(): Promise<ManagedAgent[]> {
   );
 }
 export async function createManagedAgent(input: CreateManagedAgentInput) {
+  if (isWebClient()) {
+    throw new Error(
+      "Local agent creation requires Buzz desktop. The web client can @mention live relay agents (kind:10100) already in a channel.",
+    );
+  }
   const response = await invokeTauri<RawCreateManagedAgentResponse>(
     "create_managed_agent",
     {
@@ -1017,6 +1022,11 @@ export async function deleteManagedAgent(
   pubkey: string,
   forceRemoteDelete?: boolean,
 ): Promise<void> {
+  if (isWebClient()) {
+    throw new Error(
+      "Local agent deletion requires Buzz desktop. Relay agent profiles (kind:10100) remain visible read-only on web.",
+    );
+  }
   await invokeTauri("delete_managed_agent", {
     pubkey,
     forceRemoteDelete: forceRemoteDelete ?? null,
@@ -1120,6 +1130,17 @@ export async function discoverManagedAgentPrereqs(input: {
   acpCommand?: string;
   mcpCommand?: string;
 }) {
+  if (isWebClient()) {
+    const unavailable = {
+      command: input.acpCommand ?? "",
+      resolvedPath: null,
+      available: false,
+    };
+    return {
+      acp: unavailable,
+      mcp: { ...unavailable, command: input.mcpCommand ?? "" },
+    };
+  }
   const response = await invokeTauri<RawManagedAgentPrereqs>(
     "discover_managed_agent_prereqs",
     {
@@ -1139,12 +1160,28 @@ export async function discoverManagedAgentPrereqs(input: {
 // ── Model discovery ───────────────────────────────────────────────────────────
 
 export async function getAgentModels(pubkey: string) {
+  if (isWebClient()) {
+    void pubkey;
+    return {
+      agentName: "",
+      agentVersion: "",
+      models: [],
+      agentDefaultModel: null,
+      selectedModel: null,
+      supportsSwitching: false,
+    };
+  }
   return invokeTauri<AgentModelsResponse>("get_agent_models", { pubkey });
 }
 
 export async function getAgentConfigSurface(
   pubkey: string,
 ): Promise<RuntimeConfigSurface> {
+  if (isWebClient()) {
+    throw new Error(
+      "Agent session config requires Buzz desktop. Web shows relay agent profiles read-only.",
+    );
+  }
   return invokeTauri<RuntimeConfigSurface>("get_agent_config_surface", {
     pubkey,
   });
@@ -1191,6 +1228,9 @@ export async function getRuntimeFileConfig(
  * values) so dialogs treat them as satisfied without exposing secrets. OSS builds return [].
  */
 export async function getBakedBuildEnvKeys(): Promise<string[]> {
+  if (isWebClient()) {
+    return [];
+  }
   return invokeTauri<string[]>("get_baked_build_env_keys");
 }
 
@@ -1235,6 +1275,11 @@ type RawUpdateManagedAgentResponse = {
 export async function updateManagedAgent(
   input: UpdateManagedAgentInput,
 ): Promise<{ agent: ManagedAgent; profileSyncError: string | null }> {
+  if (isWebClient()) {
+    throw new Error(
+      "Managed agent updates (including respond-to allowlists) require Buzz desktop to republish kind:10100 profiles.",
+    );
+  }
   const response = await invokeTauri<RawUpdateManagedAgentResponse>(
     "update_managed_agent",
     { input },
@@ -1323,7 +1368,9 @@ export const setPreventSleepActive = (active: boolean) =>
     : invokeTauri("set_prevent_sleep_active", { active });
 
 export const setAgentManagedProfiles = (enabled: boolean) =>
-  invokeTauri("set_agent_managed_profiles", { enabled });
+  isWebClient()
+    ? Promise.resolve()
+    : invokeTauri("set_agent_managed_profiles", { enabled });
 
 /** Returns true on macOS, Windows, and Linux AppImage installs.
  *  Returns false on Linux non-AppImage packages (e.g. .deb) where

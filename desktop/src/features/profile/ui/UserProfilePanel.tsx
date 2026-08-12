@@ -93,6 +93,7 @@ import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import { useIsThreadPanelOverlay } from "@/shared/hooks/use-mobile";
 import { AuxiliaryPanelBody } from "@/shared/layout/AuxiliaryPanel";
 import { cn } from "@/shared/lib/cn";
+import { isWebClient } from "@/shared/platform/runtime";
 import type {
   AgentPersona,
   Channel,
@@ -345,6 +346,12 @@ export function UserProfilePanel({
   const canOpenAgentLogs =
     isOwner === true && managedAgent?.backend.type === "local";
   const canInstantiateAgent =
+    !isWebClient() &&
+    isOwner === true &&
+    resolvedPersona !== undefined &&
+    managedAgent === undefined;
+  const showWebAgentCreationNotice =
+    isWebClient() &&
     isOwner === true &&
     resolvedPersona !== undefined &&
     managedAgent === undefined;
@@ -789,6 +796,7 @@ export function UserProfilePanel({
           canAddToChannel={managedAgent !== undefined && isOwner === true}
           canEditAgent={canEditAgent}
           canInstantiateAgent={canInstantiateAgent}
+          showWebAgentCreationNotice={showWebAgentCreationNotice}
           canOpenAgentLogs={canOpenAgentLogs}
           canViewActivity={canViewActivity}
           callerChannelId={callerChannelId}
