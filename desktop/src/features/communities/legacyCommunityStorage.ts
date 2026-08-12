@@ -1,3 +1,5 @@
+import { isTauri } from "@tauri-apps/api/core";
+
 import { invokeTauri } from "@/shared/api/tauri";
 import { getStorageItem } from "@/shared/lib/safeStorage";
 import { migrateLegacyCommunityStorage } from "./communityStorage";
@@ -126,6 +128,10 @@ export async function migrateLegacyCommunityStorageBeforeRender(): Promise<void>
     hasCurrentActiveCommunity &&
     !hasOnlyLocalDevCommunity(currentCommunitiesRaw)
   ) {
+    return;
+  }
+
+  if (!isTauri()) {
     return;
   }
 

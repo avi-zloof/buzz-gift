@@ -1,8 +1,19 @@
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import {
   activateRateLimit,
   parseRateLimitHint,
 } from "@/shared/api/relayRateLimitGate";
+import { isWebClient } from "@/shared/platform/runtime";
+import {
+  createWebAuthEvent,
+  signWebRelayEvent,
+} from "@/shared/api/tauriIdentity";
+import {
+  defaultWebRelayWsUrl,
+  getWebRelayHttpUrl,
+  getWebRelayWsUrl,
+  setWebRelayOverrides,
+} from "@/shared/platform/webRelayConfig";
 import {
   fromRawInstallRuntimeResult,
   type RawInstallRuntimeResult,
@@ -360,22 +371,43 @@ export async function getPresence(pubkeys: string[]): Promise<PresenceLookup> {
 }
 
 export function getDefaultRelayUrl(): Promise<string> {
+  if (isWebClient()) {
+    return Promise.resolve(defaultWebRelayWsUrl());
+  }
+  if (!isTauri()) {
+    return Promise.reject(new Error("no Tauri runtime"));
+  }
   return invokeTauri<string>("get_default_relay_url");
 }
 
 export function autoConnectDefaultRelayEnabled(): Promise<boolean> {
+  if (isWebClient()) {
+    return Promise.resolve(false);
+  }
+  if (!isTauri()) {
+    return Promise.resolve(false);
+  }
   return invokeTauri<boolean>("auto_connect_default_relay_enabled");
 }
 
 export function isSharedIdentity(): Promise<boolean> {
+  if (isWebClient() || !isTauri()) {
+    return Promise.resolve(false);
+  }
   return invokeTauri<boolean>("is_shared_identity");
 }
 
 export function getRelayWsUrl(): Promise<string> {
+  if (isWebClient()) {
+    return Promise.resolve(getWebRelayWsUrl());
+  }
   return invokeTauri<string>("get_relay_ws_url");
 }
 
 export function getRelayHttpUrl(): Promise<string> {
+  if (isWebClient()) {
+    return Promise.resolve(getWebRelayHttpUrl());
+  }
   return invokeTauri<string>("get_relay_http_url");
 }
 
@@ -647,6 +679,9 @@ export async function signRelayEvent(input: {
   createdAt?: number;
   tags: string[][];
 }): Promise<RelayEvent> {
+  if (isWebClient()) {
+    return signWebRelayEvent(input);
+  }
   const eventJson = await invokeTauri<string>("sign_event", input);
   return JSON.parse(eventJson) as RelayEvent;
 }
@@ -655,6 +690,9 @@ export async function createAuthEvent(input: {
   challenge: string;
   relayUrl: string;
 }): Promise<RelayEvent> {
+  if (isWebClient()) {
+    return createWebAuthEvent(input);
+  }
   const eventJson = await invokeTauri<string>("create_auth_event", input);
   return JSON.parse(eventJson) as RelayEvent;
 }
@@ -1131,6 +1169,10 @@ export async function applyCommunity(
   reposDir?: string,
   agentManagedProfiles?: boolean,
 ): Promise<void> {
+  if (isWebClient()) {
+    setWebRelayOverrides(relayUrl);
+    return;
+  }
   await invokeTauri("apply_workspace", {
     relayUrl,
     nsec: nsec ?? null,
@@ -1147,7 +1189,9 @@ export async function validateReposDir(dir: string): Promise<void> {
 }
 
 export const setPreventSleepActive = (active: boolean) =>
-  invokeTauri("set_prevent_sleep_active", { active });
+  isWebClient() || !isTauri()
+    ? Promise.resolve()
+    : invokeTauri("set_prevent_sleep_active", { active });
 
 export const setAgentManagedProfiles = (enabled: boolean) =>
   invokeTauri("set_agent_managed_profiles", { enabled });

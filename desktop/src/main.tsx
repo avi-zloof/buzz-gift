@@ -122,6 +122,12 @@ async function bootstrap() {
   resetDevWebviewStateFromUrl();
   configureDevE2eBridgeFromUrl();
   recoverLocalStorageQuotaOnStartup();
+  if (import.meta.env.MODE === "web") {
+    const { initBrowserKeystore } = await import(
+      "@/shared/platform/browserKeystore"
+    );
+    await initBrowserKeystore();
+  }
   await installE2eBridgeIfConfigured();
   await migrateLegacyCommunityStorageBeforeRender();
   renderApp();
