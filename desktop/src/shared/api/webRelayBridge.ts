@@ -3,6 +3,7 @@ import { npubEncode } from "nostr-tools/nip19";
 import { signWebRelayEvent } from "@/shared/api/tauriIdentity";
 import type { RawChannel } from "@/shared/api/tauriChannels";
 import type {
+  AddChannelMembersInput,
   AddChannelMembersResult,
   ChannelMember,
   ChannelMessagesPageResponse,
@@ -48,6 +49,9 @@ const KIND_DM_OPEN = 41010;
 const KIND_DM_HIDE = 41012;
 const KIND_CREATE_CHANNEL = 9007;
 const KIND_JOIN_CHANNEL = 9021;
+const KIND_LEAVE_CHANNEL = 9022;
+const KIND_ADD_MEMBER = 9000;
+const KIND_REMOVE_MEMBER = 9001;
 const KIND_PRESENCE = 20001;
 const KIND_PROFILE = 0;
 
@@ -855,9 +859,96 @@ export async function webGetChannelMembers(
   return members;
 }
 
-/** No-op on web — channel member mutations go through signed events in later phases. */
-export async function webAddChannelMembers(): Promise<AddChannelMembersResult> {
-  throw new Error("Channel member management is not available in the web client yet.");
+export async function webAddChannelMembers(
+  input: AddChannelMembersInput,
+): Promise<AddChannelMembersResult> {
+  const added: string[] = [];
+  const errors: AddChannelMembersResult["errors"] = [];
+
+  for (const pubkey of input.pubkeys) {
+    const tags: string[][] = [
+      ["h", input.channelId],
+      ["p", pubkey.toLowerCase()],
+    ];
+    if (input.role && input.role !== "member") {
+      tags.push(["role", input.role]);
+    }
+
+    try {
+      const signed = await signWebRelayEvent({
+        kind: KIND_ADD_MEMBER,
+        content: "",
+        tags,
+      });
+      const result = await webRelaySubmitSignedEvent(signed);
+      if (result.accepted) {
+        added.push(pubkey);
+      } else {
+        errors.push({
+          pubkey,
+          error: result.message || "relay rejected add member",
+        });
+      }
+    } catch (error) {
+      errors.push({
+        pubkey,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  return { added, errors };
+}
+
+export async function webRemoveChannelMember(
+  channelId: string,
+  pubkey: string,
+): Promise<void> {
+  const signed = await signWebRelayEvent({
+    kind: KIND_REMOVE_MEMBER,
+    content: "",
+    tags: [
+      ["h", channelId],
+      ["p", pubkey.toLowerCase()],
+    ],
+  });
+  const result = await webRelaySubmitSignedEvent(signed);
+  if (!result.accepted) {
+    throw new Error(result.message || "relay rejected remove member");
+  }
+}
+
+export async function webChangeChannelMemberRole(
+  channelId: string,
+  pubkey: string,
+  role: string,
+): Promise<void> {
+  const tags: string[][] = [
+    ["h", channelId],
+    ["p", pubkey.toLowerCase()],
+    ["role", role],
+  ];
+  const signed = await signWebRelayEvent({
+    kind: KIND_ADD_MEMBER,
+    content: "",
+    tags,
+  });
+  const result = await webRelaySubmitSignedEvent(signed);
+  if (!result.accepted) {
+    throw new Error(result.message || "relay rejected role change");
+  }
+}
+
+export async function webLeaveChannel(channelId: string): Promise<void> {
+  const signed = await signWebRelayEvent({
+    kind: KIND_LEAVE_CHANNEL,
+    content: "",
+    tags: [["h", channelId]],
+  });
+  const result = await webRelaySubmitSignedEvent(signed);
+  if (!result.accepted) {
+    throw new Error(result.message || "relay rejected leave");
+  }
 }
 
 export async function webCreateChannel(

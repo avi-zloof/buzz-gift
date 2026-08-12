@@ -13,13 +13,17 @@ import {
   nip44EncryptToSelfBrowser,
 } from "@/shared/platform/browserKeystore";
 import {
+  webAddChannelMembers,
   webAddReaction,
+  webChangeChannelMemberRole,
   webDeleteMessage,
   webGetEventById,
   webGetPresence,
   webGetThreadReplies,
   webJoinChannel,
+  webLeaveChannel,
   webListRelayAgents,
+  webRemoveChannelMember,
   webRemoveReaction,
   webSearchMessages,
   webSendChannelMessage,
@@ -434,6 +438,9 @@ export function getRelayHttpUrl(): Promise<string> {
 export async function addChannelMembers(
   input: AddChannelMembersInput,
 ): Promise<AddChannelMembersResult> {
+  if (isWebClient()) {
+    return webAddChannelMembers(input);
+  }
   return invokeTauri<RawAddChannelMembersResult>("add_channel_members", input);
 }
 
@@ -441,6 +448,10 @@ export async function removeChannelMember(
   channelId: string,
   pubkey: string,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webRemoveChannelMember(channelId, pubkey);
+    return;
+  }
   await invokeTauri("remove_channel_member", { channelId, pubkey });
 }
 
@@ -449,6 +460,10 @@ export async function changeChannelMemberRole(
   pubkey: string,
   role: string,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webChangeChannelMemberRole(channelId, pubkey, role);
+    return;
+  }
   await invokeTauri("change_channel_member_role", { channelId, pubkey, role });
 }
 
@@ -461,6 +476,10 @@ export async function joinChannel(channelId: string): Promise<void> {
 }
 
 export async function leaveChannel(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webLeaveChannel(channelId);
+    return;
+  }
   await invokeTauri("leave_channel", { channelId });
 }
 

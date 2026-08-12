@@ -1,6 +1,8 @@
 import { relayClient } from "@/shared/api/relayClient";
 import { invokeTauri, signRelayEvent } from "@/shared/api/tauri";
 import { getIdentity } from "@/shared/api/tauriIdentity";
+import { getWebRelayHttpUrl } from "@/shared/platform/webRelayConfig";
+import { isWebClient } from "@/shared/platform/runtime";
 import type {
   RelayEvent,
   RelayMember,
@@ -130,6 +132,23 @@ export async function listRelayMembers(): Promise<RelayMember[]> {
 export async function relayRequiresMembership(
   relayUrl?: string,
 ): Promise<boolean> {
+  if (isWebClient()) {
+    const baseUrl = (relayUrl ?? getWebRelayHttpUrl()).replace(/\/$/, "");
+    const infoUrl =
+      baseUrl.length > 0 ? `${baseUrl}/info` : `${window.location.origin}/info`;
+    try {
+      const response = await fetch(infoUrl, {
+        headers: { Accept: "application/nostr+json" },
+      });
+      if (!response.ok) {
+        return false;
+      }
+      const info = (await response.json()) as { supported_nips?: number[] };
+      return info.supported_nips?.includes(43) ?? false;
+    } catch {
+      return false;
+    }
+  }
   return invokeTauri<boolean>("relay_requires_membership", { relayUrl });
 }
 

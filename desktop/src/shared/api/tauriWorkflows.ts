@@ -1,4 +1,19 @@
 import { invokeTauri } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
+import { getIdentity } from "@/shared/api/tauriIdentity";
+import {
+  webCreateWorkflow,
+  webDeleteWorkflow,
+  webDenyApproval,
+  webGetChannelWorkflows,
+  webGetChannelsWorkflows,
+  webGetRunApprovals,
+  webGetWorkflow,
+  webGetWorkflowRuns,
+  webGrantApproval,
+  webTriggerWorkflow,
+  webUpdateWorkflow,
+} from "@/shared/api/webRelayWorkflows";
 import type {
   ApprovalActionResponse,
   TriggerWorkflowResponse,
@@ -163,6 +178,9 @@ function fromRawApprovalResponse(
 export async function getChannelWorkflows(
   channelId: string,
 ): Promise<Workflow[]> {
+  if (isWebClient()) {
+    return webGetChannelWorkflows(channelId);
+  }
   const raw = await invokeTauri<RawWorkflow[]>("get_channel_workflows", {
     channelId,
   });
@@ -179,6 +197,9 @@ export async function getChannelWorkflows(
 export async function getChannelsWorkflows(
   channelIds: string[],
 ): Promise<Workflow[]> {
+  if (isWebClient()) {
+    return webGetChannelsWorkflows(channelIds);
+  }
   const raw = await invokeTauri<RawWorkflow[]>("get_channels_workflows", {
     channelIds,
   });
@@ -186,6 +207,9 @@ export async function getChannelsWorkflows(
 }
 
 export async function getWorkflow(workflowId: string): Promise<Workflow> {
+  if (isWebClient()) {
+    return webGetWorkflow(workflowId);
+  }
   const raw = await invokeTauri<RawWorkflow>("get_workflow", { workflowId });
   return fromRawWorkflow(raw);
 }
@@ -194,6 +218,9 @@ export async function createWorkflow(
   channelId: string,
   yamlDefinition: string,
 ): Promise<WorkflowSaveResult> {
+  if (isWebClient()) {
+    return webCreateWorkflow(channelId, yamlDefinition);
+  }
   const raw = await invokeTauri<RawWorkflowSaveResponse>("create_workflow", {
     channelId,
     yamlDefinition,
@@ -205,6 +232,9 @@ export async function updateWorkflow(
   workflowId: string,
   yamlDefinition: string,
 ): Promise<WorkflowSaveResult> {
+  if (isWebClient()) {
+    return webUpdateWorkflow(workflowId, yamlDefinition);
+  }
   const raw = await invokeTauri<RawWorkflowSaveResponse>("update_workflow", {
     workflowId,
     yamlDefinition,
@@ -213,6 +243,11 @@ export async function updateWorkflow(
 }
 
 export async function deleteWorkflow(workflowId: string): Promise<void> {
+  if (isWebClient()) {
+    const { pubkey } = await getIdentity();
+    await webDeleteWorkflow(workflowId, pubkey);
+    return;
+  }
   await invokeTauri("delete_workflow", { workflowId });
 }
 
@@ -220,6 +255,9 @@ export async function getWorkflowRuns(
   workflowId: string,
   limit?: number,
 ): Promise<WorkflowRun[]> {
+  if (isWebClient()) {
+    return webGetWorkflowRuns();
+  }
   const raw = await invokeTauri<RawWorkflowRun[]>("get_workflow_runs", {
     workflowId,
     limit: limit ?? null,
@@ -231,6 +269,9 @@ export async function getRunApprovals(
   workflowId: string,
   runId: string,
 ): Promise<WorkflowApproval[]> {
+  if (isWebClient()) {
+    return webGetRunApprovals();
+  }
   const raw = await invokeTauri<RawWorkflowApproval[]>("get_run_approvals", {
     workflowId,
     runId,
@@ -241,6 +282,9 @@ export async function getRunApprovals(
 export async function triggerWorkflow(
   workflowId: string,
 ): Promise<TriggerWorkflowResponse> {
+  if (isWebClient()) {
+    return webTriggerWorkflow(workflowId);
+  }
   const raw = await invokeTauri<RawTriggerWorkflowResponse>(
     "trigger_workflow",
     { workflowId },
@@ -252,6 +296,9 @@ export async function grantApproval(
   token: string,
   note?: string,
 ): Promise<ApprovalActionResponse> {
+  if (isWebClient()) {
+    return webGrantApproval(token, note);
+  }
   const raw = await invokeTauri<RawApprovalActionResponse>("grant_approval", {
     token,
     note: note ?? null,
@@ -263,6 +310,9 @@ export async function denyApproval(
   token: string,
   note?: string,
 ): Promise<ApprovalActionResponse> {
+  if (isWebClient()) {
+    return webDenyApproval(token, note);
+  }
   const raw = await invokeTauri<RawApprovalActionResponse>("deny_approval", {
     token,
     note: note ?? null,

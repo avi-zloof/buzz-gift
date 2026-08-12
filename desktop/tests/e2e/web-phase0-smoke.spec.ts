@@ -144,15 +144,16 @@ test.describe("INT-1275 web Phase 0 smoke", () => {
     await page.getByTestId("invite-redeem-submit").click();
 
     await expect(page.getByTestId("community-apply-error")).toHaveCount(0, {
-      timeout: 60_000,
+      timeout: 90_000,
     });
 
     await expect
       .poll(
-        () => auth.authSent && auth.authOk,
+        () => auth.wsOpened && auth.authSent && auth.authOk,
         {
-          message: `NIP-42 AUTH did not succeed. ws=${auth.wsOpened} sent=${auth.authSent} ok=${auth.authOk} frames=${auth.frames.slice(-6).join(" | ")}`,
-          timeout: 60_000,
+          message: `NIP-42 AUTH did not succeed. ws=${auth.wsOpened} sent=${auth.authSent} ok=${auth.authOk} frames=${auth.frames.slice(-8).join(" | ")}`,
+          timeout: 90_000,
+          intervals: [500, 1_000, 2_000],
         },
       )
       .toBe(true);

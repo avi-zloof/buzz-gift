@@ -22,6 +22,7 @@ import {
   unarchiveChannel,
   updateChannel,
 } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 import type {
   AddChannelMembersInput,
   Channel,
@@ -549,6 +550,7 @@ export function useAddChannelMembersMutation(channelId: string | null) {
     onSuccess: (result, variables) => {
       const effectiveChannelId = variables.channelId ?? channelId;
       if (
+        !isWebClient() &&
         effectiveChannelId &&
         variables.role === "bot" &&
         result.added.length > 0
