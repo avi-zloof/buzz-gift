@@ -184,7 +184,6 @@ async function decryptSecretKey(
 function ensureSessionSecretKey(): Uint8Array {
   if (!sessionSecretKey) {
     sessionSecretKey = generateSecretKey();
-    identityLost = true;
   }
   return sessionSecretKey;
 }
@@ -278,6 +277,17 @@ export async function importBrowserIdentity(
   if (password && password.trim().length > 0) {
     await persistBrowserIdentityEncrypted(password);
   }
+  return getBrowserIdentity();
+}
+
+export async function persistBrowserIdentity(): Promise<Identity> {
+  if (!identityLost) {
+    throw new Error("identity is not in a lost state");
+  }
+  if (!sessionSecretKey) {
+    ensureSessionSecretKey();
+  }
+  identityLost = false;
   return getBrowserIdentity();
 }
 

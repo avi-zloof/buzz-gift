@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import * as React from "react";
 import {
@@ -344,7 +344,7 @@ export function useHuddlePresentation() {
   );
 
   React.useEffect(() => {
-    if (isHuddleRoom) return;
+    if (!isTauri() || isHuddleRoom) return;
 
     let cancelled = false;
     let unlisten: (() => void) | null = null;
@@ -378,6 +378,10 @@ export function useHuddlePresentation() {
   }, [isHuddleRoom, showHuddleInMainApp]);
 
   React.useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+
     let cancelled = false;
     let unlisten: (() => void) | null = null;
     void invoke<HuddleTranscriptRouteState>("get_huddle_state")

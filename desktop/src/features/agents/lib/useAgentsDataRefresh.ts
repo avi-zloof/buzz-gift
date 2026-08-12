@@ -2,6 +2,8 @@ import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { isWebClient } from "@/shared/platform/runtime";
+
 import {
   managedAgentsQueryKey,
   personasQueryKey,
@@ -26,6 +28,10 @@ export function useAgentsDataRefresh(): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    if (isWebClient()) {
+      return;
+    }
+
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const unlistenRuntime = listen("managed-agent-runtime-status", () => {

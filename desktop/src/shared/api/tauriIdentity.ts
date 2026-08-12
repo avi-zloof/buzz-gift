@@ -10,8 +10,8 @@ import {
   getBrowserIdentity,
   getBrowserNsec,
   importBrowserIdentity,
+  persistBrowserIdentity,
   persistBrowserIdentityEncrypted,
-  resetBrowserIdentity,
   saveBrowserNcryptsecCopy,
   signBrowserRelayEvent,
   signOutBrowserIdentity,
@@ -76,7 +76,7 @@ export async function importIdentity(
 
 export async function persistCurrentIdentity(): Promise<Identity> {
   if (isWebClient()) {
-    return resetBrowserIdentity();
+    return persistBrowserIdentity();
   }
   if (!isTauri()) {
     throw new Error(

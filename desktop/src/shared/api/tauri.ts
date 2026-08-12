@@ -470,6 +470,21 @@ export async function setCanvas(
 export async function getHomeFeed(
   input: GetHomeFeedInput = {},
 ): Promise<HomeFeedResponse> {
+  if (isWebClient()) {
+    return {
+      feed: {
+        mentions: [],
+        needsAction: [],
+        activity: [],
+        agentActivity: [],
+      },
+      meta: {
+        since: input.since ?? 0,
+        total: 0,
+        generatedAt: Math.floor(Date.now() / 1_000),
+      },
+    };
+  }
   const response = await invokeTauri<RawHomeFeedResponse>("get_feed", input);
 
   return {
@@ -931,6 +946,9 @@ export async function getManagedAgentLog(pubkey: string, lineCount?: number) {
 }
 
 export async function discoverGitBashPrerequisite(): Promise<GitBashPrerequisite | null> {
+  if (isWebClient()) {
+    return null;
+  }
   const prerequisite = await invokeTauri<RawGitBashPrerequisite | null>(
     "discover_git_bash_prerequisite",
   );
@@ -945,6 +963,9 @@ export async function discoverGitBashPrerequisite(): Promise<GitBashPrerequisite
 }
 
 export async function discoverAcpRuntimes(): Promise<AcpRuntimeCatalogEntry[]> {
+  if (isWebClient()) {
+    return [];
+  }
   return (
     await invokeTauri<RawAcpRuntimeCatalogEntry[]>("discover_acp_providers")
   ).map(fromRawAcpRuntimeCatalogEntry);
@@ -992,6 +1013,9 @@ export async function deleteCustomHarness(id: string): Promise<void> {
 export async function installAcpRuntime(
   runtimeId: string,
 ): Promise<InstallRuntimeResult> {
+  if (isWebClient()) {
+    throw new Error("Agent harness install is not available in the web client");
+  }
   const raw = await invokeTauri<RawInstallRuntimeResult>(
     "install_acp_runtime",
     { runtimeId },
@@ -1057,6 +1081,9 @@ export type RuntimeFileConfigSubset = {
 export async function getRuntimeFileConfig(
   runtimeId: string,
 ): Promise<RuntimeFileConfigSubset | null> {
+  if (isWebClient()) {
+    return null;
+  }
   return invokeTauri<RuntimeFileConfigSubset | null>(
     "get_runtime_file_config",
     {
@@ -1101,6 +1128,9 @@ export type BakedEnvEntry = {
  * OSS builds return an empty array — the baked-env section is hidden.
  */
 export async function getBakedBuildEnv(): Promise<BakedEnvEntry[]> {
+  if (isWebClient()) {
+    return [];
+  }
   return invokeTauri<BakedEnvEntry[]>("get_baked_build_env");
 }
 

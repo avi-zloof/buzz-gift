@@ -4,6 +4,7 @@ import type {
   ConnectAcpRuntimeResult,
 } from "@/shared/api/types";
 import { invokeTauri } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 
 type RawAcpAuthMethod = {
   id: string;
@@ -38,6 +39,9 @@ function fromRawAcpAuthMethod(method: RawAcpAuthMethod): AcpAuthMethod {
 export async function discoverAcpAuthMethods(
   runtimeId: string,
 ): Promise<AcpAuthMethodsResult> {
+  if (isWebClient()) {
+    return { methods: [] };
+  }
   const raw = await invokeTauri<RawAcpAuthMethodsResult>(
     "discover_acp_auth_methods",
     { runtimeId },
@@ -49,6 +53,9 @@ export async function connectAcpRuntime(
   runtimeId: string,
   methodId: string,
 ): Promise<ConnectAcpRuntimeResult> {
+  if (isWebClient()) {
+    throw new Error("Agent harness sign-in is not available in the web client");
+  }
   return invokeTauri<RawConnectAcpRuntimeResult>("connect_acp_runtime", {
     request: { runtimeId, methodId },
   });

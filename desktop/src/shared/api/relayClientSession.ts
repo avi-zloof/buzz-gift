@@ -548,14 +548,6 @@ export class RelayClient {
     );
 
     const generation = ++this.connectionGeneration;
-    this.onMessageChannel = new Channel<unknown>((message) => {
-      void this.handleWsMessage(message, generation).catch((error) => {
-        if (generation !== this.connectionGeneration) return;
-        this.resetConnection(
-          this.normalizeRelayError(error, "Relay connection errored."),
-        );
-      });
-    });
 
     try {
       if (!this.relayUrl) {
@@ -565,6 +557,14 @@ export class RelayClient {
       if (isWebClient()) {
         await this.connectBrowserWebSocket(generation);
       } else {
+        this.onMessageChannel = new Channel<unknown>((message) => {
+          void this.handleWsMessage(message, generation).catch((error) => {
+            if (generation !== this.connectionGeneration) return;
+            this.resetConnection(
+              this.normalizeRelayError(error, "Relay connection errored."),
+            );
+          });
+        });
         const wsId = await invoke<number>("plugin:websocket|connect", {
           url: this.relayUrl,
           onMessage: this.onMessageChannel,

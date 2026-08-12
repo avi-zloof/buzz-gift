@@ -9,6 +9,8 @@ import { setPreventSleepActive } from "@/shared/api/tauri";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { listen } from "@tauri-apps/api/event";
 
+import { isWebClient } from "@/shared/platform/runtime";
+
 // Intentionally not scoped per-pubkey — multi-user desktop is rare and the
 // setting applies to the machine's sleep behavior regardless of account.
 const STORAGE_KEY = "buzz-prevent-sleep";
@@ -85,6 +87,10 @@ function usePreventSleepInternal() {
     void setPreventSleepActive(active);
   }, [active]);
   React.useEffect(() => {
+    if (isWebClient()) {
+      return;
+    }
+
     const unlisten = listen("prevent-sleep-expired", () => {
       setExpired(true);
     });

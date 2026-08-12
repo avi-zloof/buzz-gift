@@ -14,6 +14,7 @@ import {
 } from "@/shared/api/invites";
 import { normalizeRelayUrl } from "@/features/communities/relayProbe";
 import { cn } from "@/shared/lib/cn";
+import { isWebClient } from "@/shared/platform/runtime";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
@@ -103,6 +104,8 @@ export function InviteRedeemForm({
   const isBareCode = parsedInvite !== null && !hasInviteRelay(parsedInvite);
   const needsRelayField = isBareCode && defaultRelayUrl !== undefined;
 
+  const joinPolicyTransport = isWebClient() ? "webview" : "native";
+
   React.useEffect(() => {
     const relayWsUrl = normalizedRelayUrl
       ? normalizedRelayUrl
@@ -116,7 +119,7 @@ export function InviteRedeemForm({
     const code = parsedInvite?.code;
     let cancelled = false;
     const timeoutId = window.setTimeout(() => {
-      void getJoinPolicy(relayWsUrl, code ? "webview" : "native")
+      void getJoinPolicy(relayWsUrl, code ? "webview" : joinPolicyTransport)
         .then((policy) => {
           if (cancelled || !policy) return;
           setJoinPolicy(policy);
@@ -135,7 +138,7 @@ export function InviteRedeemForm({
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [bareCodeRelayUrl, normalizedRelayUrl, parsedInvite]);
+  }, [bareCodeRelayUrl, joinPolicyTransport, normalizedRelayUrl, parsedInvite]);
 
   const canSubmit =
     (parsedInvite !== null &&
@@ -154,7 +157,10 @@ export function InviteRedeemForm({
         setPolicyError(null);
         setIsLoadingPolicy(true);
         try {
-          const policy = await getJoinPolicy(normalizedRelayUrl, "native");
+          const policy = await getJoinPolicy(
+            normalizedRelayUrl,
+            joinPolicyTransport,
+          );
           if (!policy) {
             onConnect?.(normalizedRelayUrl);
             return;
