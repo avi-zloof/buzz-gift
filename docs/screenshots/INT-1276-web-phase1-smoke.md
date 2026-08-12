@@ -9,6 +9,6 @@ pnpm exec playwright test -c playwright.web-smoke.config.ts
 node --test src/shared/api/webRelayHttp.test.mjs
 ```
 
-Covers: machine onboarding → buzz2 join → community onboarding → Welcome channel → send message → @Fizz mention autocomplete + send.
+Covers: machine onboarding → buzz2 join → community onboarding → Welcome channel → **members sidebar (kind:39002)** → send message → `@Fizz` (or first eligible agent) mention autocomplete + send → optional live agent reply wait.
 
-Live relay-agent **reply** on buzz2 requires a kind:10100 agent present in the Welcome channel with ACP harness running; persona-only `@Fizz` mentions are sent but do not yet invoke relay agents on web (managed-agent provisioning remains desktop/Tauri).
+Live relay-agent **reply** on buzz2 requires a kind:10100 agent present in the channel with an ACP harness running. Persona-only `@Fizz` mentions publish correctly on web; Welcome-team managed agents are still desktop/Tauri-provisioned, so the smoke test **annotates ENV_GAP** when no reply arrives within 90s rather than silently passing.

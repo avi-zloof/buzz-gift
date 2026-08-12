@@ -18,6 +18,7 @@ import {
   webGetEventById,
   webGetPresence,
   webGetThreadReplies,
+  webJoinChannel,
   webListRelayAgents,
   webRemoveReaction,
   webSearchMessages,
@@ -452,6 +453,10 @@ export async function changeChannelMemberRole(
 }
 
 export async function joinChannel(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webJoinChannel(channelId);
+    return;
+  }
   await invokeTauri("join_channel", { channelId });
 }
 

@@ -4,6 +4,7 @@ import { signWebRelayEvent } from "@/shared/api/tauriIdentity";
 import type { RawChannel } from "@/shared/api/tauriChannels";
 import type {
   AddChannelMembersResult,
+  ChannelMember,
   ChannelMessagesPageResponse,
   ChannelPageCursor,
   CreateChannelInput,
@@ -38,6 +39,7 @@ import {
   webRelayQueryAll,
   webRelaySubmitSignedEvent,
 } from "@/shared/api/webRelayHttp";
+import { channelMembersFrom39002Event } from "@/shared/api/webChannelMembersParse";
 
 const KIND_AGENT_PROFILE = 10100;
 const KIND_CHANNEL_METADATA = 39000;
@@ -45,6 +47,7 @@ const KIND_CHANNEL_MEMBERSHIP = 39002;
 const KIND_DM_OPEN = 41010;
 const KIND_DM_HIDE = 41012;
 const KIND_CREATE_CHANNEL = 9007;
+const KIND_JOIN_CHANNEL = 9021;
 const KIND_PRESENCE = 20001;
 const KIND_PROFILE = 0;
 
@@ -821,6 +824,37 @@ export async function webSearchUsers(
   };
 }
 
+export async function webGetChannelMembers(
+  channelId: string,
+): Promise<ChannelMember[]> {
+  const events = await webRelayQuery([
+    { kinds: [KIND_CHANNEL_MEMBERSHIP], "#d": [channelId], limit: 1 },
+  ]);
+  const ev = events[0];
+  if (!ev) {
+    throw new Error("channel members not found");
+  }
+
+  const members = channelMembersFrom39002Event(ev);
+  if (members.length === 0) {
+    return members;
+  }
+
+  const batch = await webGetUsersBatch(members.map((member) => member.pubkey));
+  for (const member of members) {
+    const profile = batch.profiles[member.pubkey.toLowerCase()];
+    if (!profile) {
+      continue;
+    }
+    if (!member.displayName) {
+      member.displayName = profile.displayName ?? profile.name ?? null;
+    }
+    member.isAgent = member.isAgent || profile.isAgent === true;
+  }
+
+  return members;
+}
+
 /** No-op on web — channel member mutations go through signed events in later phases. */
 export async function webAddChannelMembers(): Promise<AddChannelMembersResult> {
   throw new Error("Channel member management is not available in the web client yet.");
@@ -894,6 +928,14 @@ export async function webHideDm(channelId: string): Promise<void> {
   }
 }
 
-export async function webJoinChannel(): Promise<void> {
-  throw new Error("Join channel is not available in the web client yet.");
+export async function webJoinChannel(channelId: string): Promise<void> {
+  const signed = await signWebRelayEvent({
+    kind: KIND_JOIN_CHANNEL,
+    content: "",
+    tags: [["h", channelId]],
+  });
+  const result = await webRelaySubmitSignedEvent(signed);
+  if (!result.accepted) {
+    throw new Error(result.message || "relay rejected join");
+  }
 }

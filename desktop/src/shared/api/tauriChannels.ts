@@ -16,9 +16,11 @@ import { isWebClient } from "@/shared/platform/runtime";
 import {
   webCreateChannel,
   webEnsureStarterChannels,
+  webGetChannelMembers,
   webGetChannelMessagesBefore,
   webGetChannels,
   webHideDm,
+  webJoinChannel,
   webOpenDm,
 } from "@/shared/api/webRelayBridge";
 
@@ -246,6 +248,9 @@ export async function getChannelMessagesBefore(
 export async function getChannelMembers(
   channelId: string,
 ): Promise<ChannelMember[]> {
+  if (isWebClient()) {
+    return webGetChannelMembers(channelId);
+  }
   const response = await invokeTauri<RawChannelMembersResponse>(
     "get_channel_members",
     { channelId },
@@ -254,5 +259,9 @@ export async function getChannelMembers(
 }
 
 export async function joinChannel(channelId: string): Promise<void> {
+  if (isWebClient()) {
+    await webJoinChannel(channelId);
+    return;
+  }
   await invokeTauri<void>("join_channel", { channelId });
 }
