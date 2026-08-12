@@ -45,6 +45,16 @@ async function saveScreenshot(
   return filePath;
 }
 
+async function ensureWebUnlocked(page: import("@playwright/test").Page) {
+  const locked = page.getByTestId("keyring-locked");
+  if (!(await locked.isVisible().catch(() => false))) {
+    return;
+  }
+  await page.getByTestId("web-identity-unlock-password").fill(BACKUP_PASSWORD);
+  await page.getByTestId("web-identity-unlock-submit").click();
+  await expect(locked).toHaveCount(0, { timeout: 30_000 });
+}
+
 async function bootWebClient(page: import("@playwright/test").Page) {
   await clearBrowserStorage(page);
   await page.waitForLoadState("networkidle");
@@ -104,15 +114,14 @@ test.describe("INT-1279 web Phase 2 smoke", () => {
       timeout: 120_000,
     });
 
-    await page.goto(`${APP_URL}agents`, { waitUntil: "networkidle" });
+    await page.getByTestId("open-agents-view").click();
     await expect(page.getByTestId("relay-agents-section")).toBeVisible({
       timeout: 60_000,
     });
     await saveScreenshot(page, "02-agents-directory");
 
-    await page.goto(`${APP_URL}settings?section=profile`, {
-      waitUntil: "networkidle",
-    });
+    await page.getByTestId("open-settings").click();
+    await page.getByTestId("profile-popover-settings").click();
     await expect(page.getByTestId("settings-nav-profile")).toBeVisible({
       timeout: 30_000,
     });
@@ -120,6 +129,7 @@ test.describe("INT-1279 web Phase 2 smoke", () => {
     await expect(page.getByTestId("settings-nav-notifications")).toBeVisible();
     await expect(page.getByTestId("settings-nav-mobile")).toHaveCount(0);
     await saveScreenshot(page, "03-settings-web");
+    await page.keyboard.press("Escape");
 
     const generalChannel = page.getByTestId("channel-general");
     const channelLink = (await generalChannel
@@ -127,7 +137,6 @@ test.describe("INT-1279 web Phase 2 smoke", () => {
       .catch(() => false))
       ? generalChannel
       : page.locator('[data-testid^="channel-"]').nth(0);
-    await page.goto(APP_URL, { waitUntil: "networkidle" });
     await expect(channelLink).toBeVisible({ timeout: 120_000 });
     await channelLink.click();
 
@@ -135,6 +144,8 @@ test.describe("INT-1279 web Phase 2 smoke", () => {
       timeout: 30_000,
     });
 
+    const marker = `web-phase2-${Date.now()}`;
+    const composer = page.getByTestId("message-input");
     await composer.fill(marker);
     await composer.press("Enter");
     await expect(page.getByText(marker, { exact: false })).toBeVisible({
@@ -147,7 +158,9 @@ test.describe("INT-1279 web Phase 2 smoke", () => {
       timeout: 15_000,
     });
     await page.getByTestId("search-dialog-input").fill(marker);
-    await expect(page.getByText(marker, { exact: false })).toBeVisible({
+    await expect(
+      page.getByTestId("search-results").getByText(marker, { exact: false }),
+    ).toBeVisible({
       timeout: 30_000,
     });
     await saveScreenshot(page, "05-search-hit");

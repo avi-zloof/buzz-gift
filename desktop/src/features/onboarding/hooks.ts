@@ -30,6 +30,7 @@ import {
   getChannels,
   updateChannel,
 } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 
 const STARTER_CHANNEL_SETUP_TOAST_ID = "starter-channel-setup-error";
 
@@ -649,6 +650,7 @@ export function useAppOnboardingState(isSharedIdentity: boolean) {
   // pending-event flush) were skipped for the ephemeral key and cannot restart
   // in-process, so nothing else can proceed until the app restarts.
   const relaunchRequired =
+    !isWebClient() &&
     ((bootedLost && !identityLost) || (bootedLocked && !identityLocked)) &&
     identityQuery.status === "success";
 
