@@ -73,15 +73,10 @@ test.describe("INT-1275 web Phase 0 smoke", () => {
     await expect(page.getByTestId("onboarding-next")).toBeEnabled();
     await page.getByTestId("onboarding-next").click();
 
-    await expect(page.getByTestId("onboarding-page-2")).toBeVisible({
+    await expect(page.getByTestId("onboarding-page-2")).toHaveCount(0, {
       timeout: 30_000,
     });
-    await expect(page.getByTestId("onboarding-acp-empty")).toBeVisible({
-      timeout: 30_000,
-    });
-    await saveScreenshot(page, "04-harness-setup");
-    await page.getByTestId("onboarding-setup-skip").click();
-    await saveScreenshot(page, "05-setup-skipped");
+    await saveScreenshot(page, "04-harness-skipped-on-web");
 
     await joinBuzz2Community(page);
     await completeCommunityOnboarding(page, "Web Phase0");
@@ -125,11 +120,10 @@ test.describe("INT-1275 web Phase 0 smoke", () => {
     await page.getByTestId("nostr-import-nsec-input").fill(importedNsec);
     await page.getByTestId("nostr-import-submit").click();
 
-    await expect(page.getByTestId("onboarding-page-2")).toBeVisible({
+    await expect(page.getByTestId("onboarding-page-2")).toHaveCount(0, {
       timeout: 30_000,
     });
-    await page.getByTestId("onboarding-setup-skip").click();
-    await saveScreenshot(page, "09-import-setup-skipped");
+    await saveScreenshot(page, "09-import-harness-skipped-on-web");
 
     await joinBuzz2Community(page);
     await expect(page.getByTestId("machine-onboarding-gate")).toHaveCount(0, {

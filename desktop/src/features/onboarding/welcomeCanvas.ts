@@ -1,4 +1,5 @@
 import { getCanvas, setCanvas } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 
 export const WELCOME_CANVAS_CONTENT = `# Welcome to Buzz
 
@@ -29,6 +30,9 @@ export async function ensureWelcomeCanvas(
   channelId: string,
   client: WelcomeCanvasClient = { getCanvas, setCanvas },
 ) {
+  if (isWebClient()) {
+    return false;
+  }
   const existing = await client.getCanvas(channelId);
   // Nullish (not `!== null`) so an absent field can never masquerade as an
   // existing canvas — that exact mismatch silently skipped seeding before.

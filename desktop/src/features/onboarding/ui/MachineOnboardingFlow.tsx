@@ -42,6 +42,8 @@ import { OnboardingFooterProvider } from "./OnboardingFooter";
 import { OnboardingSlideTransition } from "./OnboardingSlideTransition";
 import { SetupStep } from "./SetupStep";
 import type { DefaultConfigDraft } from "./types";
+import { isWebClient } from "@/shared/platform/runtime";
+import { publicAssetUrl } from "@/shared/lib/publicAssetUrl";
 
 export type MachineOnboardingPage =
   | "identity"
@@ -121,6 +123,21 @@ export function MachineOnboardingFlow({
     [],
   );
 
+  const finishMachineOnboarding = React.useCallback(
+    (pubkey?: string | null) => {
+      complete(pubkey ?? selectedPubkey ?? undefined);
+    },
+    [complete, selectedPubkey],
+  );
+
+  const advancePastHarnessSetup = React.useCallback(() => {
+    if (isWebClient()) {
+      finishMachineOnboarding();
+      return;
+    }
+    setPage("setup");
+  }, [finishMachineOnboarding]);
+
   const loadFreshIdentity = React.useCallback(async () => {
     setIsPending(true);
     setError(null);
@@ -152,7 +169,11 @@ export function MachineOnboardingFlow({
       setIdentityWasImported(true);
       setSelectedPubkey(identity.pubkey);
       setIdentityStorage(identity.storage);
-      setPage("setup");
+      if (isWebClient()) {
+        finishMachineOnboarding(identity.pubkey);
+      } else {
+        setPage("setup");
+      }
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Failed to load identity",
@@ -160,7 +181,7 @@ export function MachineOnboardingFlow({
     } finally {
       setIsPending(false);
     }
-  }, [continueWithRecoveredIdentity, queryClient]);
+  }, [continueWithRecoveredIdentity, finishMachineOnboarding, queryClient]);
 
   const replaceLostIdentity = React.useCallback(async () => {
     const confirmed = window.confirm(
@@ -195,9 +216,13 @@ export function MachineOnboardingFlow({
       queryClient.setQueryData(["identity"], identity);
       setIdentityWasImported(true);
       setSelectedPubkey(identity.pubkey);
-      setPage("setup");
+      if (isWebClient()) {
+        finishMachineOnboarding(identity.pubkey);
+      } else {
+        setPage("setup");
+      }
     },
-    [continueWithIdentity, queryClient],
+    [continueWithIdentity, finishMachineOnboarding, queryClient],
   );
 
   return (
@@ -251,7 +276,7 @@ export function MachineOnboardingFlow({
               <img
                 alt="Buzz"
                 className="w-full max-w-[600px]"
-                src="/landing/buzz-wordmark.png"
+                src={publicAssetUrl("/landing/buzz-wordmark.png")}
               />
               <p className="mt-2 max-w-[560px] text-center text-2xl font-normal leading-none text-foreground">
                 Your people, your agents, your projects —<br />
@@ -455,7 +480,7 @@ export function MachineOnboardingFlow({
                 direction={backupDirection}
                 identityStorage={identityStorage}
                 onBack={() => setPage("identity")}
-                onNext={() => setPage("setup")}
+                onNext={advancePastHarnessSetup}
                 onOpenPasswordBackup={() => {
                   resetEncryptedBackupSession(backupSession);
                   setBackupDirection("forward");

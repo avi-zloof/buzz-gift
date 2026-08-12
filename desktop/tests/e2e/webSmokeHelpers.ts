@@ -81,10 +81,30 @@ export async function completeMachineOnboarding(
   ).toBeVisible({ timeout: 60_000 });
   await page.getByTestId("backup-return-to-onboarding").click();
   await page.getByTestId("onboarding-next").click();
-  await expect(page.getByTestId("onboarding-page-2")).toBeVisible({
+  // Web auto-skips harness setup — never land on the desktop-only setup/config steps.
+  await expect(page.getByTestId("onboarding-page-2")).toHaveCount(0, {
     timeout: 30_000,
   });
-  await page.getByTestId("onboarding-setup-skip").click();
+  await expect(page.getByTestId("onboarding-page-config")).toHaveCount(0);
+}
+
+export async function expectStarterTeamImagesLoaded(page: Page) {
+  for (const name of ["fizz", "honey", "bumble"] as const) {
+    const image = page.getByTestId(`starter-persona-${name}`);
+    await expect(image).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(
+        async () =>
+          image.evaluate(
+            (element) =>
+              element instanceof HTMLImageElement &&
+              element.complete &&
+              element.naturalWidth > 0,
+          ),
+        { timeout: 30_000, message: `starter persona image ${name} failed to load` },
+      )
+      .toBe(true);
+  }
 }
 
 export async function joinBuzz2Community(page: Page) {
@@ -108,6 +128,7 @@ export async function completeCommunityOnboarding(page: Page, displayName: strin
   await expect(
     page.getByRole("heading", { name: "Meet your starter team" }),
   ).toBeVisible({ timeout: 120_000 });
+  await expectStarterTeamImagesLoaded(page);
   await page.getByTestId("community-team-intro-enter").click();
   await expect(page.getByTestId("community-onboarding-flow")).toHaveCount(0, {
     timeout: 180_000,
