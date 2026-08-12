@@ -371,6 +371,15 @@ function PassphraseGeneratorPopover({
         }}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
+        {words < 4 ? (
+          <p
+            className="text-xs text-amber-600 dark:text-amber-400"
+            data-testid="backup-passphrase-short-generate-hint"
+          >
+            Fewer than 4 words often produces a password under{" "}
+            {MIN_PASSPHRASE_LEN} characters — increase words or type your own.
+          </p>
+        ) : null}
         <div className="flex items-center justify-between gap-4">
           <label
             className="text-sm text-muted-foreground"

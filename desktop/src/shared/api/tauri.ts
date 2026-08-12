@@ -485,7 +485,9 @@ export async function leaveChannel(channelId: string): Promise<void> {
 
 export async function getCanvas(channelId: string): Promise<CanvasResponse> {
   if (isWebClient()) {
-    return { content: "", updatedAt: null, author: null };
+    throw new Error(
+      "Channel canvas requires Buzz desktop. Web does not load or edit canvas content.",
+    );
   }
   const response = await invokeTauri<RawCanvasResponse>("get_canvas", {
     channelId,

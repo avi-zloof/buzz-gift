@@ -1,12 +1,17 @@
-import { getIdentity } from "@/shared/api/tauriIdentity";
+import { getIdentity, signWebRelayEvent } from "@/shared/api/tauriIdentity";
 import type { RelayEvent } from "@/shared/api/types";
-import { getWebRelayHttpUrl } from "@/shared/platform/webRelayConfig";
+import {
+  getWebRelayHttpUrl,
+  getWebRelayWsUrl,
+} from "@/shared/platform/webRelayConfig";
 import {
   isPGatedFilterAuthorized,
   P_GATED_REJECTION_MESSAGE,
 } from "@/shared/api/webRelayPgGate";
 
 export { isPGatedFilterAuthorized, P_GATED_REJECTION_MESSAGE };
+
+const NIP98_KIND = 27235;
 
 async function assertOk(response: Response) {
   if (response.ok) {
@@ -16,10 +21,58 @@ async function assertOk(response: Response) {
   throw new Error(body || `Request failed with ${response.status}`);
 }
 
-async function relayHttpHeaders(body?: BodyInit | null): Promise<Headers> {
-  const identity = await getIdentity();
+function canonicalRelayHttpOrigin(): string {
+  return getWebRelayWsUrl().replace(/^ws/i, "http").replace(/\/+$/, "");
+}
+
+/** NIP-98 `u` tag URL — always the relay tenant host, even when fetch uses the Vite proxy. */
+function nip98AuthUrl(path: string): string {
+  return `${canonicalRelayHttpOrigin()}${path}`;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function nip98AuthHeader(
+  url: string,
+  method: string,
+  body?: string,
+): Promise<string> {
+  const tags: string[][] = [
+    ["u", url],
+    ["method", method],
+    ["nonce", crypto.randomUUID()],
+  ];
+  if (body !== undefined) {
+    tags.push(["payload", await sha256Hex(body)]);
+  }
+  const authEvent = await signWebRelayEvent({
+    kind: NIP98_KIND,
+    content: "",
+    tags,
+  });
+  return `Nostr ${btoa(JSON.stringify(authEvent))}`;
+}
+
+async function relayHttpHeaders(
+  path: string,
+  method: string,
+  body?: BodyInit | null,
+): Promise<Headers> {
+  await getIdentity();
+  const bodyText = typeof body === "string" ? body : undefined;
   const headers = new Headers();
-  headers.set("X-Pubkey", identity.pubkey);
+  headers.set(
+    "Authorization",
+    await nip98AuthHeader(nip98AuthUrl(path), method, bodyText),
+  );
   if (body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
@@ -30,7 +83,8 @@ export async function webRelayJsonRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const headers = await relayHttpHeaders(init.body);
+  const method = init.method ?? "GET";
+  const headers = await relayHttpHeaders(path, method, init.body);
   for (const [key, value] of new Headers(init.headers)) {
     headers.set(key, value);
   }

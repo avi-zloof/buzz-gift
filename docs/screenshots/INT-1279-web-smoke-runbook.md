@@ -29,7 +29,7 @@ Specs:
 | `web-phase0-smoke.spec.ts` | Machine onboarding, encrypted backup, buzz2 NIP-42 AUTH, reload unlock |
 | `web-phase1-smoke.spec.ts` | Community onboarding, members sidebar, send, relay-agent @mention highlight |
 | `web-phase2-smoke.spec.ts` | Agents directory, settings, workflows list, edit/reaction/reply/delete/search |
-| `web-ui-screenshots.spec.ts` | 1280×720 PNGs under `docs/screenshots/INT-1279-ui-*.png` |
+| `web-ui-screenshots.spec.ts` | 1280×720 PNGs under `docs/screenshots/INT-1280-ui-*.png` |
 
 Default relay: `wss://buzz2.aviz.co.il` (`desktop/.env.web` / `VITE_DEFAULT_RELAY_URL`).
 

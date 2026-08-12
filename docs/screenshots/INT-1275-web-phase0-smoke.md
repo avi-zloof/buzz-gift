@@ -35,6 +35,7 @@ Env vars:
 |----------|---------|
 | `BUZZ_WEB_DIR=./desktop/dist` | Directory produced by `pnpm build:web` |
 | `BUZZ_WEB_SPA=full` | SPA fallback for `/app/` client routes + assets |
+| `BUZZ_REQUIRE_AUTH_TOKEN=true` | REST bridge requires NIP-98 (production default) |
 | `BUZZ_CORS_ORIGINS` | Comma-separated browser origins (if SPA host ≠ relay host) |
 | `VITE_DEFAULT_RELAY_URL` | Build-time default relay for the web bundle |
 
@@ -43,6 +44,7 @@ Deploying onto `buzz2.aviz.co.il`:
 ```bash
 BUZZ_WEB_DIR=/path/to/desktop/dist \
 BUZZ_WEB_SPA=full \
+BUZZ_REQUIRE_AUTH_TOKEN=true \
 BUZZ_CORS_ORIGINS=https://buzz2.aviz.co.il \
 RELAY_URL=wss://buzz2.aviz.co.il \
 cargo run -p buzz-relay

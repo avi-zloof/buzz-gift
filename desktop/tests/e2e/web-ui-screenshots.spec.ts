@@ -40,7 +40,7 @@ async function openFirstChannel(page: import("@playwright/test").Page) {
   });
 }
 
-test.describe("INT-1279 web UI screenshots", () => {
+test.describe("INT-1280 web UI screenshots", () => {
   test("capture web vs DMG comparison surfaces", async ({ browser }) => {
     test.setTimeout(900_000);
 
@@ -53,7 +53,7 @@ test.describe("INT-1279 web UI screenshots", () => {
     await expect(onboardingPage.getByTestId("machine-onboarding-gate")).toBeVisible(
       { timeout: 120_000 },
     );
-    await saveScreenshot(onboardingPage, "INT-1279-ui-onboarding-create.png");
+    await saveScreenshot(onboardingPage, "INT-1280-ui-onboarding-create.png");
     await onboardingContext.close();
 
     const context = await browser.newContext({
@@ -76,14 +76,14 @@ test.describe("INT-1279 web UI screenshots", () => {
     await expect(
       page.getByTestId("web-agent-control-notice-directory"),
     ).toBeVisible({ timeout: 30_000 });
-    await saveScreenshot(page, "INT-1279-ui-agents.png");
+    await saveScreenshot(page, "INT-1280-ui-agents.png");
 
     await page.getByTestId("open-settings").click();
     await page.getByTestId("profile-popover-settings").click();
     await expect(page.getByTestId("settings-nav-profile")).toBeVisible({
       timeout: 30_000,
     });
-    await saveScreenshot(page, "INT-1279-ui-settings.png");
+    await saveScreenshot(page, "INT-1280-ui-settings.png");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
 
@@ -91,16 +91,16 @@ test.describe("INT-1279 web UI screenshots", () => {
     const marker = `ui-capture-${Date.now()}`;
     const composer = page.getByTestId("message-input");
     await composer.fill(marker);
-    await saveScreenshot(page, "INT-1279-ui-composer.png", {
+    await saveScreenshot(page, "INT-1280-ui-composer.png", {
       clip: { x: 256, y: 360, width: 1024, height: 360 },
     });
     await composer.press("Enter");
     await expect(page.getByText(marker, { exact: false })).toBeVisible({
       timeout: 60_000,
     });
-    await saveScreenshot(page, "INT-1279-ui-channel.png");
+    await saveScreenshot(page, "INT-1280-ui-channel.png");
 
-    await saveScreenshot(page, "INT-1279-ui-sidebar.png", {
+    await saveScreenshot(page, "INT-1280-ui-sidebar.png", {
       clip: { x: 0, y: 0, width: 256, height: 720 },
     });
 
