@@ -1,4 +1,5 @@
 import { invokeTauri } from "./tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 
 // ── Wire-shape types (raw Tauri responses) ───────────────────────────────────
 
@@ -95,6 +96,9 @@ function decodeRawSubscription(raw: RawSaveSubscription): SaveSubscription {
  * the `owner_p` subscription for kind 24200 (observer frames).
  */
 export async function observerArchiveDefaultEnabled(): Promise<boolean> {
+  if (isWebClient()) {
+    return false;
+  }
   return invokeTauri<boolean>("observer_archive_default_enabled");
 }
 
@@ -106,6 +110,9 @@ export async function observerArchiveDefaultEnabled(): Promise<boolean> {
  * an `owner_p` [44200] subscription for new identities.
  */
 export async function agentMetricArchiveDefaultEnabled(): Promise<boolean> {
+  if (isWebClient()) {
+    return false;
+  }
   return invokeTauri<boolean>("agent_metric_archive_default_enabled");
 }
 
@@ -166,6 +173,9 @@ export async function createSaveSubscription(
  * Decodes the raw `kinds` string column into `number[]`.
  */
 export async function listSaveSubscriptions(): Promise<SaveSubscription[]> {
+  if (isWebClient()) {
+    return [];
+  }
   const rows = await invokeTauri<RawSaveSubscription[]>(
     "list_save_subscriptions",
   );

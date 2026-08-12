@@ -1,4 +1,5 @@
 import { invokeTauri } from "@/shared/api/tauri";
+import { getIdentity } from "@/shared/api/tauriIdentity";
 import type {
   Profile,
   UpdateProfileInput,
@@ -7,6 +8,7 @@ import type {
   UserSearchResult,
   UsersBatchResponse,
 } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
 
 type RawProfile = {
   pubkey: string;
@@ -72,6 +74,18 @@ function fromRawUserSearchResult(user: RawUserSearchResult): UserSearchResult {
 }
 
 export async function getProfile(): Promise<Profile> {
+  if (isWebClient()) {
+    const identity = await getIdentity();
+    return {
+      pubkey: identity.pubkey,
+      displayName: identity.displayName,
+      avatarUrl: null,
+      about: null,
+      nip05Handle: null,
+      ownerPubkey: null,
+      hasProfileEvent: true,
+    };
+  }
   const profile = await invokeTauri<RawProfile>("get_profile");
   return fromRawProfile(profile);
 }
@@ -79,6 +93,18 @@ export async function getProfile(): Promise<Profile> {
 export async function updateProfile(
   input: UpdateProfileInput,
 ): Promise<Profile> {
+  if (isWebClient()) {
+    const identity = await getIdentity();
+    return {
+      pubkey: identity.pubkey,
+      displayName: input.displayName ?? identity.displayName,
+      avatarUrl: input.avatarUrl ?? null,
+      about: input.about ?? null,
+      nip05Handle: null,
+      ownerPubkey: null,
+      hasProfileEvent: true,
+    };
+  }
   const profile = await invokeTauri<RawProfile>("update_profile", input);
   return fromRawProfile(profile);
 }

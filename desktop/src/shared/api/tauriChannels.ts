@@ -12,6 +12,7 @@ import type {
   UpdateChannelInput,
 } from "@/shared/api/types";
 import { invokeTauri } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 
 export type RawChannel = {
   id: string;
@@ -106,6 +107,9 @@ function fromRawChannelMember(member: RawChannelMember): ChannelMember {
 }
 
 export async function getChannels(): Promise<Channel[]> {
+  if (isWebClient()) {
+    return [];
+  }
   const channels = await invokeTauri<RawChannel[]>("get_channels");
   return channels.map(fromRawChannel);
 }

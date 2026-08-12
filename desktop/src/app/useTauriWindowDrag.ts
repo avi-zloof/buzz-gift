@@ -1,4 +1,5 @@
 import * as React from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { isWindowDragHandleEvent } from "@/app/AppShell.helpers";
@@ -6,6 +7,10 @@ import { performTitleBarDoubleClickAction } from "@/shared/lib/titleBarActions";
 
 export function useTauriWindowDrag() {
   React.useEffect(() => {
+    if (!isTauri()) {
+      return;
+    }
+
     function handlePointerDown(event: PointerEvent) {
       if (
         event.button !== 0 ||

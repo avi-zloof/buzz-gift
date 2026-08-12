@@ -1,10 +1,28 @@
+import { isTauri } from "@tauri-apps/api/core";
+
 import { invokeTauri } from "@/shared/api/tauri";
-import type { Identity, IdentityStorage } from "@/shared/api/types";
+import type { Identity } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
+import {
+  createBrowserAuthEvent,
+  createBrowserNcryptsecBackup,
+  generateBrowserBackupPassphrase,
+  getBrowserIdentity,
+  getBrowserNsec,
+  importBrowserIdentity,
+  persistBrowserIdentity,
+  persistBrowserIdentityEncrypted,
+  saveBrowserNcryptsecCopy,
+  signBrowserRelayEvent,
+  signOutBrowserIdentity,
+  unlockBrowserIdentity,
+  verifyBrowserNcryptsecBackup,
+} from "@/shared/platform/browserKeystore";
 
 type RawIdentity = {
   pubkey: string;
   display_name: string;
-  storage?: IdentityStorage;
+  storage?: Identity["storage"];
   lost?: boolean;
   locked?: boolean;
   reset_failed?: boolean;
@@ -22,10 +40,22 @@ function fromRawIdentity(raw: RawIdentity): Identity {
 }
 
 export async function getIdentity(): Promise<Identity> {
+  if (isWebClient()) {
+    return getBrowserIdentity();
+  }
+  if (!isTauri()) {
+    throw new Error("get_identity: no native identity backend in web mode");
+  }
   return fromRawIdentity(await invokeTauri<RawIdentity>("get_identity"));
 }
 
 export async function getNsec(): Promise<string> {
+  if (isWebClient()) {
+    return getBrowserNsec();
+  }
+  if (!isTauri()) {
+    throw new Error("get_nsec: no native identity backend in web mode");
+  }
   return invokeTauri<string>("get_nsec");
 }
 
@@ -33,54 +63,80 @@ export async function importIdentity(
   nsec: string,
   password?: string,
 ): Promise<Identity> {
+  if (isWebClient()) {
+    return importBrowserIdentity(nsec, password);
+  }
+  if (!isTauri()) {
+    throw new Error("import_identity: no native identity backend in web mode");
+  }
   return fromRawIdentity(
     await invokeTauri<RawIdentity>("import_identity", { nsec, password }),
   );
 }
 
 export async function persistCurrentIdentity(): Promise<Identity> {
+  if (isWebClient()) {
+    return persistBrowserIdentity();
+  }
+  if (!isTauri()) {
+    throw new Error(
+      "persist_current_identity: no native identity backend in web mode",
+    );
+  }
   return fromRawIdentity(
     await invokeTauri<RawIdentity>("persist_current_identity"),
   );
 }
 
+export async function unlockWebIdentity(password: string): Promise<Identity> {
+  return unlockBrowserIdentity(password);
+}
+
 /**
  * Wipe all local Buzz state (keychain, App Support, WebKit, nest, OAuth cache,
  * CLI symlinks) and relaunch into first-run onboarding.
- *
- * The app restarts after this call completes. Callers should keep the pending
- * state until the process exits and only handle errors (e.g. display a toast).
  */
 export async function signOut(): Promise<void> {
+  if (isWebClient()) {
+    await signOutBrowserIdentity();
+    return;
+  }
+  if (!isTauri()) {
+    throw new Error("sign_out: no native identity backend in web mode");
+  }
   await invokeTauri("sign_out");
 }
 
 export type GeneratePassphraseOptions = {
-  /** Word count; Rust clamps to its allowed range (currently 3–10). */
   words?: number;
-  /** Separator joined between words. Defaults to a space in Rust. */
   separator?: string;
 };
 
-/** Generate a word passphrase (EFF short wordlist, OS entropy) in Rust. */
 export async function generateBackupPassphrase(
   options?: GeneratePassphraseOptions,
 ): Promise<string> {
+  if (isWebClient()) {
+    return generateBrowserBackupPassphrase(options?.words, options?.separator);
+  }
   return invokeTauri<string>("generate_backup_passphrase", {
     words: options?.words,
     separator: options?.separator,
   });
 }
 
-/** Encrypt the current identity as an in-memory NIP-49 backup for native save. */
 export async function createNcryptsecBackup(password: string): Promise<string> {
+  if (isWebClient()) {
+    return createBrowserNcryptsecBackup(password);
+  }
   return invokeTauri<string>("create_ncryptsec_backup", { password });
 }
 
-/** Save a portable backup copy. Returns null when the native dialog is cancelled. */
 export async function saveNcryptsecCopy(
   ncryptsec: string,
 ): Promise<string | null> {
+  if (isWebClient()) {
+    return saveBrowserNcryptsecCopy(ncryptsec);
+  }
   return (
     (await invokeTauri<string | null>("save_ncryptsec_copy", { ncryptsec })) ??
     null
@@ -93,13 +149,39 @@ export type BackupVerification = {
   matchesCurrentIdentity: boolean;
 };
 
-/** Decrypt locally and return only the backup's public identity and match state. */
 export async function verifyNcryptsecBackup(
   ncryptsec: string,
   password: string,
 ): Promise<BackupVerification> {
+  if (isWebClient()) {
+    return verifyBrowserNcryptsecBackup(ncryptsec, password);
+  }
   return invokeTauri<BackupVerification>("verify_ncryptsec_backup", {
     ncryptsec,
     password,
   });
 }
+
+export async function signWebRelayEvent(input: {
+  kind: number;
+  content: string;
+  createdAt?: number;
+  tags: string[][];
+}) {
+  if (!isWebClient()) {
+    throw new Error("signWebRelayEvent called outside web mode");
+  }
+  return signBrowserRelayEvent(input);
+}
+
+export async function createWebAuthEvent(input: {
+  challenge: string;
+  relayUrl: string;
+}) {
+  if (!isWebClient()) {
+    throw new Error("createWebAuthEvent called outside web mode");
+  }
+  return createBrowserAuthEvent(input);
+}
+
+export { persistBrowserIdentityEncrypted };

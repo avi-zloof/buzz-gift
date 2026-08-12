@@ -407,6 +407,15 @@ relay-web: bootstrap _ensure-migrations
     pnpm -C web build
     BUZZ_WEB_DIR=./web/dist cargo run -p buzz-relay
 
+# Start the relay with the desktop web client (`pnpm build:web`) at /app/
+relay-desktop-web: bootstrap _ensure-migrations
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export PATH="{{justfile_directory()}}/bin:$PATH"
+    [[ -d node_modules ]] || pnpm install
+    pnpm -C desktop build:web
+    BUZZ_WEB_DIR=./desktop/dist BUZZ_WEB_SPA=full cargo run -p buzz-relay
+
 # Build and run the private read-only admin dashboard
 admin: bootstrap _ensure-migrations
     #!/usr/bin/env bash

@@ -68,6 +68,7 @@ import {
 import { closeWebSocket } from "@/shared/api/relayWebSocketClose";
 import { AuthOkTracker } from "@/shared/api/relayAuthPolicy";
 import { buildThreadReferenceTags } from "@/features/messages/lib/threading";
+import { isWebClient } from "@/shared/platform/runtime";
 
 export class RelayClient {
   private wsId: number | null = null;
@@ -91,6 +92,7 @@ export class RelayClient {
   private hasConnectedOnce = false;
   private notifyReconnectListeners = false;
   private onMessageChannel: Channel<unknown> | null = null;
+  private browserWebSocket: WebSocket | null = null;
   private connectionGeneration = 0;
   private stabilityTimer: number | null = null;
   private visibleChannelId: string | null = null;
@@ -137,6 +139,14 @@ export class RelayClient {
     if (this.wsId !== null) {
       void closeWebSocket(this.wsId, "community switch");
       this.wsId = null;
+    }
+    if (this.browserWebSocket) {
+      this.browserWebSocket.onopen = null;
+      this.browserWebSocket.onmessage = null;
+      this.browserWebSocket.onerror = null;
+      this.browserWebSocket.onclose = null;
+      this.browserWebSocket.close();
+      this.browserWebSocket = null;
     }
 
     this.connectPromise = null;
@@ -500,6 +510,9 @@ export class RelayClient {
     if (this.wsId !== null) {
       return;
     }
+    if (this.browserWebSocket) {
+      return;
+    }
 
     if (
       shouldWaitForScheduledReconnect({
@@ -535,29 +548,34 @@ export class RelayClient {
     );
 
     const generation = ++this.connectionGeneration;
-    this.onMessageChannel = new Channel<unknown>((message) => {
-      void this.handleWsMessage(message, generation).catch((error) => {
-        if (generation !== this.connectionGeneration) return;
-        this.resetConnection(
-          this.normalizeRelayError(error, "Relay connection errored."),
-        );
-      });
-    });
 
     try {
       if (!this.relayUrl) {
         this.relayUrl = await getRelayWsUrl();
       }
-      const wsId = await invoke<number>("plugin:websocket|connect", {
-        url: this.relayUrl,
-        onMessage: this.onMessageChannel,
-        config: {},
-      });
-      if (generation !== this.connectionGeneration) {
-        void closeWebSocket(wsId, "stale connection attempt");
-        throw new Error("Relay connection attempt was superseded.");
+
+      if (isWebClient()) {
+        await this.connectBrowserWebSocket(generation);
+      } else {
+        this.onMessageChannel = new Channel<unknown>((message) => {
+          void this.handleWsMessage(message, generation).catch((error) => {
+            if (generation !== this.connectionGeneration) return;
+            this.resetConnection(
+              this.normalizeRelayError(error, "Relay connection errored."),
+            );
+          });
+        });
+        const wsId = await invoke<number>("plugin:websocket|connect", {
+          url: this.relayUrl,
+          onMessage: this.onMessageChannel,
+          config: {},
+        });
+        if (generation !== this.connectionGeneration) {
+          void closeWebSocket(wsId, "stale connection attempt");
+          throw new Error("Relay connection attempt was superseded.");
+        }
+        this.wsId = wsId;
       }
-      this.wsId = wsId;
 
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => {
@@ -647,7 +665,59 @@ export class RelayClient {
     };
   }
 
+  private async connectBrowserWebSocket(generation: number): Promise<void> {
+    if (!this.relayUrl) {
+      throw new Error("Relay URL is not configured.");
+    }
+    const relayUrl = this.relayUrl;
+
+    await new Promise<void>((resolve, reject) => {
+      const socket = new WebSocket(relayUrl);
+      this.browserWebSocket = socket;
+
+      socket.onopen = () => {
+        if (generation !== this.connectionGeneration) {
+          socket.close();
+          reject(new Error("Relay connection attempt was superseded."));
+          return;
+        }
+        resolve();
+      };
+
+      socket.onmessage = (event) => {
+        void this.handleWsMessage(event.data, generation).catch((error) => {
+          if (generation !== this.connectionGeneration) return;
+          this.resetConnection(
+            this.normalizeRelayError(error, "Relay connection errored."),
+          );
+        });
+      };
+
+      socket.onerror = () => {
+        if (generation !== this.connectionGeneration) {
+          return;
+        }
+        reject(new Error("Failed to connect to relay."));
+      };
+
+      socket.onclose = () => {
+        if (generation !== this.connectionGeneration) {
+          return;
+        }
+        void this.handleWsMessage({ type: "Close" }, generation);
+      };
+    });
+  }
+
   private async sendRaw(payload: unknown[]) {
+    if (isWebClient()) {
+      if (!this.browserWebSocket) {
+        throw new Error("Relay socket is not connected.");
+      }
+      this.browserWebSocket.send(JSON.stringify(payload));
+      return;
+    }
+
     if (this.wsId === null) {
       throw new Error("Relay socket is not connected.");
     }
@@ -698,6 +768,14 @@ export class RelayClient {
   }
 
   private async closeSubscription(subId: string) {
+    if (isWebClient()) {
+      if (!this.browserWebSocket) {
+        return;
+      }
+      await this.sendRaw(["CLOSE", subId]);
+      return;
+    }
+
     if (this.wsId === null) {
       return;
     }
@@ -957,7 +1035,7 @@ export class RelayClient {
       !shouldScheduleReconnect({
         terminal: this.terminal,
         hasPendingReconnect: this.reconnectTimeout !== null,
-        hasLiveSocket: this.wsId !== null,
+        hasLiveSocket: this.wsId !== null || this.browserWebSocket !== null,
         keepAliveRequested: this.keepAliveRequested,
         hasLiveSubscriptions: this.hasLiveSubscriptions(),
       })
@@ -1051,6 +1129,14 @@ export class RelayClient {
 
     if (this.wsId !== null) {
       void closeWebSocket(this.wsId, "connection reset");
+    }
+    if (this.browserWebSocket) {
+      this.browserWebSocket.onopen = null;
+      this.browserWebSocket.onmessage = null;
+      this.browserWebSocket.onerror = null;
+      this.browserWebSocket.onclose = null;
+      this.browserWebSocket.close();
+      this.browserWebSocket = null;
     }
 
     this.wsId = null;

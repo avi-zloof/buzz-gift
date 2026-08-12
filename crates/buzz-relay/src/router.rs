@@ -150,6 +150,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         let web_index = web_dir.as_ref().map(|dir| dir.join("index.html"));
         let web_files = web_dir.map(ServeDir::new);
         let serve_git_web_gui = state.config.serve_git_web_gui;
+        let web_spa_full = state.config.web_spa_full;
         let fallback_state = state.clone();
         let spa_fallback = tower::service_fn(move |req: axum::extract::Request| {
             let admin_index = admin_index.clone();
@@ -176,7 +177,21 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                     if path.starts_with("/assets/") {
                         return files.oneshot(req).await.map(IntoResponse::into_response);
                     }
-                    if should_serve_spa(path, serve_git_web_gui) {
+                    if path.starts_with("/app/assets/") {
+                        let rewritten = path.replacen("/app", "", 1);
+                        let mut parts = req.into_parts();
+                        parts.0.uri = rewritten
+                            .parse()
+                            .unwrap_or_else(|_| axum::http::Uri::from_static("/assets/missing"));
+                        return files
+                            .oneshot(axum::http::Request::from_parts(
+                                parts.0,
+                                axum::body::Body::empty(),
+                            ))
+                            .await
+                            .map(IntoResponse::into_response);
+                    }
+                    if should_serve_spa(path, serve_git_web_gui, web_spa_full) {
                         return Ok(read_spa_index(&index).await);
                     }
                 }
@@ -218,8 +233,42 @@ fn is_invite_landing_path(path: &str) -> bool {
         .is_some_and(|code| !code.is_empty() && !code.contains('/'))
 }
 
-fn should_serve_spa(path: &str, serve_git_web_gui: bool) -> bool {
+fn normalized_client_path(path: &str) -> &str {
+    path.strip_prefix("/app").unwrap_or(path)
+}
+
+fn should_serve_spa(path: &str, serve_git_web_gui: bool, web_spa_full: bool) -> bool {
+    let path = normalized_client_path(path);
+    if web_spa_full {
+        return !is_server_owned_path(path);
+    }
     is_invite_landing_path(path) || (serve_git_web_gui && is_git_web_gui_path(path))
+}
+
+/// Paths the relay answers itself, which must never fall back to the SPA shell.
+fn is_server_owned_path(path: &str) -> bool {
+    const PREFIXES: [&str; 7] = [
+        "/api/",
+        "/git/",
+        "/hooks/",
+        "/media/",
+        "/upload/",
+        "/.well-known/",
+        "/_",
+    ];
+    const EXACT: [&str; 10] = [
+        "/events",
+        "/query",
+        "/count",
+        "/info",
+        "/health",
+        "/moderation",
+        "/upload",
+        "/api",
+        "/git",
+        "/hooks",
+    ];
+    PREFIXES.iter().any(|p| path.starts_with(p)) || EXACT.contains(&path)
 }
 
 fn is_git_web_gui_path(path: &str) -> bool {
@@ -481,13 +530,48 @@ mod tests {
 
     #[test]
     fn invite_is_always_served_but_git_gui_requires_opt_in() {
-        assert!(should_serve_spa("/invite/payload.mac", false));
-        assert!(should_serve_spa("/invite/payload.mac", true));
-        assert!(!should_serve_spa("/", false));
-        assert!(!should_serve_spa("/repos/example", false));
-        assert!(should_serve_spa("/", true));
-        assert!(should_serve_spa("/repos/example", true));
-        assert!(!should_serve_spa("/arbitrary", true));
+        assert!(should_serve_spa("/invite/payload.mac", false, false));
+        assert!(should_serve_spa("/invite/payload.mac", true, false));
+        assert!(!should_serve_spa("/", false, false));
+        assert!(!should_serve_spa("/repos/example", false, false));
+        assert!(should_serve_spa("/", true, false));
+        assert!(should_serve_spa("/repos/example", true, false));
+        assert!(!should_serve_spa("/arbitrary", true, false));
+    }
+
+    #[test]
+    fn full_spa_mode_serves_arbitrary_client_routes() {
+        assert!(should_serve_spa("/arbitrary", false, true));
+        assert!(should_serve_spa("/app/channels/general", false, true));
+        assert!(should_serve_spa("/settings/profile/nested", false, true));
+        assert!(should_serve_spa("/", false, true));
+    }
+
+    #[test]
+    fn full_spa_mode_still_lets_server_paths_404() {
+        for path in [
+            "/api/invites",
+            "/git/owner/repo.git",
+            "/hooks/abc",
+            "/media/blob",
+            "/upload",
+            "/.well-known/nostr.json",
+            "/_liveness",
+            "/events",
+            "/query",
+            "/count",
+        ] {
+            assert!(
+                !should_serve_spa(path, true, true),
+                "{path} must not fall back to the SPA shell"
+            );
+        }
+    }
+
+    #[test]
+    fn full_spa_mode_is_off_by_default() {
+        assert!(!should_serve_spa("/settings", false, false));
+        assert!(!should_serve_spa("/app/settings", false, false));
     }
 
     #[tokio::test(flavor = "current_thread")]

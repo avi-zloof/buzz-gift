@@ -3,6 +3,7 @@ import {
   invokeTauri,
   type RawManagedAgent,
 } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 import type {
   ManagedAgent,
   ManagedAgentRuntimeStatus,
@@ -92,5 +93,8 @@ export async function putManagedAgentRuntimeLifecycle(
 export async function reconcileManagedAgentRuntimes(
   communities: readonly { relayUrl: string }[],
 ): Promise<ManagedAgentRuntimeStatus[]> {
+  if (isWebClient()) {
+    return [];
+  }
   return invokeTauri("reconcile_managed_agent_runtimes", { communities });
 }

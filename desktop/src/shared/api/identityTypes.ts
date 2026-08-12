@@ -2,7 +2,8 @@ export type IdentityStorage =
   | "system-keyring"
   | "local-file"
   | "environment"
-  | "ephemeral";
+  | "ephemeral"
+  | "browser-keystore";
 
 export type Identity = {
   pubkey: string;

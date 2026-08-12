@@ -7,5 +7,8 @@ export function useIdentityQuery() {
     queryKey: ["identity"],
     queryFn: getIdentity,
     staleTime: Number.POSITIVE_INFINITY,
+    // Missing native backend cannot be fixed by retrying; also avoids the
+    // focusManager pause trap when the window is unfocused during retry.
+    retry: false,
   });
 }

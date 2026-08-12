@@ -3,6 +3,14 @@ import type {
   GlobalAgentConfig,
   GlobalAgentConfigSaveResult,
 } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
+
+const EMPTY_WEB_GLOBAL_AGENT_CONFIG: GlobalAgentConfig = {
+  env_vars: {},
+  provider: null,
+  model: null,
+  preferred_runtime: null,
+};
 
 /**
  * Read the current global agent configuration defaults.
@@ -10,6 +18,9 @@ import type {
  * Returns an empty default if the file has not been written yet.
  */
 export async function getGlobalAgentConfig(): Promise<GlobalAgentConfig> {
+  if (isWebClient()) {
+    return EMPTY_WEB_GLOBAL_AGENT_CONFIG;
+  }
   return invokeTauri<GlobalAgentConfig>("get_global_agent_config");
 }
 
@@ -25,6 +36,9 @@ export async function getGlobalAgentConfig(): Promise<GlobalAgentConfig> {
 export async function setGlobalAgentConfig(
   config: GlobalAgentConfig,
 ): Promise<GlobalAgentConfigSaveResult> {
+  if (isWebClient()) {
+    return { config, restarted_count: 0, failed_restart_count: 0 };
+  }
   return invokeTauri<GlobalAgentConfigSaveResult>("set_global_agent_config", {
     config,
   });

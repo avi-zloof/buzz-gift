@@ -1,5 +1,5 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { StartCommunityOnboardingInput } from "@/features/onboarding/communityOnboarding";
 
 export type AddCommunityDeepLinkPayload = {
@@ -84,6 +84,10 @@ function acceptPendingCommunityDeepLink(
 }
 
 async function drainPendingCommunityDeepLinks(deps: DeepLinkDeps) {
+  if (!isTauri()) {
+    return;
+  }
+
   while (true) {
     const pending = await invoke<PendingCommunityDeepLink | null>(
       "take_pending_community_deep_link",
@@ -134,6 +138,13 @@ export async function listenForDeepLinks(
     })();
   };
   const stopAvailabilityListener = deps.onAddCommunityAvailable(drain);
+  if (!isTauri()) {
+    drain();
+    return () => {
+      stopAvailabilityListener();
+    };
+  }
+
   const connectPromise = listen<string>("deep-link-connect", drain);
   const joinPromise = listen<JoinDeepLinkPayload>("deep-link-join", drain);
   const addCommunityPromise = listen<AddCommunityDeepLinkPayload>(
@@ -160,6 +171,9 @@ export async function listenForDeepLinks(
 export function listenForMessageDeepLinks(
   onOpen: (payload: MessageDeepLinkPayload) => void,
 ): Promise<UnlistenFn> {
+  if (!isTauri()) {
+    return Promise.resolve(() => {});
+  }
   return listen<MessageDeepLinkPayload>("deep-link-message", (event) => {
     onOpen(event.payload);
   });
@@ -168,6 +182,9 @@ export function listenForMessageDeepLinks(
 export function listenForNostrBindDeepLinks(
   onOpen: (payload: NostrBindDeepLinkPayload) => void,
 ): Promise<UnlistenFn> {
+  if (!isTauri()) {
+    return Promise.resolve(() => {});
+  }
   return listen<NostrBindDeepLinkPayload>("deep-link-nostr-bind", (event) => {
     onOpen(event.payload);
   });

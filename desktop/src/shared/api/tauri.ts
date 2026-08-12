@@ -1,8 +1,19 @@
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import {
   activateRateLimit,
   parseRateLimitHint,
 } from "@/shared/api/relayRateLimitGate";
+import { isWebClient } from "@/shared/platform/runtime";
+import {
+  createWebAuthEvent,
+  signWebRelayEvent,
+} from "@/shared/api/tauriIdentity";
+import {
+  defaultWebRelayWsUrl,
+  getWebRelayHttpUrl,
+  getWebRelayWsUrl,
+  setWebRelayOverrides,
+} from "@/shared/platform/webRelayConfig";
 import {
   fromRawInstallRuntimeResult,
   type RawInstallRuntimeResult,
@@ -360,22 +371,43 @@ export async function getPresence(pubkeys: string[]): Promise<PresenceLookup> {
 }
 
 export function getDefaultRelayUrl(): Promise<string> {
+  if (isWebClient()) {
+    return Promise.resolve(defaultWebRelayWsUrl());
+  }
+  if (!isTauri()) {
+    return Promise.reject(new Error("no Tauri runtime"));
+  }
   return invokeTauri<string>("get_default_relay_url");
 }
 
 export function autoConnectDefaultRelayEnabled(): Promise<boolean> {
+  if (isWebClient()) {
+    return Promise.resolve(false);
+  }
+  if (!isTauri()) {
+    return Promise.resolve(false);
+  }
   return invokeTauri<boolean>("auto_connect_default_relay_enabled");
 }
 
 export function isSharedIdentity(): Promise<boolean> {
+  if (isWebClient() || !isTauri()) {
+    return Promise.resolve(false);
+  }
   return invokeTauri<boolean>("is_shared_identity");
 }
 
 export function getRelayWsUrl(): Promise<string> {
+  if (isWebClient()) {
+    return Promise.resolve(getWebRelayWsUrl());
+  }
   return invokeTauri<string>("get_relay_ws_url");
 }
 
 export function getRelayHttpUrl(): Promise<string> {
+  if (isWebClient()) {
+    return Promise.resolve(getWebRelayHttpUrl());
+  }
   return invokeTauri<string>("get_relay_http_url");
 }
 
@@ -438,6 +470,21 @@ export async function setCanvas(
 export async function getHomeFeed(
   input: GetHomeFeedInput = {},
 ): Promise<HomeFeedResponse> {
+  if (isWebClient()) {
+    return {
+      feed: {
+        mentions: [],
+        needsAction: [],
+        activity: [],
+        agentActivity: [],
+      },
+      meta: {
+        since: input.since ?? 0,
+        total: 0,
+        generatedAt: Math.floor(Date.now() / 1_000),
+      },
+    };
+  }
   const response = await invokeTauri<RawHomeFeedResponse>("get_feed", input);
 
   return {
@@ -647,6 +694,9 @@ export async function signRelayEvent(input: {
   createdAt?: number;
   tags: string[][];
 }): Promise<RelayEvent> {
+  if (isWebClient()) {
+    return signWebRelayEvent(input);
+  }
   const eventJson = await invokeTauri<string>("sign_event", input);
   return JSON.parse(eventJson) as RelayEvent;
 }
@@ -655,6 +705,9 @@ export async function createAuthEvent(input: {
   challenge: string;
   relayUrl: string;
 }): Promise<RelayEvent> {
+  if (isWebClient()) {
+    return createWebAuthEvent(input);
+  }
   const eventJson = await invokeTauri<string>("create_auth_event", input);
   return JSON.parse(eventJson) as RelayEvent;
 }
@@ -893,6 +946,9 @@ export async function getManagedAgentLog(pubkey: string, lineCount?: number) {
 }
 
 export async function discoverGitBashPrerequisite(): Promise<GitBashPrerequisite | null> {
+  if (isWebClient()) {
+    return null;
+  }
   const prerequisite = await invokeTauri<RawGitBashPrerequisite | null>(
     "discover_git_bash_prerequisite",
   );
@@ -907,6 +963,9 @@ export async function discoverGitBashPrerequisite(): Promise<GitBashPrerequisite
 }
 
 export async function discoverAcpRuntimes(): Promise<AcpRuntimeCatalogEntry[]> {
+  if (isWebClient()) {
+    return [];
+  }
   return (
     await invokeTauri<RawAcpRuntimeCatalogEntry[]>("discover_acp_providers")
   ).map(fromRawAcpRuntimeCatalogEntry);
@@ -954,6 +1013,9 @@ export async function deleteCustomHarness(id: string): Promise<void> {
 export async function installAcpRuntime(
   runtimeId: string,
 ): Promise<InstallRuntimeResult> {
+  if (isWebClient()) {
+    throw new Error("Agent harness install is not available in the web client");
+  }
   const raw = await invokeTauri<RawInstallRuntimeResult>(
     "install_acp_runtime",
     { runtimeId },
@@ -1019,6 +1081,9 @@ export type RuntimeFileConfigSubset = {
 export async function getRuntimeFileConfig(
   runtimeId: string,
 ): Promise<RuntimeFileConfigSubset | null> {
+  if (isWebClient()) {
+    return null;
+  }
   return invokeTauri<RuntimeFileConfigSubset | null>(
     "get_runtime_file_config",
     {
@@ -1063,6 +1128,9 @@ export type BakedEnvEntry = {
  * OSS builds return an empty array — the baked-env section is hidden.
  */
 export async function getBakedBuildEnv(): Promise<BakedEnvEntry[]> {
+  if (isWebClient()) {
+    return [];
+  }
   return invokeTauri<BakedEnvEntry[]>("get_baked_build_env");
 }
 
@@ -1131,6 +1199,10 @@ export async function applyCommunity(
   reposDir?: string,
   agentManagedProfiles?: boolean,
 ): Promise<void> {
+  if (isWebClient()) {
+    setWebRelayOverrides(relayUrl);
+    return;
+  }
   await invokeTauri("apply_workspace", {
     relayUrl,
     nsec: nsec ?? null,
@@ -1147,7 +1219,9 @@ export async function validateReposDir(dir: string): Promise<void> {
 }
 
 export const setPreventSleepActive = (active: boolean) =>
-  invokeTauri("set_prevent_sleep_active", { active });
+  isWebClient() || !isTauri()
+    ? Promise.resolve()
+    : invokeTauri("set_prevent_sleep_active", { active });
 
 export const setAgentManagedProfiles = (enabled: boolean) =>
   invokeTauri("set_agent_managed_profiles", { enabled });
