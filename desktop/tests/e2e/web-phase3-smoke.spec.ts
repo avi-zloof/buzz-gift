@@ -6,7 +6,7 @@ import {
   bootWebClient,
   clearBrowserStorage,
   completeMachineOnboarding,
-  expectStarterTeamImagesLoaded,
+  expectWebSkipsStarterTeam,
   expectWebSkipsCommunityJoinChoice,
   WEB_APP_URL,
 } from "./webSmokeHelpers";
@@ -47,17 +47,11 @@ test.describe("INT-1281 web browser completeness", () => {
     });
     await page.getByTestId("community-profile-name-key").fill("Web1281");
     await page.getByTestId("community-profile-next").click();
-    await expect(
-      page.getByRole("heading", { name: "Meet your starter team" }),
-    ).toBeVisible({ timeout: 120_000 });
-    await expectStarterTeamImagesLoaded(page);
-    await saveScreenshot(page, "02-starter-team-images");
-
-    await page.getByTestId("community-team-intro-enter").click();
+    await expectWebSkipsStarterTeam(page);
     await expect(page.getByTestId("community-onboarding-flow")).toHaveCount(0, {
       timeout: 180_000,
     });
-    await saveScreenshot(page, "03-welcome-channel");
+    await saveScreenshot(page, "02-welcome-channel-skips-starter-team");
 
     await expect(page.getByTestId("message-composer")).toBeVisible({
       timeout: 120_000,
