@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { isWelcomeChannel } from "@/features/onboarding/welcome";
 import type { Channel } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
 
 /**
  * Stage lifecycle for the Welcome kickoff loading animation.
@@ -60,6 +61,8 @@ export function resolveWelcomeKickoffStagePhase(
   current: WelcomeKickoffStagePhase,
   input: WelcomeKickoffStageInput,
 ): WelcomeKickoffStagePhase {
+  // Web cannot provision managed Welcome teammates — never show the setup stage.
+  if (isWebClient() && input.isWelcome) return "done";
   // Checked before `isWelcome` so the terminal state can never be laundered
   // back into `hidden` (and from there into a replay) by a channel that
   // momentarily reads as non-Welcome. Real channel changes reset the hook.

@@ -49,10 +49,12 @@ function isRelayMembershipDeniedError(error: unknown): boolean {
   );
 }
 
+import { publicAssetUrl } from "@/shared/lib/publicAssetUrl";
+
 const STARTER_PERSONA_ANIMATIONS: Record<string, string> = {
-  Fizz: "/onboarding/starter-team/fizz.png",
-  Honey: "/onboarding/starter-team/honey.png",
-  Bumble: "/onboarding/starter-team/bumble.png",
+  Fizz: publicAssetUrl("/onboarding/starter-team/fizz.png"),
+  Honey: publicAssetUrl("/onboarding/starter-team/honey.png"),
+  Bumble: publicAssetUrl("/onboarding/starter-team/bumble.png"),
 };
 
 /** Fade duration for the "entering" curtain over the mounting app. */

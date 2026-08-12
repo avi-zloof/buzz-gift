@@ -31,6 +31,7 @@ import { getPresence, listManagedAgents } from "@/shared/api/tauri";
 import { getProfile } from "@/shared/api/tauriProfiles";
 import type { Channel, ManagedAgent, RelayEvent } from "@/shared/api/types";
 import { normalizePubkey } from "@/shared/lib/pubkey";
+import { isWebClient } from "@/shared/platform/runtime";
 import { useQueryClient } from "@tanstack/react-query";
 
 export const WELCOME_KICKOFF_OPENER_MARKER = "buzz-welcome-kickoff.opener.v1";
@@ -558,6 +559,7 @@ export function useWelcomeKickoff(
     [globalConfig, runtimesQuery.data],
   );
   React.useEffect(() => {
+    if (isWebClient()) return;
     if (
       !channelId ||
       !isActiveWelcome ||
@@ -723,6 +725,7 @@ export function useWelcomeKickoff(
   }, [channelId, isActiveWelcome]);
 
   React.useEffect(() => {
+    if (isWebClient()) return;
     if (
       !channelId ||
       !isActiveWelcome ||
