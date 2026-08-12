@@ -9,6 +9,22 @@ import {
   signWebRelayEvent,
 } from "@/shared/api/tauriIdentity";
 import {
+  nip44DecryptFromSelfBrowser,
+  nip44EncryptToSelfBrowser,
+} from "@/shared/platform/browserKeystore";
+import {
+  webAddReaction,
+  webDeleteMessage,
+  webGetEventById,
+  webGetPresence,
+  webGetThreadReplies,
+  webListRelayAgents,
+  webRemoveReaction,
+  webSearchMessages,
+  webSendChannelMessage,
+} from "@/shared/api/webRelayBridge";
+import { webUploadMediaBytes } from "@/shared/api/webMediaUpload";
+import {
   defaultWebRelayWsUrl,
   getWebRelayHttpUrl,
   getWebRelayWsUrl,
@@ -358,6 +374,9 @@ function fromRawSearchHit(hit: RawSearchHit) {
 }
 
 export async function getPresence(pubkeys: string[]): Promise<PresenceLookup> {
+  if (isWebClient()) {
+    return webGetPresence(pubkeys);
+  }
   const response = await invokeTauri<RawPresenceLookup>("get_presence", {
     pubkeys,
   });
@@ -441,6 +460,9 @@ export async function leaveChannel(channelId: string): Promise<void> {
 }
 
 export async function getCanvas(channelId: string): Promise<CanvasResponse> {
+  if (isWebClient()) {
+    return { content: "", updatedAt: null, author: null };
+  }
   const response = await invokeTauri<RawCanvasResponse>("get_canvas", {
     channelId,
   });
@@ -457,6 +479,9 @@ export async function getCanvas(channelId: string): Promise<CanvasResponse> {
 export async function setCanvas(
   input: SetCanvasInput,
 ): Promise<SetCanvasResult> {
+  if (isWebClient()) {
+    return { ok: true, eventId: "" };
+  }
   const response = await invokeTauri<RawSetCanvasResult>("set_canvas", {
     channelId: input.channelId,
     content: input.content,
@@ -505,6 +530,9 @@ export async function getHomeFeed(
 export async function searchMessages(
   input: SearchMessagesInput,
 ): Promise<SearchMessagesResponse> {
+  if (isWebClient()) {
+    return webSearchMessages(input);
+  }
   const response = await invokeTauri<RawSearchResponse>("search_messages", {
     q: input.q,
     limit: input.limit,
@@ -521,6 +549,9 @@ export async function searchMessages(
 }
 
 export async function getEventById(eventId: string): Promise<RelayEvent> {
+  if (isWebClient()) {
+    return webGetEventById(eventId);
+  }
   const eventJson = await invokeTauri<string>("get_event", { eventId });
   return JSON.parse(eventJson) as RelayEvent;
 }
@@ -560,6 +591,9 @@ export async function getThreadReplies(
     cursor?: ThreadCursor | null;
   },
 ): Promise<ThreadRepliesResponse> {
+  if (isWebClient()) {
+    return webGetThreadReplies(rootEventId, channelId, options);
+  }
   const response = await invokeTauri<RawThreadRepliesResponse>(
     "get_thread_replies",
     {
@@ -598,6 +632,19 @@ export async function sendChannelMessage(
   mentionTags?: string[][],
   linkPreviewTags?: string[][],
 ): Promise<SendChannelMessageResult> {
+  if (isWebClient()) {
+    return webSendChannelMessage({
+      channelId,
+      content,
+      parentEventId,
+      mediaTags,
+      mentionPubkeys,
+      kind,
+      emojiTags,
+      mentionTags,
+      linkPreviewTags,
+    });
+  }
   const response = await invokeTauri<RawSendChannelMessageResult>(
     "send_channel_message",
     {
@@ -657,6 +704,10 @@ export async function uploadMediaBytes(
   /** Correlation id for `media-upload-progress` events from the Rust side. */
   progressId?: string,
 ): Promise<BlobDescriptor> {
+  if (isWebClient()) {
+    void progressId;
+    return webUploadMediaBytes(data, filename);
+  }
   return invokeTauri<BlobDescriptor>("upload_media_bytes", {
     data,
     filename,
@@ -670,6 +721,10 @@ export async function deleteMessage(
   channelId: string,
   eventId: string,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webDeleteMessage(channelId, eventId);
+    return;
+  }
   await invokeTauri("delete_message", { channelId, eventId });
 }
 
@@ -678,6 +733,10 @@ export async function addReaction(
   emoji: string,
   emojiUrl?: string,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webAddReaction(eventId, emoji, emojiUrl);
+    return;
+  }
   await invokeTauri("add_reaction", { eventId, emoji, emojiUrl });
 }
 
@@ -685,6 +744,10 @@ export async function removeReaction(
   eventId: string,
   emoji: string,
 ): Promise<void> {
+  if (isWebClient()) {
+    await webRemoveReaction(eventId, emoji);
+    return;
+  }
   await invokeTauri("remove_reaction", { eventId, emoji });
 }
 
@@ -870,12 +933,18 @@ export async function changeRelayMemberRole(
 }
 
 export async function listRelayAgents(): Promise<RelayAgent[]> {
+  if (isWebClient()) {
+    return webListRelayAgents();
+  }
   return (await invokeTauri<RawRelayAgent[]>("list_relay_agents")).map(
     fromRawRelayAgent,
   );
 }
 
 export async function listManagedAgents(): Promise<ManagedAgent[]> {
+  if (isWebClient()) {
+    return [];
+  }
   return (await invokeTauri<RawManagedAgent[]>("list_managed_agents")).map(
     fromRawManagedAgent,
   );
@@ -1171,12 +1240,18 @@ export async function probeBackendProvider(
 // ── NIP-44 encrypt-to-self ───────────────────────────────────────────────────
 
 export async function nip44EncryptToSelf(plaintext: string): Promise<string> {
+  if (isWebClient()) {
+    return nip44EncryptToSelfBrowser(plaintext);
+  }
   return invokeTauri<string>("nip44_encrypt_to_self", { plaintext });
 }
 
 export async function nip44DecryptFromSelf(
   ciphertext: string,
 ): Promise<string> {
+  if (isWebClient()) {
+    return nip44DecryptFromSelfBrowser(ciphertext);
+  }
   return invokeTauri<string>("nip44_decrypt_from_self", { ciphertext });
 }
 

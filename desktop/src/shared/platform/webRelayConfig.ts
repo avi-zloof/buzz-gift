@@ -32,8 +32,27 @@ export function getWebRelayWsUrl(): string {
   return relayWsUrlOverride ?? defaultWebRelayWsUrl();
 }
 
+function canonicalOrigin(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
 export function getWebRelayHttpUrl(): string {
-  return relayHttpUrlOverride ?? getWebRelayWsUrl().replace(/^ws/i, "http");
+  const relayHttp =
+    relayHttpUrlOverride ?? getWebRelayWsUrl().replace(/^ws/i, "http");
+  if (typeof window === "undefined" || !isWebClient()) {
+    return relayHttp;
+  }
+  const pageOrigin = window.location.origin;
+  const relayOrigin = canonicalOrigin(relayHttp);
+  if (relayOrigin && relayOrigin === pageOrigin) {
+    return relayHttp;
+  }
+  // Dev/preview on a different origin than the relay: use Vite's proxied bridge.
+  return "";
 }
 
 export function clearWebRelayOverrides(): void {

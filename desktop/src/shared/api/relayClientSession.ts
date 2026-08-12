@@ -310,7 +310,7 @@ export class RelayClient {
     rootEventId?: string | null,
   ) {
     // Disconnected: not worth triggering a reconnect for ephemeral typing.
-    if (this.wsId === null) {
+    if (this.wsId === null && !this.browserWebSocket) {
       return;
     }
     const event = await signRelayEvent({

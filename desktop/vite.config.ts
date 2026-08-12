@@ -5,6 +5,32 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 
+function webRelayHttpProxyTarget() {
+  return (process.env.VITE_DEFAULT_RELAY_URL ?? "wss://buzz2.aviz.co.il").replace(
+    /^ws/i,
+    "http",
+  );
+}
+
+const webRelayBridgeProxy = {
+  "/query": {
+    target: webRelayHttpProxyTarget(),
+    changeOrigin: true,
+  },
+  "/events": {
+    target: webRelayHttpProxyTarget(),
+    changeOrigin: true,
+  },
+  "/upload": {
+    target: webRelayHttpProxyTarget(),
+    changeOrigin: true,
+  },
+  "/media": {
+    target: webRelayHttpProxyTarget(),
+    changeOrigin: true,
+  },
+};
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   base: mode === "web" ? "/app/" : "/",
@@ -49,5 +75,9 @@ export default defineConfig(({ mode }) => ({
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
     },
+    ...(mode === "web" ? { proxy: webRelayBridgeProxy } : {}),
+  },
+  preview: {
+    ...(mode === "web" ? { proxy: webRelayBridgeProxy } : {}),
   },
 }));
