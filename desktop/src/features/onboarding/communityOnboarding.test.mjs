@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   clearCommunityOnboardingTransaction,
+  isCommunityOnboardingComplete,
   isTransactionStillConnecting,
   loadCommunityOnboardingTransaction,
   markCommunityOnboardingComplete,
@@ -149,6 +150,14 @@ test("completion is scoped by relay and pubkey and preserves legacy gate", () =>
     "true",
   );
   assert.equal(storage.getItem("buzz-onboarding-complete.v1:pubkey"), "true");
+  assert.equal(
+    isCommunityOnboardingComplete("pubkey", "wss://relay.example", storage),
+    true,
+  );
+  assert.equal(
+    isCommunityOnboardingComplete("other", "wss://relay.example", storage),
+    false,
+  );
 });
 
 // ── shouldSkipCommunityOnboarding ────────────────────────────────────────────

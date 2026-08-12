@@ -7,7 +7,7 @@ import {
   clearBrowserStorage,
   completeMachineOnboarding,
   expectStarterTeamImagesLoaded,
-  joinBuzz2Community,
+  expectWebSkipsCommunityJoinChoice,
   WEB_APP_URL,
 } from "./webSmokeHelpers";
 
@@ -37,7 +37,7 @@ test.describe("INT-1281 web browser completeness", () => {
     await completeMachineOnboarding(page, BACKUP_PASSWORD);
     await saveScreenshot(page, "01-harness-skipped");
 
-    await joinBuzz2Community(page);
+    await expectWebSkipsCommunityJoinChoice(page);
     await expect(page.getByTestId("machine-onboarding-gate")).toHaveCount(0, {
       timeout: 60_000,
     });

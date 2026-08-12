@@ -39,6 +39,8 @@ import {
   shouldAutoConnectDefaultRelay,
 } from "./communityStorage";
 import type { Community } from "./types";
+import { isWebClient } from "@/shared/platform/runtime";
+import { shouldAutoConnectWebDefaultRelay } from "@/shared/platform/webRelayConfig";
 
 /**
  * Tear down all community-scoped module singletons so the new
@@ -146,6 +148,20 @@ export function useCommunityInit(
               (autoConnectDefaultRelay &&
                 shouldAutoConnectDefaultRelay(defaultRelayUrl)))
           ) {
+            // Web builds with a baked-in relay skip the reload-based
+            // initFirstCommunity path — CommunityApp starts a connecting
+            // transaction instead so profile onboarding stays in one flow.
+            if (isWebClient() && shouldAutoConnectWebDefaultRelay()) {
+              if (!cancelled) {
+                setResult({
+                  isReady: false,
+                  needsSetup: true,
+                  defaultRelayUrl,
+                });
+              }
+              return;
+            }
+
             const identity = await getIdentity();
             if (cancelled) return;
             const community = initFirstCommunity(

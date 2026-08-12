@@ -1,3 +1,4 @@
+import { shouldAutoConnectDefaultRelay } from "@/features/communities/communityStorage";
 import { isWebClient } from "@/shared/platform/runtime";
 
 let relayWsUrlOverride: string | null = null;
@@ -11,6 +12,11 @@ function pageOriginRelayWsUrl(): string {
   return `${protocol}//${window.location.host}`;
 }
 
+/** True when the web build bakes in an explicit default relay (not page-origin fallback). */
+export function hasConfiguredWebDefaultRelay(): boolean {
+  return Boolean(import.meta.env.VITE_DEFAULT_RELAY_URL?.trim());
+}
+
 /** Relay URL baked into the web build or inferred from the page origin. */
 export function defaultWebRelayWsUrl(): string {
   const configured = import.meta.env.VITE_DEFAULT_RELAY_URL?.trim();
@@ -18,6 +24,14 @@ export function defaultWebRelayWsUrl(): string {
     return configured;
   }
   return pageOriginRelayWsUrl();
+}
+
+/** Web builds with a configured remote relay auto-join on first community setup. */
+export function shouldAutoConnectWebDefaultRelay(): boolean {
+  if (!isWebClient() || !hasConfiguredWebDefaultRelay()) {
+    return false;
+  }
+  return shouldAutoConnectDefaultRelay(defaultWebRelayWsUrl());
 }
 
 export function setWebRelayOverrides(relayUrl: string): void {

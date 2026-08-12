@@ -228,6 +228,18 @@ export function markCommunityOnboardingComplete(
   storage.setItem(`buzz-onboarding-complete.v1:${pubkey}`, "true");
 }
 
+export function isCommunityOnboardingComplete(
+  pubkey: string,
+  relayUrl: string,
+  storage: Storage = localStorage,
+): boolean {
+  return (
+    storage.getItem(
+      `buzz-community-onboarding-complete.v1:${encodeURIComponent(relayUrl)}:${pubkey}`,
+    ) === "true"
+  );
+}
+
 /**
  * Returns true when a relay-profile check result means the user should skip
  * community onboarding entirely and land directly in the app.

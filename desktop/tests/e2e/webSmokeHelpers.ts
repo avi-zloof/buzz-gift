@@ -82,10 +82,7 @@ export async function completeMachineOnboarding(
   await page.getByTestId("backup-return-to-onboarding").click();
   await page.getByTestId("onboarding-next").click();
   // Web auto-skips harness setup — never land on the desktop-only setup/config steps.
-  await expect(page.getByTestId("onboarding-page-2")).toHaveCount(0, {
-    timeout: 30_000,
-  });
-  await expect(page.getByTestId("onboarding-page-config")).toHaveCount(0);
+  await expectWebSkipsHarnessSetup(page);
 }
 
 export async function expectStarterTeamImagesLoaded(page: Page) {
@@ -107,16 +104,28 @@ export async function expectStarterTeamImagesLoaded(page: Page) {
   }
 }
 
+export async function expectWebSkipsHarnessSetup(page: Page) {
+  await expect(page.getByTestId("onboarding-page-2")).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("onboarding-page-config")).toHaveCount(0);
+}
+
+export async function expectWebSkipsCommunityJoinChoice(page: Page) {
+  await expect(page.getByTestId("community-choice-join")).toHaveCount(0, {
+    timeout: 120_000,
+  });
+  await expect(
+    page.getByRole("heading", { name: "Join or create a community" }),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("community-onboarding-flow")).toBeVisible({
+    timeout: 120_000,
+  });
+}
+
+/** @deprecated Use expectWebSkipsCommunityJoinChoice — web auto-connects the default relay. */
 export async function joinBuzz2Community(page: Page) {
-  await expect(page.getByTestId("community-choice-join")).toBeVisible({
-    timeout: 120_000,
-  });
-  await page.getByTestId("community-choice-join").click();
-  await page.getByTestId("invite-redeem-input").fill(WEB_RELAY_URL);
-  await page.getByTestId("invite-redeem-submit").click();
-  await expect(page.getByTestId("community-apply-error")).toHaveCount(0, {
-    timeout: 120_000,
-  });
+  await expectWebSkipsCommunityJoinChoice(page);
 }
 
 export async function completeCommunityOnboarding(page: Page, displayName: string) {
@@ -142,7 +151,7 @@ export async function bootWebClient(
   await clearBrowserStorage(page);
   await page.waitForLoadState("networkidle");
   await completeMachineOnboarding(page, options.backupPassword);
-  await joinBuzz2Community(page);
+  await expectWebSkipsCommunityJoinChoice(page);
   await expect(page.getByTestId("machine-onboarding-gate")).toHaveCount(0, {
     timeout: 60_000,
   });
