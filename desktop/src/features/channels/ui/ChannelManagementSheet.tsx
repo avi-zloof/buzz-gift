@@ -118,7 +118,10 @@ export function ChannelManagementSheet({
   const channelId = channel?.id ?? null;
   const detailsQuery = useChannelDetailsQuery(channelId, open);
   const membersQuery = useChannelMembersQuery(channelId, open);
-  const canvasQuery = useCanvasQuery(channelId, channelId !== null && open);
+  const canvasQuery = useCanvasQuery(
+    channelId,
+    channelId !== null && open && !isWebClient(),
+  );
   const updateChannelDetailsMutation = useUpdateChannelMutation(channelId);
   const archiveChannelMutation = useArchiveChannelMutation(channelId);
   const unarchiveChannelMutation = useUnarchiveChannelMutation(channelId);
