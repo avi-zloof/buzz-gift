@@ -85,23 +85,18 @@ export async function completeMachineOnboarding(
   await expectWebSkipsHarnessSetup(page);
 }
 
-export async function expectStarterTeamImagesLoaded(page: Page) {
+export async function expectWebSkipsStarterTeam(page: Page) {
+  await expect(
+    page.getByRole("heading", { name: "Meet your starter team" }),
+  ).toHaveCount(0, { timeout: 30_000 });
   for (const name of ["fizz", "honey", "bumble"] as const) {
-    const image = page.getByTestId(`starter-persona-${name}`);
-    await expect(image).toBeVisible({ timeout: 30_000 });
-    await expect
-      .poll(
-        async () =>
-          image.evaluate(
-            (element) =>
-              element instanceof HTMLImageElement &&
-              element.complete &&
-              element.naturalWidth > 0,
-          ),
-        { timeout: 30_000, message: `starter persona image ${name} failed to load` },
-      )
-      .toBe(true);
+    await expect(page.getByTestId(`starter-persona-${name}`)).toHaveCount(0);
   }
+}
+
+/** @deprecated Web auto-skips starter team — use expectWebSkipsStarterTeam. */
+export async function expectStarterTeamImagesLoaded(page: Page) {
+  await expectWebSkipsStarterTeam(page);
 }
 
 export async function expectWebSkipsHarnessSetup(page: Page) {
@@ -134,11 +129,7 @@ export async function completeCommunityOnboarding(page: Page, displayName: strin
   });
   await page.getByTestId("community-profile-name-key").fill(displayName);
   await page.getByTestId("community-profile-next").click();
-  await expect(
-    page.getByRole("heading", { name: "Meet your starter team" }),
-  ).toBeVisible({ timeout: 120_000 });
-  await expectStarterTeamImagesLoaded(page);
-  await page.getByTestId("community-team-intro-enter").click();
+  await expectWebSkipsStarterTeam(page);
   await expect(page.getByTestId("community-onboarding-flow")).toHaveCount(0, {
     timeout: 180_000,
   });

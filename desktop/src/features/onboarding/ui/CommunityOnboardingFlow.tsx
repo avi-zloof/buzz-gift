@@ -50,6 +50,7 @@ function isRelayMembershipDeniedError(error: unknown): boolean {
 }
 
 import { publicAssetUrl } from "@/shared/lib/publicAssetUrl";
+import { isWebClient } from "@/shared/platform/runtime";
 
 const STARTER_PERSONA_ANIMATIONS: Record<string, string> = {
   Fizz: publicAssetUrl("/onboarding/starter-team/fizz.png"),
@@ -178,10 +179,12 @@ export function CommunityOnboardingFlow({
 
   // Also fetch on "entering": the curtain is a fresh mount of this component,
   // so the team-intro fetch from the pre-curtain instance isn't in this state.
+  // Browser builds skip the harness-only persona intro — no local personas to show.
   const isTeamIntroVisible =
-    transaction?.stage === "team-intro" ||
-    transaction?.stage === "finalizing" ||
-    transaction?.stage === "entering";
+    !isWebClient() &&
+    (transaction?.stage === "team-intro" ||
+      transaction?.stage === "finalizing" ||
+      transaction?.stage === "entering");
   React.useEffect(() => {
     if (!isTeamIntroVisible) return;
     void listPersonas()
@@ -294,18 +297,31 @@ export function CommunityOnboardingFlow({
     void getProfile()
       .then((profile) => {
         if (profile.hasProfileEvent) {
-          update({ stage: "team-intro", error: undefined }, transaction.id);
+          if (isWebClient()) {
+            void finalize();
+          } else {
+            update({ stage: "team-intro", error: undefined }, transaction.id);
+          }
         }
       })
       .catch(() => {
         // Discovery is best-effort. Staying on the profile step preserves the
         // existing path when the relay cannot answer the lookup.
       });
-  }, [isProfileStage, transaction, update]);
+  }, [finalize, isProfileStage, transaction, update]);
+
+  // Defense in depth: browser builds never surface harness starter-team intro.
+  React.useEffect(() => {
+    if (!isWebClient()) return;
+    if (transaction?.stage !== "team-intro") return;
+    void finalize();
+  }, [finalize, transaction?.stage]);
+
   const isTeamStage =
     transaction?.stage === "team-intro" ||
     transaction?.stage === "finalizing" ||
     transaction?.stage === "entering";
+  const showStarterTeamIntro = !isWebClient() && isTeamStage;
 
   // Seed display name and avatar from the relay profile when the profile step
   // is shown. This covers the case where the skip raced or was bypassed (e.g.,
@@ -429,7 +445,11 @@ export function CommunityOnboardingFlow({
         deferredAvatar?.cancel();
         throw error;
       }
-      update({ stage: "team-intro", error: undefined });
+      if (isWebClient()) {
+        void finalize();
+      } else {
+        update({ stage: "team-intro", error: undefined });
+      }
     } catch (error) {
       if (isRelayMembershipDeniedError(error)) {
         try {
@@ -634,7 +654,7 @@ export function CommunityOnboardingFlow({
                 </DialogContent>
               </Dialog>
             </>
-          ) : (
+          ) : showStarterTeamIntro ? (
             <>
               <h1 className="text-title font-normal">Meet your starter team</h1>
               <p className="mx-auto mt-3 max-w-[400px] text-sm leading-6 text-foreground/80">
@@ -711,7 +731,24 @@ export function CommunityOnboardingFlow({
                 </Button>
               </OnboardingFooter>
             </>
-          )}
+          ) : isTeamStage ? (
+            <>
+              <h1 className="sr-only">Preparing Buzz</h1>
+              <div className="flex w-full flex-1 items-center justify-center py-10">
+                <LoadingDots label="Preparing Welcome" />
+              </div>
+              <OnboardingFooter>
+                <Button
+                  className={ONBOARDING_PRIMARY_CTA_CLASS}
+                  data-testid="community-team-intro-enter"
+                  disabled
+                  type="button"
+                >
+                  <LoadingDots label="Preparing Welcome" />
+                </Button>
+              </OnboardingFooter>
+            </>
+          ) : null}
         </div>
       </OnboardingFooterProvider>
     </div>
