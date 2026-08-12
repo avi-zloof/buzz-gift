@@ -104,6 +104,15 @@ export async function copyTextToSystemClipboard(
   text: string,
   html?: string,
 ): Promise<void> {
+  if (isWebClient() || !isTauri()) {
+    void html;
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) {
+      throw new Error("Clipboard write is unavailable");
+    }
+    await clipboard.writeText(text);
+    return;
+  }
   await invokeTauri("copy_text_to_clipboard", { html, text });
 }
 

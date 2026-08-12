@@ -41,6 +41,7 @@ import { buildWaveMessageContent } from "@/features/messages/lib/waveMessage";
 import { useOpenAgentActivity } from "@/features/agents/useOpenAgentActivity";
 import { useProfilePanel } from "@/shared/context/ProfilePanelContext";
 import { sendChannelMessage } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 import type { Channel, RelayEvent } from "@/shared/api/types";
 import { KIND_STREAM_MESSAGE } from "@/shared/constants/kinds";
 import { cn } from "@/shared/lib/cn";
@@ -264,11 +265,12 @@ export function UserProfilePopover({
   const isCurrentUserOwner = ownsAuthorAgent(profile, currentPubkey);
   const viewerIsOwner = isCurrentUserOwner || isOwner === true;
   const showHuddleAction =
-    showHumanProfileActions ||
-    (showProfileActions &&
-      isBotProfile &&
-      viewerIsOwner &&
-      !isAgentClassificationPending);
+    !isWebClient() &&
+    (showHumanProfileActions ||
+      (showProfileActions &&
+        isBotProfile &&
+        viewerIsOwner &&
+        !isAgentClassificationPending));
   const showMessageAction =
     showProfileActions &&
     !isAgentClassificationPending &&

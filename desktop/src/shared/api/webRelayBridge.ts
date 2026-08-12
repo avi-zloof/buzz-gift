@@ -11,6 +11,9 @@ import type {
   CreateChannelInput,
   OpenDmInput,
   PresenceLookup,
+  SetChannelPurposeInput,
+  SetChannelTopicInput,
+  UpdateChannelInput,
   PresenceStatus,
   RelayAgent,
   RelayEvent,
@@ -48,6 +51,8 @@ const KIND_CHANNEL_MEMBERSHIP = 39002;
 const KIND_DM_OPEN = 41010;
 const KIND_DM_HIDE = 41012;
 const KIND_CREATE_CHANNEL = 9007;
+const KIND_UPDATE_CHANNEL = 9002;
+const KIND_DELETE_CHANNEL = 9008;
 const KIND_JOIN_CHANNEL = 9021;
 const KIND_LEAVE_CHANNEL = 9022;
 const KIND_ADD_MEMBER = 9000;
@@ -82,6 +87,45 @@ function buildTopLevelMessageTags(
   const tags: string[][] = [["h", channelId]];
   appendMentionTags(tags, mentionPubkeys, selfPubkey);
   return tags;
+}
+
+function timestampToIso(unixSeconds: number): string {
+  return new Date(unixSeconds * 1_000).toISOString();
+}
+
+function channelDetailFromMetadataEvent(
+  ev: RelayEvent,
+  isMember: boolean,
+): (RawChannel & {
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  topic_set_by: string | null;
+  topic_set_at: string | null;
+  purpose_set_by: string | null;
+  purpose_set_at: string | null;
+  topic_required: boolean;
+  max_members: number | null;
+  nip29_group_id: string | null;
+}) | null {
+  const base = channelInfoFromMetadataEvent(ev, isMember);
+  if (!base) {
+    return null;
+  }
+  const updatedAt = timestampToIso(ev.created_at);
+  return {
+    ...base,
+    created_by: ev.pubkey,
+    created_at: updatedAt,
+    updated_at: updatedAt,
+    topic_set_by: null,
+    topic_set_at: null,
+    purpose_set_by: null,
+    purpose_set_at: null,
+    topic_required: false,
+    max_members: null,
+    nip29_group_id: null,
+  };
 }
 
 function channelInfoFromMetadataEvent(
@@ -1028,5 +1072,117 @@ export async function webJoinChannel(channelId: string): Promise<void> {
   const result = await webRelaySubmitSignedEvent(signed);
   if (!result.accepted) {
     throw new Error(result.message || "relay rejected join");
+  }
+}
+
+async function submitChannelAdminEvent(tags: string[][]): Promise<void> {
+  const signed = await signWebRelayEvent({
+    kind: KIND_UPDATE_CHANNEL,
+    content: "",
+    tags,
+  });
+  const result = await webRelaySubmitSignedEvent(signed);
+  if (!result.accepted) {
+    throw new Error(result.message || "relay rejected channel update");
+  }
+}
+
+export async function webGetChannelDetails(
+  channelId: string,
+): Promise<
+  RawChannel & {
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+    topic_set_by: string | null;
+    topic_set_at: string | null;
+    purpose_set_by: string | null;
+    purpose_set_at: string | null;
+    topic_required: boolean;
+    max_members: number | null;
+    nip29_group_id: string | null;
+  }
+> {
+  const events = await webRelayQuery([
+    { kinds: [KIND_CHANNEL_METADATA], "#d": [channelId], limit: 1 },
+  ]);
+  const ev = events[0];
+  if (!ev) {
+    throw new Error("channel not found");
+  }
+  const detail = channelDetailFromMetadataEvent(ev, true);
+  if (!detail) {
+    throw new Error("channel metadata could not be parsed");
+  }
+  return detail;
+}
+
+export async function webUpdateChannel(
+  input: UpdateChannelInput,
+): Promise<
+  Awaited<ReturnType<typeof webGetChannelDetails>>
+> {
+  const tags: string[][] = [["h", input.channelId]];
+  if (input.name !== undefined) {
+    tags.push(["name", input.name]);
+  }
+  if (input.description !== undefined) {
+    tags.push(["about", input.description]);
+  }
+  if (input.visibility !== undefined) {
+    tags.push(["visibility", input.visibility]);
+  }
+  if (input.ttlSeconds !== undefined) {
+    tags.push(
+      input.ttlSeconds === null
+        ? ["ttl", ""]
+        : ["ttl", String(input.ttlSeconds)],
+    );
+  }
+  await submitChannelAdminEvent(tags);
+  return webGetChannelDetails(input.channelId);
+}
+
+export async function webSetChannelTopic(
+  input: SetChannelTopicInput,
+): Promise<void> {
+  await submitChannelAdminEvent([
+    ["h", input.channelId],
+    ["topic", input.topic],
+  ]);
+}
+
+export async function webSetChannelPurpose(
+  input: SetChannelPurposeInput,
+): Promise<void> {
+  await submitChannelAdminEvent([
+    ["h", input.channelId],
+    ["purpose", input.purpose],
+  ]);
+}
+
+export async function webArchiveChannel(channelId: string): Promise<void> {
+  await submitChannelAdminEvent([
+    ["h", channelId],
+    ["archived", "true"],
+  ]);
+}
+
+export async function webUnarchiveChannel(channelId: string): Promise<void> {
+  await submitChannelAdminEvent([
+    ["h", channelId],
+    ["archived", "false"],
+  ]);
+}
+
+export async function webDeleteChannel(channelId: string): Promise<void> {
+  const signed = await signWebRelayEvent({
+    kind: KIND_DELETE_CHANNEL,
+    content: "",
+    tags: [["h", channelId]],
+  });
+  const result = await webRelaySubmitSignedEvent(signed);
+  if (!result.accepted) {
+    throw new Error(result.message || "relay rejected channel delete");
   }
 }

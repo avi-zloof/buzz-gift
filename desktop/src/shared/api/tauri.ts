@@ -504,7 +504,9 @@ export async function setCanvas(
   input: SetCanvasInput,
 ): Promise<SetCanvasResult> {
   if (isWebClient()) {
-    return { ok: true, eventId: "" };
+    throw new Error(
+      "Channel canvas editing requires Buzz desktop. Web shows read-only canvas content when present.",
+    );
   }
   const response = await invokeTauri<RawSetCanvasResult>("set_canvas", {
     channelId: input.channelId,

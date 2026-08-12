@@ -36,6 +36,7 @@ import {
   formatTtlDuration,
 } from "@/features/channels/lib/ephemeralChannel";
 import type { Channel } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
 import { cn } from "@/shared/lib/cn";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { Button } from "@/shared/ui/button";
@@ -258,7 +259,8 @@ export function ChannelManagementSheet({
   const canvasPreview = hasCanvas
     ? getMarkdownPreviewText(canvasContent)
     : undefined;
-  const canOpenCanvas = hasCanvas || canEditNarrative;
+  const canOpenCanvas =
+    !isWebClient() && (hasCanvas || canEditNarrative);
 
   function handleEditDialogOpenChange(next: boolean) {
     if (!next) {

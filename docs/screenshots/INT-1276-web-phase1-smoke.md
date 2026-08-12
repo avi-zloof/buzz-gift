@@ -4,7 +4,7 @@
 . ./bin/activate-hermit
 cd desktop
 pnpm build:web
-pnpm vite preview --mode web --base /app/ --port 4173 --host 127.0.0.1 &
+pnpm exec vite preview --mode web --base /app/ --port 4173 --host 127.0.0.1 --strictPort
 pnpm exec playwright test -c playwright.web-smoke.config.ts
 node --test src/shared/api/webRelayHttp.test.mjs
 ```

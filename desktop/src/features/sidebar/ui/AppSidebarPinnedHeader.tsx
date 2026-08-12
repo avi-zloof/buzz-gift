@@ -3,6 +3,7 @@ import { Activity, Bot, FolderGit2, Inbox, Zap } from "lucide-react";
 import { TopbarSearch } from "@/features/search/ui/TopbarSearch";
 import { FeatureGate } from "@/shared/features";
 import type { Channel, SearchHit } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
 import {
   SidebarHeader,
   SidebarMenu,
@@ -139,18 +140,20 @@ export function AppSidebarPrimaryMenu({
           </SidebarMenuItem>
         </FeatureGate>
         <FeatureGate feature="projects">
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              data-testid="open-projects-view"
-              isActive={selectedView === "projects"}
-              onClick={onSelectProjects}
-              tooltip="Projects"
-              type="button"
-            >
-              <FolderGit2 className="h-4 w-4" />
-              <SidebarMenuLabel>Projects</SidebarMenuLabel>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {!isWebClient() ? (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                data-testid="open-projects-view"
+                isActive={selectedView === "projects"}
+                onClick={onSelectProjects}
+                tooltip="Projects"
+                type="button"
+              >
+                <FolderGit2 className="h-4 w-4" />
+                <SidebarMenuLabel>Projects</SidebarMenuLabel>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ) : null}
         </FeatureGate>
         <SidebarMenuItem>
           <SidebarMenuButton

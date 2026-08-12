@@ -21,6 +21,7 @@ import {
 import { canStartHuddleInChannel } from "@/features/channels/lib/huddleAvailability";
 import { useUsersBatchQuery } from "@/features/profile/hooks";
 import type { Channel } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { Button } from "@/shared/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
@@ -151,7 +152,7 @@ export function ChannelMembersBar({
           ? relayAgentsQuery.error.message
           : null;
 
-  const huddleIndicator = (
+  const huddleIndicator = isWebClient() ? null : (
     <HuddleIndicator
       channelId={channel.id}
       onStart={async () => {

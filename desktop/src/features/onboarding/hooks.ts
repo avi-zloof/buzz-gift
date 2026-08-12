@@ -50,6 +50,11 @@ function seedWelcomeExperience(
   const current = welcomeSeedPromises.get(key);
   if (current) return current;
 
+  if (isWebClient()) {
+    markWelcomeChannelEnsured(pubkey, communityScope);
+    return Promise.resolve();
+  }
+
   const promise = (async () => {
     try {
       await ensureWelcomeTeam(channelId, communityScope);

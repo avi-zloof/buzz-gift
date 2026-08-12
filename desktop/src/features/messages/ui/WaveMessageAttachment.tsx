@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { channelsQueryKey } from "@/features/channels/hooks";
 import { useHuddle } from "@/features/huddle";
 import { formatHuddleActionError } from "@/features/huddle/lib/huddleError";
+import { isWebClient } from "@/shared/platform/runtime";
 import {
   Attachment,
   AttachmentAction,
@@ -28,6 +29,10 @@ export function WaveMessageAttachment({
   huddleMemberPubkeys = [],
   huddleMemberPubkeysPending = false,
 }: WaveMessageAttachmentProps) {
+  if (isWebClient()) {
+    return null;
+  }
+
   const queryClient = useQueryClient();
   const { isStarting, startHuddle } = useHuddle();
   const startHuddleDisabled =

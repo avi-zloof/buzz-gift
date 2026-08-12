@@ -5,7 +5,7 @@
       "id": "workflows",
       "name": "Workflows",
       "description": "YAML-defined automations with approval gates",
-      "platforms": ["desktop"]
+      "platforms": ["desktop", "web"]
     },
     {
       "id": "projects",

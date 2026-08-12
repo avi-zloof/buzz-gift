@@ -1,7 +1,34 @@
 import { useSyncExternalStore, useCallback, useEffect } from "react";
+import { isWebClient } from "@/shared/platform/runtime";
 import { getFeature } from "./manifest";
 import { resolveEnabled } from "./resolveEnabled";
 import { getOverrides, setOverride, OVERRIDES_KEY } from "./store";
+import type { FeatureDefinition, FeaturePlatform } from "./types";
+
+function currentFeaturePlatform(): FeaturePlatform {
+  return isWebClient() ? "web" : "desktop";
+}
+
+function isFeatureAvailableOnPlatform(feature: FeatureDefinition): boolean {
+  if (!feature.platforms) {
+    return true;
+  }
+  return feature.platforms.includes(currentFeaturePlatform());
+}
+
+/** Preview features on web default on when explicitly listed for web. */
+function defaultEnabledForPlatform(feature: FeatureDefinition): boolean {
+  if (!isFeatureAvailableOnPlatform(feature)) {
+    return false;
+  }
+  if (
+    currentFeaturePlatform() === "web" &&
+    feature.platforms?.includes("web")
+  ) {
+    return feature.defaultEnabled ?? true;
+  }
+  return feature.defaultEnabled ?? false;
+}
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -102,7 +129,15 @@ export function useFeatureEnabled(featureId: string): boolean {
     return true;
   }
 
-  return resolveEnabled(featureId, overrides, feature.defaultEnabled);
+  if (!isFeatureAvailableOnPlatform(feature)) {
+    return false;
+  }
+
+  return resolveEnabled(
+    featureId,
+    overrides,
+    defaultEnabledForPlatform(feature),
+  );
 }
 
 /**

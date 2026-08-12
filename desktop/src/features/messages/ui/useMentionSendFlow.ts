@@ -254,12 +254,8 @@ export function useMentionSendFlow({
       }
 
       if (isWebClient()) {
-        const errors = personaMentions.map(
-          ({ displayName }) =>
-            `${displayName}: Local agent creation is not available in the web client. @mention a live relay agent (kind:10100) already in this channel, or use Buzz desktop to start a harness.`,
-        );
         return {
-          errors,
+          errors: [] as string[],
           agents: [] as ManagedAgent[],
           pubkeys: [] as string[],
         };
