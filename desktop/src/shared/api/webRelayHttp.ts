@@ -25,6 +25,23 @@ function canonicalRelayHttpOrigin(): string {
   return getWebRelayWsUrl().replace(/^ws/i, "http").replace(/\/+$/, "");
 }
 
+function relayFetchTarget(path: string): string {
+  const base = getWebRelayHttpUrl().replace(/\/+$/, "");
+  if (base) {
+    return `${base}${path}`;
+  }
+  return nip98AuthUrl(path);
+}
+
+function wrapRelayFetchError(error: unknown, path: string): Error {
+  if (error instanceof TypeError && /failed to fetch/i.test(error.message)) {
+    return new Error(
+      `relay unreachable: couldn't reach relay at ${relayFetchTarget(path)}`,
+    );
+  }
+  return error instanceof Error ? error : new Error(String(error));
+}
+
 /** NIP-98 `u` tag URL — always the relay tenant host, even when fetch uses the Vite proxy. */
 function nip98AuthUrl(path: string): string {
   return `${canonicalRelayHttpOrigin()}${path}`;
@@ -89,10 +106,15 @@ export async function webRelayJsonRequest<T>(
     headers.set(key, value);
   }
 
-  const response = await fetch(`${getWebRelayHttpUrl()}${path}`, {
-    ...init,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${getWebRelayHttpUrl()}${path}`, {
+      ...init,
+      headers,
+    });
+  } catch (error) {
+    throw wrapRelayFetchError(error, path);
+  }
   await assertOk(response);
   return response.json() as Promise<T>;
 }
