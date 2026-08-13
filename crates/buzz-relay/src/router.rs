@@ -72,6 +72,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/events", post(api::bridge::submit_event))
         .route("/query", post(api::bridge::query_events))
         .route("/count", post(api::bridge::count_events))
+        // Web SSO — server-owned; GET /connect still falls through to the SPA.
+        .route("/connect/email", post(api::connect::connect_email))
+        .route("/connect/verify", post(api::connect::connect_verify))
         .route(
             "/operator/communities",
             get(api::operator::list_owned_communities).post(api::operator::provision_community),
@@ -268,7 +271,15 @@ fn is_server_owned_path(path: &str) -> bool {
         "/git",
         "/hooks",
     ];
-    PREFIXES.iter().any(|p| path.starts_with(p)) || EXACT.contains(&path)
+    PREFIXES.iter().any(|p| path.starts_with(p))
+        || EXACT.contains(&path)
+        || is_connect_api_path(path)
+}
+
+/// `/connect` and `/connect/` are the SSO SPA. Anything under `/connect/…`
+/// (email/verify) is answered by the relay and must not fall back to the shell.
+fn is_connect_api_path(path: &str) -> bool {
+    path.starts_with("/connect/") && path != "/connect/"
 }
 
 fn is_git_web_gui_path(path: &str) -> bool {
@@ -548,6 +559,20 @@ mod tests {
     }
 
     #[test]
+    fn full_spa_mode_serves_connect_shell_but_not_connect_apis() {
+        assert!(should_serve_spa("/connect", false, true));
+        assert!(should_serve_spa("/connect/", false, true));
+        assert!(should_serve_spa("/app/connect", false, true));
+        assert!(!should_serve_spa("/connect/email", false, true));
+        assert!(!should_serve_spa("/connect/verify", false, true));
+        assert!(!should_serve_spa("/app/connect/email", false, true));
+        assert!(is_connect_api_path("/connect/email"));
+        assert!(is_connect_api_path("/connect/verify"));
+        assert!(!is_connect_api_path("/connect"));
+        assert!(!is_connect_api_path("/connect/"));
+    }
+
+    #[test]
     fn full_spa_mode_still_lets_server_paths_404() {
         for path in [
             "/api/invites",
@@ -560,6 +585,8 @@ mod tests {
             "/events",
             "/query",
             "/count",
+            "/connect/email",
+            "/connect/verify",
         ] {
             assert!(
                 !should_serve_spa(path, true, true),

@@ -18,6 +18,10 @@ import { PoofBurstProvider } from "@/shared/ui/PoofBurstProvider";
 import { Toaster } from "@/shared/ui/sonner";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { recoverLocalStorageQuotaOnStartup } from "@/shared/lib/localStorageQuota";
+import {
+  CONNECT_SSO_UNLOCK_STORAGE_KEY,
+  isConnectSsoPath,
+} from "@/features/onboarding/connectSso";
 
 type E2eWindow = Window & {
   __BUZZ_E2E__?: unknown;
@@ -74,6 +78,24 @@ function configureDevE2eBridgeFromUrl() {
   );
 }
 
+function renderConnectSso() {
+  void import("@/features/onboarding/ui/ConnectSsoPage").then(
+    ({ ConnectSsoPage }) => {
+      ReactDOM.createRoot(
+        document.getElementById("root") as HTMLElement,
+      ).render(
+        <React.StrictMode>
+          <RootErrorBoundary>
+            <ThemeProvider defaultTheme="buzz">
+              <ConnectSsoPage />
+            </ThemeProvider>
+          </RootErrorBoundary>
+        </React.StrictMode>,
+      );
+    },
+  );
+}
+
 function renderApp() {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
@@ -126,7 +148,23 @@ async function bootstrap() {
     const { initBrowserKeystore } = await import(
       "@/shared/platform/browserKeystore"
     );
+    const { unlockWebIdentity } = await import("@/shared/api/tauriIdentity");
     await initBrowserKeystore();
+    const unlockSecret = window.sessionStorage.getItem(
+      CONNECT_SSO_UNLOCK_STORAGE_KEY,
+    );
+    if (unlockSecret) {
+      window.sessionStorage.removeItem(CONNECT_SSO_UNLOCK_STORAGE_KEY);
+      try {
+        await unlockWebIdentity(unlockSecret);
+      } catch {
+        // Locked-screen fallback in /app if the handoff secret is missing.
+      }
+    }
+    if (isConnectSsoPath(window.location.pathname)) {
+      renderConnectSso();
+      return;
+    }
   }
   await installE2eBridgeIfConfigured();
   await migrateLegacyCommunityStorageBeforeRender();

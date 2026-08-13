@@ -1,0 +1,225 @@
+import * as React from "react";
+
+import {
+  generateBackupPassphrase,
+  importIdentity,
+} from "@/shared/api/tauriIdentity";
+import { markCommunityOnboardingComplete } from "@/features/onboarding/communityOnboarding";
+import {
+  initFirstCommunity,
+  loadCommunities,
+} from "@/features/communities/communityStorage";
+import {
+  applyConnectCodeInput,
+  CONNECT_SSO_UNLOCK_STORAGE_KEY,
+  connectSsoAdvanceToCode,
+  connectSsoSubmitLabel,
+  type ConnectSsoStage,
+} from "@/features/onboarding/connectSso";
+import { defaultWebRelayWsUrl } from "@/shared/platform/webRelayConfig";
+import { useSystemColorScheme } from "@/shared/theme/useSystemColorScheme";
+import { Button } from "@/shared/ui/button";
+import { BuzzMark } from "@/shared/ui/buzz-logo/BuzzMark";
+import { Input } from "@/shared/ui/input";
+
+type ConnectVerifyResponse = {
+  ok?: boolean;
+  error?: string;
+  reused?: boolean;
+  display_name?: string;
+  redirect?: string;
+  nsec?: string;
+  pubkey?: string;
+};
+
+function connectApiUrl(path: "/connect/email" | "/connect/verify"): string {
+  return path;
+}
+
+async function readJson(response: Response): Promise<ConnectVerifyResponse> {
+  try {
+    return (await response.json()) as ConnectVerifyResponse;
+  } catch {
+    return {};
+  }
+}
+
+async function persistSsoIdentity(nsec: string, pubkey: string): Promise<void> {
+  const passphrase = await generateBackupPassphrase();
+  await importIdentity(nsec, passphrase);
+  window.sessionStorage.setItem(CONNECT_SSO_UNLOCK_STORAGE_KEY, passphrase);
+  window.localStorage.setItem(`buzz-onboarding-complete.v1:${pubkey}`, "true");
+  window.localStorage.setItem(
+    `buzz-machine-onboarding-complete.v2:${pubkey}`,
+    "true",
+  );
+  const relayUrl = defaultWebRelayWsUrl();
+  markCommunityOnboardingComplete(pubkey, relayUrl);
+  if (loadCommunities().length === 0) {
+    initFirstCommunity(relayUrl, pubkey);
+  }
+}
+
+export function ConnectSsoPage() {
+  const systemColorScheme = useSystemColorScheme();
+  const [stage, setStage] = React.useState<ConnectSsoStage>("email");
+  const [email, setEmail] = React.useState("");
+  const [code, setCode] = React.useState("");
+  const [error, setError] = React.useState("");
+  const [submitting, setSubmitting] = React.useState(false);
+  const codeRef = React.useRef<HTMLInputElement | null>(null);
+  const sid = React.useMemo(
+    () => new URLSearchParams(window.location.search).get("sid") ?? "",
+    [],
+  );
+
+  React.useEffect(() => {
+    if (stage === "code") {
+      codeRef.current?.focus();
+    }
+  }, [stage]);
+
+  const submit = React.useCallback(
+    async (nextCode = code) => {
+      setError("");
+      setSubmitting(true);
+      const trimmedEmail = email.trim();
+      try {
+        if (stage === "email") {
+          const response = await fetch(connectApiUrl("/connect/email"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: trimmedEmail, sid }),
+          });
+          const data = await readJson(response);
+          if (!response.ok || !data.ok) {
+            throw new Error(data.error || "Could not send code");
+          }
+          setStage(connectSsoAdvanceToCode());
+          return;
+        }
+
+        const response = await fetch(connectApiUrl("/connect/verify"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: trimmedEmail, code: nextCode, sid }),
+        });
+        const data = await readJson(response);
+        if (!response.ok || !data.ok || !data.nsec || !data.pubkey) {
+          throw new Error(data.error || "Wrong code");
+        }
+        await persistSsoIdentity(data.nsec, data.pubkey);
+        window.location.replace(data.redirect || "/app/");
+      } catch (cause) {
+        setError(
+          cause instanceof Error ? cause.message : "Could not complete sign-in",
+        );
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [code, email, sid, stage],
+  );
+
+  const onCodeInput = React.useCallback(
+    (value: string) => {
+      const next = applyConnectCodeInput(value);
+      setCode(next.code);
+      if (next.autoSubmit && !submitting) {
+        void submit(next.code);
+      }
+    },
+    [submit, submitting],
+  );
+
+  return (
+    <div
+      className="buzz-onboarding-neutral-theme buzz-startup-shell flex min-h-dvh items-center justify-center bg-background px-4 py-8 text-foreground"
+      data-system-color-scheme={systemColorScheme}
+      data-testid="connect-sso-page"
+    >
+      <div className="w-full max-w-[26rem] rounded-2xl border border-border/60 bg-card/80 p-6 shadow-sm">
+        <div className="mb-5 flex items-center gap-3 text-muted-foreground">
+          <span className="block w-9 text-foreground">
+            <BuzzMark className="h-auto w-full" />
+          </span>
+          <p className="text-2xs font-semibold uppercase tracking-[0.14em]">
+            Buzz · Connect
+          </p>
+        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Connect with work email
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          We’ll email a 4-digit code the same way Atrium does. Buzz will show
+          your real name, not the address.
+        </p>
+        <form
+          className="mt-6 text-left"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <label
+            className="text-sm text-muted-foreground"
+            htmlFor="connect-email"
+          >
+            Work email
+          </label>
+          <Input
+            autoComplete="username"
+            className="mt-1.5 h-11 text-base"
+            data-testid="connect-sso-email"
+            disabled={stage === "code" || submitting}
+            id="connect-email"
+            name="email"
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="avi.zloof@eitanmedical.com"
+            required
+            type="email"
+            value={email}
+          />
+          {stage === "code" ? (
+            <div className="mt-4">
+              <label
+                className="text-sm text-muted-foreground"
+                htmlFor="connect-code"
+              >
+                Code from email
+              </label>
+              <Input
+                autoComplete="one-time-code"
+                className="mt-1.5 h-11 tracking-[0.35em] text-base"
+                data-testid="connect-sso-code"
+                disabled={submitting}
+                id="connect-code"
+                inputMode="numeric"
+                maxLength={4}
+                name="code"
+                onChange={(event) => onCodeInput(event.target.value)}
+                pattern="[0-9]{4}"
+                ref={codeRef}
+                value={code}
+              />
+            </div>
+          ) : null}
+          <Button
+            className="mt-5 h-11 w-full rounded-full"
+            data-testid="connect-sso-submit"
+            disabled={submitting}
+            type="submit"
+          >
+            {connectSsoSubmitLabel(stage)}
+          </Button>
+          <p
+            className="mt-3 min-h-5 text-sm text-destructive"
+            data-testid="connect-sso-error"
+          >
+            {error}
+          </p>
+        </form>
+      </div>
+    </div>
+  );
+}
