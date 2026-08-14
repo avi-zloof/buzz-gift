@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>Buzz</string>
+    <string>Eitan Buzz</string>
     <key>CFBundleName</key>
-    <string>Buzz</string>
+    <string>Eitan Buzz</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Buzz needs microphone access for voice huddles.</string>
     <key>NSCameraUsageDescription</key>
