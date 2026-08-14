@@ -1,31 +1,41 @@
-# INT-1286 — Web SSO (`/connect`) vs classic `/app`
+# INT-1286 — Web SSO on https://buzz2.aviz.co.il
 
 ## What changed
 
 | Path | Behavior |
 |------|----------|
-| `/app` (Vite base `/app/`, hash router) | Classic onboarding: generate nsec, next/next. `MachineOnboardingFlow` happy path is unchanged. |
-| `/connect` | Email + 4-digit Atrium code (same contract as the ChatGPT gateway). Success imports the derived identity into the same-origin browser keystore and redirects to `/app/`. |
+| `/` (browser `Accept: text/html`) | Web app. No stored identity → `/connect`. After SSO, the chat UI as that person. |
+| `/connect` | Work email + **6-digit** Atrium code. Success redirects to `/`. |
+| `/app/` | 302 to `/`. |
+| `GET /` without HTML (NIP-11 / CLI) | JSON 200. `Accept: application/nostr+json` still JSON. |
 
-`GET /connect` is still the SPA shell. `POST /connect/email` and `POST /connect/verify` are relay-owned and must not fall through to the SPA.
+`GET /connect` is the SPA shell. `POST /connect/email` and `POST /connect/verify` stay relay-owned.
 
 ## Atlas env
 
 | Variable | Required | Notes |
 |----------|----------|--------|
-| `BUZZ_SSO_PEPPER` | Yes for SSO | HMAC key. Same email always derives the same pubkey. Unset → both endpoints return 503 `SSO is not configured`. Do not invent a default. |
-| `ATRIUM_BASE` | No | Default `https://atrium.deveitaninsights.com`. Relay proxies `teams-authorize` / `teams-authorize-verify` with no system proxy. |
+| `BUZZ_WEB_SPA=full` | Yes | SPA for `/` and `/connect`. |
+| `BUZZ_WEB_DIR` | Yes | `desktop/dist` from `pnpm build:web`, with a real `index.html`. Missing file → HTTP 500. |
+| `BUZZ_SSO_PEPPER` | Yes for SSO | HMAC key. Same email → same pubkey. Unset → 503. Do not print it. |
+| `ATRIUM_BASE` | No | Default `https://atrium.deveitaninsights.com`. |
 
 Never put the pepper, an nsec, or a live code in tickets, PR bodies, screenshots, or logs.
 
-## Verify locally
+`buzz2-chatgpt.aviz.co.il` stays the ChatGPT plugin gateway only.
 
-1. Relay with `BUZZ_WEB_SPA=full`, `BUZZ_WEB_DIR` pointing at `desktop/dist` (`pnpm build:web`), plus the two env vars above.
-2. `GET /app` → classic generate-nsec onboarding.
-3. `GET /connect` → work-email form (not the same flow as `/app`).
-4. Submit a work email → 4-digit field appears; fourth digit auto-submits.
-5. After a real Atrium code, the browser lands on `/app/` as that user (reuse on the same email).
-6. `GET /connect/email` without the SPA fallback (POST only; GET should not serve the chat shell as an API).
+## Verify
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: text/html' https://buzz2.aviz.co.il/
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' https://buzz2.aviz.co.il/connect
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://buzz2.aviz.co.il/app/
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: application/nostr+json' https://buzz2.aviz.co.il/
+```
+
+1. Open `/` logged out → `/connect`.
+2. Email → 6-digit field; sixth digit auto-submits.
+3. After a real Atrium code, land on `/` as that user.
 
 ## Tests (no live Atrium)
 

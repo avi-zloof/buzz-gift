@@ -1,7 +1,7 @@
 //! Web SSO (`POST /connect/email`, `POST /connect/verify`).
 //!
 //! The browser never talks to Atrium. These handlers proxy the Teams authorize
-//! flow and, on a successful 4-digit verify, derive a stable Nostr identity
+//! flow and, on a successful 6-digit verify, derive a stable Nostr identity
 //! from `HMAC-SHA256(BUZZ_SSO_PEPPER, lowercase(email))`. The nsec is returned
 //! once so the same-origin SPA can import it — it must never be logged.
 
@@ -66,7 +66,7 @@ pub struct ConnectVerifyOk {
     pubkey: String,
 }
 
-/// `POST /connect/email` — send a 4-digit Atrium code to the work email.
+/// `POST /connect/email` — send a 6-digit Atrium code to the work email.
 pub async fn connect_email(
     Json(body): Json<ConnectEmailRequest>,
 ) -> Result<Json<ConnectOk>, (StatusCode, Json<Value>)> {
@@ -77,7 +77,7 @@ pub async fn connect_email(
     Ok(Json(ConnectOk { ok: true }))
 }
 
-/// `POST /connect/verify` — check the 4-digit code and return a reusable identity.
+/// `POST /connect/verify` — check the 6-digit code and return a reusable identity.
 pub async fn connect_verify(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -108,7 +108,7 @@ pub async fn connect_verify(
         ok: true,
         reused,
         display_name,
-        redirect: "/app/".to_string(),
+        redirect: "/".to_string(),
         nsec,
         pubkey,
     }))
@@ -144,11 +144,11 @@ pub(crate) fn normalize_email(raw: &str) -> Result<String, (StatusCode, Json<Val
     Ok(email)
 }
 
-/// Returns the 4-digit code or a 400.
+/// Returns the 6-digit code or a 400.
 pub(crate) fn normalize_code(raw: &str) -> Result<String, (StatusCode, Json<Value>)> {
     let code = raw.trim();
-    if !is_four_digit_code(code) {
-        return Err(api_error(StatusCode::BAD_REQUEST, "Enter the 4-digit code"));
+    if !is_six_digit_code(code) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "Enter the 6-digit code"));
     }
     Ok(code.to_string())
 }
@@ -181,8 +181,8 @@ pub(crate) fn is_plausible_email(email: &str) -> bool {
     !local.contains('@') && !domain.contains('@')
 }
 
-pub(crate) fn is_four_digit_code(code: &str) -> bool {
-    code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit())
+pub(crate) fn is_six_digit_code(code: &str) -> bool {
+    code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// HMAC-SHA256(pepper, normalized email) → 32-byte secret key.
@@ -374,17 +374,18 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_four_digit_codes() {
+    fn rejects_non_six_digit_codes() {
         assert!(normalize_code("").is_err());
         assert!(normalize_code("12").is_err());
         assert!(normalize_code("12345").is_err());
-        assert!(normalize_code("12a4").is_err());
-        assert!(normalize_code("12 4").is_err());
+        assert!(normalize_code("0421").is_err());
+        assert!(normalize_code("12a456").is_err());
+        assert!(normalize_code("12 456").is_err());
     }
 
     #[test]
-    fn accepts_four_digit_code() {
-        assert_eq!(normalize_code("0421").expect("valid"), "0421");
+    fn accepts_six_digit_code() {
+        assert_eq!(normalize_code("042199").expect("valid"), "042199");
     }
 
     #[test]

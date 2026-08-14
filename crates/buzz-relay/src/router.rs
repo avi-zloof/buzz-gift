@@ -8,7 +8,7 @@ use axum::{
     extract::{ConnectInfo, FromRequest, State, WebSocketUpgrade},
     http::{HeaderMap, Request, StatusCode},
     middleware,
-    response::{IntoResponse, Json},
+    response::{IntoResponse, Json, Redirect},
     routing::{get, post, put},
     Router,
 };
@@ -194,6 +194,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                             .await
                             .map(IntoResponse::into_response);
                     }
+                    if web_spa_full && (path == "/app" || path == "/app/") {
+                        return Ok(Redirect::temporary("/").into_response());
+                    }
                     if should_serve_spa(path, serve_git_web_gui, web_spa_full) {
                         return Ok(read_spa_index(&index).await);
                     }
@@ -348,6 +351,12 @@ async fn nip11_or_ws_handler(
 
     if accept.contains("application/nostr+json") {
         return Json(nip11_document(&state, raw_host).await).into_response();
+    }
+
+    if accept.contains("text/html") && state.config.web_spa_full {
+        if let Some(ref dir) = state.config.web_dir {
+            return read_spa_index(&dir.join("index.html")).await;
+        }
     }
 
     // Row zero: bind the connection to its community from the request host

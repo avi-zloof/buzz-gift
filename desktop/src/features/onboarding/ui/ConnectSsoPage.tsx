@@ -11,6 +11,7 @@ import {
 } from "@/features/communities/communityStorage";
 import {
   applyConnectCodeInput,
+  CONNECT_SSO_CODE_LENGTH,
   CONNECT_SSO_UNLOCK_STORAGE_KEY,
   connectSsoAdvanceToCode,
   connectSsoSubmitLabel,
@@ -109,7 +110,7 @@ export function ConnectSsoPage() {
           throw new Error(data.error || "Wrong code");
         }
         await persistSsoIdentity(data.nsec, data.pubkey);
-        window.location.replace(data.redirect || "/app/");
+        window.location.replace(data.redirect || "/");
       } catch (cause) {
         setError(
           cause instanceof Error ? cause.message : "Could not complete sign-in",
@@ -151,7 +152,7 @@ export function ConnectSsoPage() {
           Connect with work email
         </h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          We’ll email a 4-digit code the same way Atrium does. Buzz will show
+          We’ll email a 6-digit code the same way Atrium does. Buzz will show
           your real name, not the address.
         </p>
         <form
@@ -195,10 +196,10 @@ export function ConnectSsoPage() {
                 disabled={submitting}
                 id="connect-code"
                 inputMode="numeric"
-                maxLength={4}
+                maxLength={CONNECT_SSO_CODE_LENGTH}
                 name="code"
                 onChange={(event) => onCodeInput(event.target.value)}
-                pattern="[0-9]{4}"
+                pattern={`[0-9]{${CONNECT_SSO_CODE_LENGTH}}`}
                 ref={codeRef}
                 value={code}
               />

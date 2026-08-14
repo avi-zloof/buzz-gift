@@ -145,11 +145,11 @@ async function bootstrap() {
   configureDevE2eBridgeFromUrl();
   recoverLocalStorageQuotaOnStartup();
   if (import.meta.env.MODE === "web") {
-    const { initBrowserKeystore } = await import(
+    const { initBrowserKeystore, hasStoredBrowserIdentity } = await import(
       "@/shared/platform/browserKeystore"
     );
     const { unlockWebIdentity } = await import("@/shared/api/tauriIdentity");
-    await initBrowserKeystore();
+    await initBrowserKeystore({ createEphemeral: false });
     const unlockSecret = window.sessionStorage.getItem(
       CONNECT_SSO_UNLOCK_STORAGE_KEY,
     );
@@ -158,11 +158,16 @@ async function bootstrap() {
       try {
         await unlockWebIdentity(unlockSecret);
       } catch {
-        // Locked-screen fallback in /app if the handoff secret is missing.
+        // Locked-screen fallback if the handoff secret is missing.
       }
     }
     if (isConnectSsoPath(window.location.pathname)) {
       renderConnectSso();
+      return;
+    }
+    const stored = await hasStoredBrowserIdentity();
+    if (!stored && !(window as E2eWindow).__BUZZ_E2E__) {
+      window.location.replace("/connect");
       return;
     }
   }

@@ -213,12 +213,21 @@ function parseIncomingSecret(input: string): Uint8Array {
   throw new Error("invalid private key format");
 }
 
-export async function initBrowserKeystore(): Promise<void> {
+export async function initBrowserKeystore(options?: {
+  createEphemeral?: boolean;
+}): Promise<void> {
   const stored = await readStoredRecord();
   if (stored) {
     return;
   }
+  if (options?.createEphemeral === false) {
+    return;
+  }
   ensureSessionSecretKey();
+}
+
+export async function hasStoredBrowserIdentity(): Promise<boolean> {
+  return (await readStoredRecord()) !== null;
 }
 
 export async function getBrowserIdentity(): Promise<Identity> {
