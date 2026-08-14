@@ -1,8 +1,10 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { clearSsoSession } from "@/features/onboarding/connectSso";
 import { NsecMaskedDisplay } from "@/features/onboarding/ui/NsecMaskedDisplay";
 import { getNsec, signOut } from "@/shared/api/tauriIdentity";
+import { isWebClient } from "@/shared/platform/runtime";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -42,6 +44,8 @@ export const SIGNOUT_CONFIRM_PHRASE = "wipe all my data";
 export function SignOutSection() {
   const [isOpen, setIsOpen] = React.useState(false);
   const [isPending, setIsPending] = React.useState(false);
+  const [dangerOpen, setDangerOpen] = React.useState(false);
+  const webClient = isWebClient();
 
   // Backup gate.
   const [nsec, setNsec] = React.useState<string | null>(null);
@@ -95,6 +99,17 @@ export function SignOutSection() {
     }
   }
 
+  function handleWebLogOut() {
+    setIsPending(true);
+    void signOut()
+      .catch(() => undefined)
+      .finally(() => {
+        clearSsoSession();
+        window.sessionStorage.clear();
+        window.location.replace("/connect");
+      });
+  }
+
   function handleSignOut() {
     setIsPending(true);
     // Keep the pending state if signOut() resolves before restart.
@@ -108,8 +123,12 @@ export function SignOutSection() {
         // redundant but harmless. The restart may race this clear — that is
         // acceptable; Fix A (pubkey-scoped heuristic) is the correctness
         // gate.
+        clearSsoSession();
         window.localStorage.clear();
         window.sessionStorage.clear();
+        if (webClient) {
+          window.location.replace("/connect");
+        }
       })
       .catch((err: unknown) => {
         setIsPending(false);
@@ -126,27 +145,69 @@ export function SignOutSection() {
     >
       <div className="flex items-center justify-between gap-4 px-1">
         <div className="min-w-0 space-y-1">
-          <h2 className="text-lg font-semibold tracking-tight">Sign out</h2>
+          <h2 className="text-lg font-semibold tracking-tight">
+            {webClient ? "Log out" : "Sign out"}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Removes your identity key and all local app data from this device.
-            Before signing out, create and test a password-protected key backup
-            above — this cannot be undone.
+            {webClient
+              ? "Clears this browser session and returns you to sign-in. You will not see a private key."
+              : "Removes your identity key and all local app data from this device. Before signing out, create and test a password-protected key backup above — this cannot be undone."}
           </p>
         </div>
-        <Button
-          className="shrink-0"
-          data-testid="signout-open-dialog"
-          disabled={isPending}
-          onClick={() => void openDialog()}
-          type="button"
-          variant="destructive"
-        >
-          {isPending ? (
-            <Spinner aria-label="Signing out" className="h-4 w-4 border-2" />
-          ) : null}
-          {isPending ? "Signing out…" : "Delete my data"}
-        </Button>
+        {webClient ? (
+          <Button
+            className="shrink-0"
+            data-testid="web-logout"
+            disabled={isPending}
+            onClick={handleWebLogOut}
+            type="button"
+          >
+            {isPending ? (
+              <Spinner aria-label="Logging out" className="h-4 w-4 border-2" />
+            ) : null}
+            {isPending ? "Logging out…" : "Log out"}
+          </Button>
+        ) : (
+          <Button
+            className="shrink-0"
+            data-testid="signout-open-dialog"
+            disabled={isPending}
+            onClick={() => void openDialog()}
+            type="button"
+            variant="destructive"
+          >
+            {isPending ? (
+              <Spinner aria-label="Signing out" className="h-4 w-4 border-2" />
+            ) : null}
+            {isPending ? "Signing out…" : "Delete my data"}
+          </Button>
+        )}
       </div>
+      {webClient ? (
+        <div className="mt-4 px-1">
+          <button
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+            data-testid="web-delete-data-toggle"
+            onClick={() => setDangerOpen((open) => !open)}
+            type="button"
+          >
+            {dangerOpen ? "Hide delete my data" : "Delete my data…"}
+          </button>
+          {dangerOpen ? (
+            <div className="mt-3">
+              <Button
+                data-testid="signout-open-dialog"
+                disabled={isPending}
+                onClick={() => void openDialog()}
+                type="button"
+                variant="destructive"
+              >
+                Delete my data
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <AlertDialog
         onOpenChange={(open) => {
           if (!open && !isPending) {

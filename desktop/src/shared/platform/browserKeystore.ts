@@ -8,6 +8,7 @@ import {
 } from "nostr-tools/pure";
 
 import type { Identity, RelayEvent } from "@/shared/api/types";
+import { readSsoDisplayName } from "@/shared/platform/ssoSessionStorage";
 
 const IDB_NAME = "buzz-web-keystore";
 const IDB_STORE = "identity";
@@ -232,17 +233,19 @@ export async function hasStoredBrowserIdentity(): Promise<boolean> {
 
 export async function getBrowserIdentity(): Promise<Identity> {
   const stored = await readStoredRecord();
-  const secretKey =
-    sessionSecretKey ?? (stored ? null : ensureSessionSecretKey());
+  const secretKey = sessionSecretKey;
   const pubkeyHex = secretKey ? getPublicKey(secretKey) : stored?.pubkey;
   if (!pubkeyHex) {
     throw new Error("browser keystore has no identity");
   }
 
+  const displayName =
+    readSsoDisplayName() ?? truncatedDisplayName(pubkeyHex);
+
   if (stored && !sessionSecretKey) {
     return {
       pubkey: pubkeyHex,
-      displayName: truncatedDisplayName(pubkeyHex),
+      displayName,
       storage: "browser-keystore",
       locked: true,
     };
@@ -250,7 +253,7 @@ export async function getBrowserIdentity(): Promise<Identity> {
 
   return {
     pubkey: pubkeyHex,
-    displayName: truncatedDisplayName(pubkeyHex),
+    displayName,
     storage: stored ? "browser-keystore" : "ephemeral",
     lost: identityLost,
   };

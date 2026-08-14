@@ -9,6 +9,7 @@ import {
 import { cacheSearchHitEvent } from "@/app/navigation/searchHitEventCache";
 import { resolveSearchHitDestination } from "@/app/navigation/resolveSearchHitDestination";
 import type { SearchHit } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
 
 type NavigationBehavior = {
   replace?: boolean;
@@ -61,7 +62,7 @@ export function useAppNavigation() {
     (behavior?: NavigationBehavior) =>
       commitNavigation(
         {
-          to: "/agents",
+          to: isWebClient() ? "/" : "/agents",
         },
         behavior,
       ),

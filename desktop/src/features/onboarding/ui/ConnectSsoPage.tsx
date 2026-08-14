@@ -4,6 +4,7 @@ import {
   generateBackupPassphrase,
   importIdentity,
 } from "@/shared/api/tauriIdentity";
+import { updateProfile } from "@/shared/api/tauriProfiles";
 import { markCommunityOnboardingComplete } from "@/features/onboarding/communityOnboarding";
 import {
   initFirstCommunity,
@@ -12,9 +13,14 @@ import {
 import {
   applyConnectCodeInput,
   CONNECT_SSO_CODE_LENGTH,
-  CONNECT_SSO_UNLOCK_STORAGE_KEY,
+  CONNECT_SSO_CODE_TTL_MS,
+  CONNECT_SSO_EMAIL_PLACEHOLDER,
   connectSsoAdvanceToCode,
+  connectSsoDocumentTitle,
   connectSsoSubmitLabel,
+  formatConnectCodeExpiry,
+  persistSsoDisplayName,
+  persistSsoUnlockSecret,
   type ConnectSsoStage,
 } from "@/features/onboarding/connectSso";
 import { defaultWebRelayWsUrl } from "@/shared/platform/webRelayConfig";
@@ -45,10 +51,22 @@ async function readJson(response: Response): Promise<ConnectVerifyResponse> {
   }
 }
 
-async function persistSsoIdentity(nsec: string, pubkey: string): Promise<void> {
+async function persistSsoIdentity(
+  nsec: string,
+  pubkey: string,
+  displayName?: string,
+): Promise<void> {
   const passphrase = await generateBackupPassphrase();
   await importIdentity(nsec, passphrase);
-  window.sessionStorage.setItem(CONNECT_SSO_UNLOCK_STORAGE_KEY, passphrase);
+  persistSsoUnlockSecret(passphrase);
+  if (displayName) {
+    persistSsoDisplayName(displayName);
+    try {
+      await updateProfile({ displayName });
+    } catch {
+      // Directory name still comes from local SSO storage if the relay write lags.
+    }
+  }
   window.localStorage.setItem(`buzz-onboarding-complete.v1:${pubkey}`, "true");
   window.localStorage.setItem(
     `buzz-machine-onboarding-complete.v2:${pubkey}`,
@@ -68,6 +86,8 @@ export function ConnectSsoPage() {
   const [code, setCode] = React.useState("");
   const [error, setError] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
+  const [expiresAt, setExpiresAt] = React.useState<number | null>(null);
+  const [now, setNow] = React.useState(() => Date.now());
   const codeRef = React.useRef<HTMLInputElement | null>(null);
   const sid = React.useMemo(
     () => new URLSearchParams(window.location.search).get("sid") ?? "",
@@ -75,31 +95,65 @@ export function ConnectSsoPage() {
   );
 
   React.useEffect(() => {
+    document.title = connectSsoDocumentTitle("/connect");
+  }, []);
+
+  React.useEffect(() => {
     if (stage === "code") {
       codeRef.current?.focus();
     }
   }, [stage]);
 
+  React.useEffect(() => {
+    if (stage !== "code" || expiresAt === null) {
+      return;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [expiresAt, stage]);
+
+  const resetToEmail = React.useCallback(() => {
+    setStage("email");
+    setCode("");
+    setError("");
+    setExpiresAt(null);
+  }, []);
+
+  const sendCode = React.useCallback(async () => {
+    setError("");
+    setSubmitting(true);
+    const trimmedEmail = email.trim();
+    try {
+      const response = await fetch(connectApiUrl("/connect/email"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail, sid }),
+      });
+      const data = await readJson(response);
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Could not send code");
+      }
+      setExpiresAt(Date.now() + CONNECT_SSO_CODE_TTL_MS);
+      setStage(connectSsoAdvanceToCode());
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not complete sign-in",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }, [email, sid]);
+
   const submit = React.useCallback(
     async (nextCode = code) => {
+      if (stage === "email") {
+        await sendCode();
+        return;
+      }
       setError("");
       setSubmitting(true);
       const trimmedEmail = email.trim();
       try {
-        if (stage === "email") {
-          const response = await fetch(connectApiUrl("/connect/email"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: trimmedEmail, sid }),
-          });
-          const data = await readJson(response);
-          if (!response.ok || !data.ok) {
-            throw new Error(data.error || "Could not send code");
-          }
-          setStage(connectSsoAdvanceToCode());
-          return;
-        }
-
         const response = await fetch(connectApiUrl("/connect/verify"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -109,7 +163,7 @@ export function ConnectSsoPage() {
         if (!response.ok || !data.ok || !data.nsec || !data.pubkey) {
           throw new Error(data.error || "Wrong code");
         }
-        await persistSsoIdentity(data.nsec, data.pubkey);
+        await persistSsoIdentity(data.nsec, data.pubkey, data.display_name);
         window.location.replace(data.redirect || "/");
       } catch (cause) {
         setError(
@@ -119,7 +173,14 @@ export function ConnectSsoPage() {
         setSubmitting(false);
       }
     },
-    [code, email, sid, stage],
+    [code, email, sendCode, sid, stage],
+  );
+
+  const onEmailInput = React.useCallback(
+    (value: string) => {
+      setEmail(value);
+    },
+    [],
   );
 
   const onCodeInput = React.useCallback(
@@ -132,6 +193,8 @@ export function ConnectSsoPage() {
     },
     [submit, submitting],
   );
+
+  const remainingMs = expiresAt === null ? null : expiresAt - now;
 
   return (
     <div
@@ -149,14 +212,13 @@ export function ConnectSsoPage() {
           </p>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">
-          Connect with work email
+          Sign in to Buzz
         </h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          We’ll email a 6-digit code the same way Atrium does. Buzz will show
-          your real name, not the address.
+          Use your work email. We’ll send a 6-digit code. You land as yourself.
         </p>
         <form
-          className="mt-6 text-left"
+          className="mt-6 pb-16 text-left"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
@@ -169,15 +231,20 @@ export function ConnectSsoPage() {
             Work email
           </label>
           <Input
-            autoComplete="username"
+            autoComplete="email"
+            autoCorrect="off"
             className="mt-1.5 h-11 text-base"
             data-testid="connect-sso-email"
             disabled={stage === "code" || submitting}
             id="connect-email"
             name="email"
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="avi.zloof@eitanmedical.com"
+            onChange={(event) => onEmailInput(event.target.value)}
+            onInput={(event) =>
+              onEmailInput((event.target as HTMLInputElement).value)
+            }
+            placeholder={CONNECT_SSO_EMAIL_PLACEHOLDER}
             required
+            spellCheck={false}
             type="email"
             value={email}
           />
@@ -187,7 +254,7 @@ export function ConnectSsoPage() {
                 className="text-sm text-muted-foreground"
                 htmlFor="connect-code"
               >
-                Code from email
+                6-digit code
               </label>
               <Input
                 autoComplete="one-time-code"
@@ -197,22 +264,58 @@ export function ConnectSsoPage() {
                 id="connect-code"
                 inputMode="numeric"
                 maxLength={CONNECT_SSO_CODE_LENGTH}
-                name="code"
+                name="one-time-code"
                 onChange={(event) => onCodeInput(event.target.value)}
+                onInput={(event) =>
+                  onCodeInput((event.target as HTMLInputElement).value)
+                }
                 pattern={`[0-9]{${CONNECT_SSO_CODE_LENGTH}}`}
                 ref={codeRef}
                 value={code}
               />
+              {remainingMs !== null ? (
+                <p
+                  className="mt-2 text-sm text-muted-foreground"
+                  data-testid="connect-sso-expiry"
+                >
+                  {formatConnectCodeExpiry(remainingMs)}
+                </p>
+              ) : null}
             </div>
           ) : null}
           <Button
-            className="mt-5 h-11 w-full rounded-full"
+            className="relative z-10 mt-8 h-11 w-full rounded-full"
             data-testid="connect-sso-submit"
             disabled={submitting}
             type="submit"
           >
             {connectSsoSubmitLabel(stage)}
           </Button>
+          {stage === "code" ? (
+            <div className="relative z-10 mt-3 flex flex-col gap-2">
+              <Button
+                data-testid="connect-sso-resend"
+                disabled={submitting}
+                onClick={() => {
+                  setCode("");
+                  void sendCode();
+                }}
+                type="button"
+                variant="ghost"
+              >
+                Resend code
+              </Button>
+              <Button
+                data-testid="connect-sso-different-email"
+                disabled={submitting}
+                onClick={resetToEmail}
+                type="button"
+                variant="ghost"
+              >
+                Use a different email
+              </Button>
+            </div>
+          ) : null}
           <p
             className="mt-3 min-h-5 text-sm text-destructive"
             data-testid="connect-sso-error"

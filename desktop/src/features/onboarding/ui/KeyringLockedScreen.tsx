@@ -21,6 +21,12 @@ export function KeyringLockedScreen() {
   const isBrowserKeystore =
     isWebClient() && identityQuery.data?.storage === "browser-keystore";
 
+  React.useEffect(() => {
+    if (isWebClient()) {
+      window.location.replace("/connect");
+    }
+  }, []);
+
   const handleReimportClick = React.useCallback(() => {
     const confirmed = window.confirm(
       isBrowserKeystore
