@@ -482,6 +482,54 @@ buzz notes get --name dco-check   # exits non-zero: not found
 buzz notes rm --name does-not-exist   # exits non-zero
 ```
 
+### 6.13 Personas (NIP-AP, kind:30175)
+
+Owner-authored agent definitions. These are the same coordinates
+Buzz Desktop reads, so run them with the **same key as the Desktop you expect
+the definitions to appear in** — a different key writes to a different
+coordinate space and Desktop shows nothing.
+
+```bash
+# create (flags)
+buzz personas create --display-name "Herring" --prompt "Ask the annoying question." \
+  --runtime claude --model claude-opus-5 | jq .
+# → {event_id, accepted, message, slug} — slug is the d-tag ("herring")
+
+# create (from a Desktop export; --replace required to overwrite)
+buzz personas create --from ~/Downloads/Herring.agent.json --replace | jq .
+
+# avatars: --avatar takes a local image, --avatar-url takes a URL used as-is.
+# Small images ride inline in the event so Desktop renders them without a
+# fetch; anything past the inline budget is uploaded and the URL published.
+buzz personas create --display-name "Herring" --prompt x --avatar ~/Pictures/herring.png | jq .
+
+# list / get (the slug is positional, matching `projects` and `mem`)
+buzz personas list
+buzz personas get herring
+buzz personas get herring --json | jq .   # sig-stripped array of one
+
+# delete (NIP-09 a-tag tombstone; the CLI re-reads to confirm the coordinate
+# is gone, because the relay accepts a tombstone that deleted nothing)
+buzz personas delete herring
+buzz personas get herring   # exits non-zero: not found
+```
+
+Checks worth making by hand:
+
+```bash
+# Desktop rejects invisible characters in definition text; so must the CLI
+buzz personas create --display-name $'Review​er' --prompt x; echo "exit: $?"   # 1
+
+# Re-creating without --replace is a write conflict, not a silent overwrite
+buzz personas create --display-name "Herring" --prompt y; echo "exit: $?"           # 5
+
+# A non-image --avatar is refused locally rather than after a round trip
+buzz personas create --display-name "Herring" --prompt x --avatar ./notes.txt; echo "exit: $?"  # 1
+```
+
+Cross-check in Desktop: after `personas create`, the definition appears in the
+agent picker.
+
 ---
 
 ## 7. Error Path Testing
@@ -621,3 +669,7 @@ buzz channels delete --channel "$FORUM_ID" | jq .
 | 60 | `notes ls` | ☐ | Own, --author all, --tag, --limit |
 | 61 | `notes rm` | ☐ | Delete→get 404, double-delete idempotent, missing slug → NotFound |
 | 62 | `users set-status` | ☐ | Text+emoji, text only, emoji-only (`--text ""`), `--clear`, `--clear` + `--text` → exit 1 |
+| 63 | `personas create` | ☐ | Flags, `--from` snapshot, `--replace` conflict → exit 5, invisible-character reject → exit 1 |
+| 63a | `personas create --avatar` | ☐ | Small image inlines, oversized uploads, non-image → exit 1, `--avatar-url` conflict → exit 1 |
+| 64 | `personas list` / `get` | ☐ | `--json` is a sig-stripped array |
+| 65 | `personas delete` | ☐ | Delete→get 404; warns when a published team still lists it |
