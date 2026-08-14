@@ -19,8 +19,9 @@ import { Toaster } from "@/shared/ui/sonner";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { recoverLocalStorageQuotaOnStartup } from "@/shared/lib/localStorageQuota";
 import {
-  CONNECT_SSO_UNLOCK_STORAGE_KEY,
+  connectSsoDocumentTitle,
   isConnectSsoPath,
+  readSsoUnlockSecret,
 } from "@/features/onboarding/connectSso";
 
 type E2eWindow = Window & {
@@ -150,17 +151,15 @@ async function bootstrap() {
     );
     const { unlockWebIdentity } = await import("@/shared/api/tauriIdentity");
     await initBrowserKeystore({ createEphemeral: false });
-    const unlockSecret = window.sessionStorage.getItem(
-      CONNECT_SSO_UNLOCK_STORAGE_KEY,
-    );
+    const unlockSecret = readSsoUnlockSecret();
     if (unlockSecret) {
-      window.sessionStorage.removeItem(CONNECT_SSO_UNLOCK_STORAGE_KEY);
       try {
         await unlockWebIdentity(unlockSecret);
       } catch {
-        // Locked-screen fallback if the handoff secret is missing.
+        // Stay on /connect rather than the leftover unlock-password screen.
       }
     }
+    document.title = connectSsoDocumentTitle(window.location.pathname);
     if (isConnectSsoPath(window.location.pathname)) {
       renderConnectSso();
       return;

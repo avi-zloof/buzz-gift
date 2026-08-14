@@ -147,6 +147,10 @@ export function MachineOnboardingFlow({
 
   React.useEffect(() => {
     if (!isWebClient()) return;
+    if (page === "identity" || page === "key-import") {
+      window.location.replace("/connect");
+      return;
+    }
     if (page === "setup" || page === "config") {
       finishMachineOnboarding();
     }

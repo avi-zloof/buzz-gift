@@ -14,6 +14,7 @@ import {
 } from "@/features/search/ui/SearchResultItem";
 import { SearchPromptPlaceholder } from "@/features/search/ui/SearchPromptPlaceholder";
 import type { Channel, SearchHit, UserSearchResult } from "@/shared/api/types";
+import { isWebClient } from "@/shared/platform/runtime";
 import { cn } from "@/shared/lib/cn";
 import { normalizePubkey, truncatePubkey } from "@/shared/lib/pubkey";
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
@@ -449,7 +450,7 @@ export function TopbarSearch({
       });
     }
 
-    if (onCreateAgent) {
+    if (onCreateAgent && !isWebClient()) {
       actions.push({
         kind: "action",
         action: {

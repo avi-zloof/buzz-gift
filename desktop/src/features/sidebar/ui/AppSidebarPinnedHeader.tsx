@@ -157,27 +157,29 @@ export function AppSidebarPrimaryMenu({
             </SidebarMenuItem>
           ) : null}
         </FeatureGate>
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            className="data-[active=true]:font-normal"
-            data-testid="open-agents-view"
-            isActive={selectedView === "agents"}
-            onClick={onSelectAgents}
-            tooltip="Agents"
-            type="button"
-          >
-            <Bot
-              className={
-                selectedView !== "agents" ? "h-4 w-4 opacity-80" : "h-4 w-4"
-              }
-            />
-            <SidebarMenuLabel
-              className={selectedView !== "agents" ? "opacity-80" : undefined}
+        {!isWebClient() ? (
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              className="data-[active=true]:font-normal"
+              data-testid="open-agents-view"
+              isActive={selectedView === "agents"}
+              onClick={onSelectAgents}
+              tooltip="Agents"
+              type="button"
             >
-              Agents
-            </SidebarMenuLabel>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
+              <Bot
+                className={
+                  selectedView !== "agents" ? "h-4 w-4 opacity-80" : "h-4 w-4"
+                }
+              />
+              <SidebarMenuLabel
+                className={selectedView !== "agents" ? "opacity-80" : undefined}
+              >
+                Agents
+              </SidebarMenuLabel>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ) : null}
         <FeatureGate feature="workflows">
           <SidebarMenuItem>
             <SidebarMenuButton
