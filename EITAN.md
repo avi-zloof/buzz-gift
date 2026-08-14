@@ -121,7 +121,7 @@ curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.
   - **Upstream tracker (watch `main` progress):** [#2508](https://github.com/block/buzz/issues/2508), [#3776](https://github.com/block/buzz/issues/3776), [#3277](https://github.com/block/buzz/issues/3277), [#5363](https://github.com/block/buzz/issues/5363) (post-#4913 residual). Mention-UI-only PRs (e.g. #4137) are **not** sufficient on current `main` if 10100 never auto-updates.
   - **What #4994 changes:** `buzz-acp` publishes full kind:10100 on start and **republishes on membership change**; channel-add policy moves to kind:**10101** (relay + CLI). Requires **relay + agent-host Desktop/ACP** rebuild — not relay restart alone.
   - **Roll-out check:** agent set to anyone → join/create channel → other laptop `@` without hand-publishing 10100. When `upstream/main` contains equivalent commits, remove this bullet after syncing.
-- **Desktop branding:** `productName` **Eitan Buzz**, bundle id `il.co.eitanmedical.buzz` (distinct from Block’s `xyz.block.buzz.app`).
+- **Desktop branding:** `productName` **Eitan-Buzz**, bundle id `il.co.eitanmedical.buzz` (distinct from Block’s `xyz.block.buzz.app`).
 - **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
 - **Desktop build:** unsigned macOS DMG from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint).
 - **Desktop updater:** public manifest at `https://updates.aviz.co.il/assets/desktop-updates/latest.json` (no Cloudflare Access; served from `BUZZ_WEB_DIR/assets/desktop-updates/` on the same tunnel); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`.
@@ -171,7 +171,7 @@ curl -fsS https://updates.aviz.co.il/assets/desktop-updates/latest.json
 EITAN_MESH_LLM=1 ./scripts/build-eitan-desktop.sh
 ```
 
-**Install (unsigned):** open the DMG → drag **Eitan Buzz** to Applications. On first launch macOS Gatekeeper blocks unsigned apps — **Right-click → Open** (or System Settings → Privacy & Security → Open Anyway). Installed builds auto-update from `buzz.aviz.co.il`.
+**Install (unsigned):** open the DMG → drag **Eitan-Buzz** to Applications. On first launch macOS Gatekeeper blocks unsigned apps — **Right-click → Open** (or System Settings → Privacy & Security → Open Anyway). Installed builds auto-update from `buzz.aviz.co.il`.
 
 **GitHub Release:** product builds are published on [avi-zloof/buzz releases](https://github.com/avi-zloof/buzz/releases) with tags like `eitan-YYYY.MM.DD` or `eitan-YYYY.MM.DD.N`. Attach the DMG for first install; the updater fetches signed archives from the relay host above.
 
