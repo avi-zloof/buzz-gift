@@ -123,13 +123,14 @@ curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.
   - **Roll-out check:** agent set to anyone → join/create channel → other laptop `@` without hand-publishing 10100. When `upstream/main` contains equivalent commits, remove this bullet after syncing.
 - **Desktop branding:** `productName` **Eitan Buzz**, bundle id `il.co.eitanmedical.buzz` (distinct from Block’s `xyz.block.buzz.app`).
 - **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
-- **Desktop build:** unsigned macOS DMG from `eitan/medical` via `scripts/build-eitan-desktop.sh`.
+- **Desktop build:** unsigned macOS DMG from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint).
+- **Desktop updater:** public manifest at `https://buzz.aviz.co.il/assets/desktop-updates/latest.json` (served from `BUZZ_WEB_DIR/assets/desktop-updates/`); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`.
 
 ---
 
 ## Desktop build & download
 
-Build locally (unsigned DMG, default relay baked in):
+Build locally (unsigned DMG + updater artifacts, default relay baked in):
 
 ```bash
 cd ~/Documents/github/Eitan-Buzz   # or your INT worktree
@@ -138,7 +139,31 @@ git checkout eitan/medical
 ./scripts/build-eitan-desktop.sh
 ```
 
-Output: `desktop/src-tauri/target/release/bundle/dmg/*.dmg` (script prints the path).
+Output: `desktop/src-tauri/target/release/bundle/dmg/*.dmg` plus
+`bundle/macos/Eitan.Buzz_<ver>_aarch64.app.tar.gz` and `latest.json` (script prints paths).
+
+**Updater keys (one-time):** generate outside the repo; never commit the private key.
+
+```bash
+mkdir -p ~/.atrium
+(cd desktop && pnpm tauri signer generate -w ~/.atrium/eitan-buzz-tauri-updater.key --ci)
+chmod 600 ~/.atrium/eitan-buzz-tauri-updater.key
+```
+
+The build script reads `~/.atrium/eitan-buzz-tauri-updater.key` and sets
+`BUZZ_UPDATER_PUBLIC_KEY`, `BUZZ_UPDATER_ENDPOINT` (default
+`https://buzz.aviz.co.il/assets/desktop-updates/latest.json`), and
+`TAURI_SIGNING_PRIVATE_KEY_PATH`.
+
+**Publish updater artifacts** to the live relay web tree (served from `BUZZ_WEB_DIR` in
+`~/.buzz/relay.env` — no GitHub token in the app; private release assets are for humans only):
+
+```bash
+EITAN_PUBLISH_UPDATES=1 ./scripts/build-eitan-desktop.sh
+# or after a build:
+EITAN_UPDATER_ARCHIVE=... EITAN_UPDATER_LATEST_JSON=... ./scripts/publish-eitan-desktop-updates.sh
+curl -fsS https://buzz.aviz.co.il/assets/desktop-updates/latest.json
+```
 
 **Share Compute:** mesh-llm is off by default (faster build). For Share Compute support:
 
@@ -146,9 +171,9 @@ Output: `desktop/src-tauri/target/release/bundle/dmg/*.dmg` (script prints the p
 EITAN_MESH_LLM=1 ./scripts/build-eitan-desktop.sh
 ```
 
-**Install (unsigned):** open the DMG → drag **Eitan Buzz** to Applications. On first launch macOS Gatekeeper blocks unsigned apps — **Right-click → Open** (or System Settings → Privacy & Security → Open Anyway).
+**Install (unsigned):** open the DMG → drag **Eitan Buzz** to Applications. On first launch macOS Gatekeeper blocks unsigned apps — **Right-click → Open** (or System Settings → Privacy & Security → Open Anyway). Installed builds auto-update from `buzz.aviz.co.il`.
 
-**GitHub Release:** product builds are published on [avi-zloof/buzz releases](https://github.com/avi-zloof/buzz/releases) with tags like `eitan-YYYY.MM.DD` or `medical-<version>+eitan.N`. Download the `.dmg` asset from the latest Eitan tag.
+**GitHub Release:** product builds are published on [avi-zloof/buzz releases](https://github.com/avi-zloof/buzz/releases) with tags like `eitan-YYYY.MM.DD` or `eitan-YYYY.MM.DD.N`. Attach the DMG for first install; the updater fetches signed archives from the relay host above.
 
 ---
 
