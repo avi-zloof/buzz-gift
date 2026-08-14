@@ -8,7 +8,7 @@
 # Environment:
 #   EITAN_MESH_LLM=1              include mesh-llm (Share Compute; much slower build)
 #   EITAN_UPDATER_KEY             private key path (default: ~/.atrium/eitan-buzz-tauri-updater.key)
-#   EITAN_UPDATER_ENDPOINT        public latest.json URL (default: buzz.aviz.co.il/assets/desktop-updates/latest.json)
+#   EITAN_UPDATER_ENDPOINT        public latest.json URL (default: updates.aviz.co.il/assets/desktop-updates/latest.json)
 #   EITAN_PUBLISH_UPDATES=1       copy latest.json + archive to BUZZ_WEB_DIR/desktop-updates/
 #   BUZZ_WEB_DIR                  live relay web root (default: from ~/.buzz/relay.env)
 set -euo pipefail
@@ -22,7 +22,7 @@ if [[ -f "$ROOT/bin/activate-hermit" ]]; then
 fi
 
 EITAN_UPDATER_KEY="${EITAN_UPDATER_KEY:-$HOME/.atrium/eitan-buzz-tauri-updater.key}"
-EITAN_UPDATER_ENDPOINT="${EITAN_UPDATER_ENDPOINT:-https://buzz.aviz.co.il/assets/desktop-updates/latest.json}"
+EITAN_UPDATER_ENDPOINT="${EITAN_UPDATER_ENDPOINT:-https://updates.aviz.co.il/assets/desktop-updates/latest.json}"
 
 if [[ ! -f "$EITAN_UPDATER_KEY" ]]; then
   echo "error: updater private key not found at $EITAN_UPDATER_KEY" >&2
@@ -116,7 +116,12 @@ fi
 SIG="${ARCHIVE}.sig"
 if [[ ! -f "$SIG" ]]; then
   echo "==> Signing updater archive"
-  (cd "$ROOT/desktop" && pnpm tauri signer sign "$ARCHIVE")
+  (
+    cd "$ROOT/desktop"
+    unset TAURI_SIGNING_PRIVATE_KEY
+    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-}"
+    pnpm tauri signer sign -f "$EITAN_UPDATER_KEY" "$ARCHIVE"
+  )
 fi
 
 PUBLIC_ARCHIVE_URL="${EITAN_UPDATER_ENDPOINT%/latest.json}/${ARCHIVE_BASE}"

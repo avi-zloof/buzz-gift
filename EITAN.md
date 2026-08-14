@@ -124,7 +124,7 @@ curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.
 - **Desktop branding:** `productName` **Eitan Buzz**, bundle id `il.co.eitanmedical.buzz` (distinct from Block’s `xyz.block.buzz.app`).
 - **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
 - **Desktop build:** unsigned macOS DMG from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint).
-- **Desktop updater:** public manifest at `https://buzz.aviz.co.il/assets/desktop-updates/latest.json` (served from `BUZZ_WEB_DIR/assets/desktop-updates/`); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`.
+- **Desktop updater:** public manifest at `https://updates.aviz.co.il/assets/desktop-updates/latest.json` (no Cloudflare Access; served from `BUZZ_WEB_DIR/assets/desktop-updates/` on the same tunnel); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`.
 
 ---
 
@@ -152,7 +152,7 @@ chmod 600 ~/.atrium/eitan-buzz-tauri-updater.key
 
 The build script reads `~/.atrium/eitan-buzz-tauri-updater.key` and sets
 `BUZZ_UPDATER_PUBLIC_KEY`, `BUZZ_UPDATER_ENDPOINT` (default
-`https://buzz.aviz.co.il/assets/desktop-updates/latest.json`), and
+`https://updates.aviz.co.il/assets/desktop-updates/latest.json`), and
 `TAURI_SIGNING_PRIVATE_KEY_PATH`.
 
 **Publish updater artifacts** to the live relay web tree (served from `BUZZ_WEB_DIR` in
@@ -162,7 +162,7 @@ The build script reads `~/.atrium/eitan-buzz-tauri-updater.key` and sets
 EITAN_PUBLISH_UPDATES=1 ./scripts/build-eitan-desktop.sh
 # or after a build:
 EITAN_UPDATER_ARCHIVE=... EITAN_UPDATER_LATEST_JSON=... ./scripts/publish-eitan-desktop-updates.sh
-curl -fsS https://buzz.aviz.co.il/assets/desktop-updates/latest.json
+curl -fsS https://updates.aviz.co.il/assets/desktop-updates/latest.json
 ```
 
 **Share Compute:** mesh-llm is off by default (faster build). For Share Compute support:
