@@ -1,15 +1,14 @@
 import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 
 function webRelayHttpProxyTarget() {
-  return (process.env.VITE_DEFAULT_RELAY_URL ?? "wss://buzz2.aviz.co.il").replace(
-    /^ws/i,
-    "http",
-  );
+  return (
+    process.env.VITE_DEFAULT_RELAY_URL ?? "wss://buzz2.aviz.co.il"
+  ).replace(/^ws/i, "http");
 }
 
 const webRelayBridgeProxy = {
@@ -18,6 +17,14 @@ const webRelayBridgeProxy = {
     changeOrigin: true,
   },
   "/events": {
+    target: webRelayHttpProxyTarget(),
+    changeOrigin: true,
+  },
+  "/connect/email": {
+    target: webRelayHttpProxyTarget(),
+    changeOrigin: true,
+  },
+  "/connect/verify": {
     target: webRelayHttpProxyTarget(),
     changeOrigin: true,
   },
@@ -31,10 +38,41 @@ const webRelayBridgeProxy = {
   },
 };
 
+function rewriteConnectToAppIndex(url = "") {
+  const path = url.split("?")[0] ?? "";
+  if (path === "/connect" || path === "/connect/") {
+    return "/app/";
+  }
+  return url;
+}
+
+function connectSsoSpaFallback(): Plugin {
+  return {
+    name: "connect-sso-spa-fallback",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url) {
+          req.url = rewriteConnectToAppIndex(req.url);
+        }
+        next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url) {
+          req.url = rewriteConnectToAppIndex(req.url);
+        }
+        next();
+      });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   base: mode === "web" ? "/app/" : "/",
   plugins: [
+    ...(mode === "web" ? [connectSsoSpaFallback()] : []),
     tanstackRouter({
       target: "react",
       routesDirectory: "./src/app/routes",
