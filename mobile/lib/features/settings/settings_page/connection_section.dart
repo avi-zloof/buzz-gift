@@ -46,9 +46,9 @@ class _RemoveCommunitySection extends ConsumerWidget {
       children: [
         AppListRow(
           icon: LucideIcons.logOut,
-          title: 'Remove community',
+          title: 'Log out',
           titleColor: context.colors.error,
-          onTap: () => _confirmRemoveCommunity(context, ref),
+          onTap: () => _confirmLogOut(context, ref),
         ),
       ],
     );
@@ -85,14 +85,14 @@ class _IdentityRow extends StatelessWidget {
   }
 }
 
-void _confirmRemoveCommunity(BuildContext context, WidgetRef ref) {
+void _confirmLogOut(BuildContext context, WidgetRef ref) {
   showBuzzDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Remove Community'),
+      title: const Text('Log out'),
       content: const Text(
-        'This will disconnect this community. You will need '
-        'to scan a new pairing code to reconnect.',
+        'This signs you out of Eitan-Buzz on this phone. '
+        'Sign in again with your work email and a 6-digit code.',
       ),
       actions: [
         TextButton(
@@ -101,14 +101,12 @@ void _confirmRemoveCommunity(BuildContext context, WidgetRef ref) {
         ),
         FilledButton(
           onPressed: () {
-            Navigator.of(ctx).pop(); // close dialog
-            // Pop all pushed routes back to root so MaterialApp.home rebuilds
-            // to PairingPage when auth state changes.
+            Navigator.of(ctx).pop();
             Navigator.of(context).popUntil((route) => route.isFirst);
             ref.read(authProvider.notifier).signOut();
           },
           style: FilledButton.styleFrom(backgroundColor: ctx.colors.error),
-          child: const Text('Remove'),
+          child: const Text('Log out'),
         ),
       ],
     ),

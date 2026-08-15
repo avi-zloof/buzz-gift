@@ -9,6 +9,7 @@ import 'features/activity/inbox_local_state_provider.dart';
 import 'features/activity/inbox_read_state.dart';
 import 'features/channels/unread_badge/unread_badge_provider.dart';
 import 'features/home/home_page.dart';
+import 'features/connect/connect_sso_page.dart';
 import 'features/pairing/pairing_page.dart';
 import 'features/channels/agent_activity/observer_subscription.dart';
 import 'features/channels/deep_link_dispatcher.dart';
@@ -129,7 +130,8 @@ class App extends HookConsumerWidget {
           EmojiBurstOverlay(child: child ?? const SizedBox.shrink()),
       home: authState.when(
         loading: () => const _SplashScreen(),
-        error: (_, _) => const PairingPage(),
+        error: (_, _) =>
+            const ConnectSsoPage(pairingPageBuilder: _buildPairingPage),
         data: (state) => switch (state.status) {
           AuthStatus.authenticated => DeepLinkDispatcher(
             child: HomePage(
@@ -139,13 +141,15 @@ class App extends HookConsumerWidget {
           ),
           _ => const DeepLinkDispatcher(
             dispatchMessageLinks: false,
-            child: PairingPage(),
+            child: ConnectSsoPage(pairingPageBuilder: _buildPairingPage),
           ),
         },
       ),
     );
   }
 }
+
+Widget _buildPairingPage(BuildContext context) => const PairingPage();
 
 Widget _buildSettingsPage(BuildContext context) => SettingsPage(
   profileHeader: const SettingsProfileHeader(),
