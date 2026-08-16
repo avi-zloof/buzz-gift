@@ -6,6 +6,8 @@ import {
   uploadMediaBytes,
 } from "@/shared/api/tauri";
 import { uploadMediaFile } from "@/shared/api/tauriMedia";
+import { formatWebUploadError } from "@/shared/lib/sanitizeMediaForWebUpload";
+import { isWebClient } from "@/shared/platform/runtime";
 import type { QueuedMediaAttachment } from "./backgroundMediaUploadStore";
 import { applyImetaUpdate, compactImetaSlots } from "./imetaSlots";
 import { isVideoFile, videoMimeForFile } from "./videoFileType";
@@ -581,7 +583,7 @@ export function useMediaUpload({
     (err: unknown, previewId?: number) => {
       if (isUploadCanceled(previewId)) return;
       finishUpload(previewId);
-      setUploadState({ status: "error", message: String(err) });
+      setUploadState({ status: "error", message: formatWebUploadError(err) });
     },
     [finishUpload, isUploadCanceled],
   );
@@ -618,7 +620,9 @@ export function useMediaUpload({
   );
 
   const handlePaperclip = React.useCallback(async () => {
-    if (queueUntilSend) {
+    // Web has no Tauri native picker. Paperclip and drag-and-drop both go
+    // through `uploadMediaFile` → sanitized PUT /upload.
+    if (queueUntilSend || isWebClient()) {
       const input = document.createElement("input");
       input.type = "file";
       input.multiple = true;
