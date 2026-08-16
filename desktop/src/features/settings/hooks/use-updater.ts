@@ -1,7 +1,16 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { useState, useRef, useCallback, useEffect } from "react";
+
 import { isAutoUpdateSupported } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
+
+import {
+  EITAN_INSTALL_COMMAND,
+  fetchLatestPublishedVersion,
+  shouldShowLaunchUpdatePrompt,
+} from "../lib/eitanUpdates";
 
 export type UpdateStatus =
   | { state: "idle" }
@@ -16,9 +25,14 @@ export type UpdateStatus =
   | {
       state: "manual-required";
       version: string;
-      /** GitHub releases page for the update. */
-      releaseUrl: string;
+      /** Terminal install command for this product (Eitan, not GitHub). */
+      installCommand: string;
     };
+
+export type LaunchUpdatePrompt = {
+  currentVersion: string;
+  version: string;
+};
 
 const BACKGROUND_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const BACKGROUND_BLOCKED_STATES = new Set<UpdateStatus["state"]>([
@@ -29,8 +43,6 @@ const BACKGROUND_BLOCKED_STATES = new Set<UpdateStatus["state"]>([
   "ready",
   "manual-required",
 ]);
-
-const GITHUB_RELEASES_URL = "https://github.com/block/buzz/releases/latest";
 
 function toErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -59,6 +71,9 @@ export function useUpdater() {
   const downloadInFlightRef = useRef(false);
   const installInFlightRef = useRef(false);
   const manualResultRequestedRef = useRef(false);
+  const [publishedVersion, setPublishedVersion] = useState<string | null>(null);
+  const [currentVersion, setCurrentVersion] = useState<string | null>(null);
+  const [launchPromptDismissed, setLaunchPromptDismissed] = useState(false);
 
   const setStatus = useCallback((nextStatus: UpdateStatus) => {
     statusRef.current = nextStatus;
@@ -161,14 +176,13 @@ export function useUpdater() {
             setStatus({ state: "available", version: update.version });
             void downloadUpdate();
           } else {
-            // .deb / non-AppImage: surface manual-download card instead.
-            // updateRef is intentionally NOT retained — no install handle
-            // should be kept when we will never install in-app.
+            // Non-AppImage: surface the Eitan install command instead of
+            // GitHub. updateRef is intentionally NOT retained.
             updateRef.current = null;
             setStatus({
               state: "manual-required",
               version: update.version,
-              releaseUrl: GITHUB_RELEASES_URL,
+              installCommand: EITAN_INSTALL_COMMAND,
             });
           }
         } else if (shouldShowQuietResult) {
@@ -180,9 +194,6 @@ export function useUpdater() {
           !background || manualResultRequestedRef.current;
 
         if (isUpdaterUnavailable(message)) {
-          // Surface which branch fired on Windows builds where the updater
-          // plugin is missing — distinguishes plugin-unavailable from a genuine
-          // up-to-date result in Will's app log.
           console.warn(`updater unavailable: ${message}`);
           if (shouldShowQuietResult) {
             setStatus({ state: "unavailable" });
@@ -209,7 +220,43 @@ export function useUpdater() {
     await runUpdateCheck({ background: true });
   }, [runUpdateCheck]);
 
+  const dismissLaunchPrompt = useCallback(() => {
+    setLaunchPromptDismissed(true);
+  }, []);
+
   useEffect(() => {
+    if (isWebClient()) {
+      return;
+    }
+
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const [running, published] = await Promise.all([
+          getVersion(),
+          fetchLatestPublishedVersion(),
+        ]);
+        if (cancelled) {
+          return;
+        }
+        setCurrentVersion(running);
+        setPublishedVersion(published);
+      } catch (error) {
+        console.warn("launch update check failed", error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isWebClient()) {
+      return;
+    }
+
     void checkForUpdateInBackground();
 
     const intervalId = window.setInterval(() => {
@@ -222,9 +269,23 @@ export function useUpdater() {
     };
   }, [checkForUpdateInBackground, closeUpdate]);
 
+  const launchPrompt: LaunchUpdatePrompt | null = shouldShowLaunchUpdatePrompt({
+    currentVersion,
+    dismissed: launchPromptDismissed,
+    isWeb: isWebClient(),
+    publishedVersion,
+  })
+    ? {
+        currentVersion: currentVersion ?? "",
+        version: publishedVersion ?? "",
+      }
+    : null;
+
   return {
     status,
     checkForUpdate,
+    dismissLaunchPrompt,
     installAndRelaunch,
+    launchPrompt,
   };
 }

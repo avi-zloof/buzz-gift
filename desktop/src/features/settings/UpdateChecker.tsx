@@ -1,11 +1,12 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useUpdaterContext } from "./hooks/UpdaterProvider";
 import { Button } from "@/shared/ui/button";
+import { EitanInstallCommand } from "./EitanInstallCommand";
 import {
   SettingsOptionGroup,
   SettingsOptionRow,
 } from "./ui/SettingsOptionGroup";
 import { SettingsSectionHeader } from "./ui/SettingsSectionHeader";
+
 export function UpdateChecker() {
   const { status, checkForUpdate, installAndRelaunch } = useUpdaterContext();
 
@@ -13,7 +14,7 @@ export function UpdateChecker() {
     <section className="min-w-0" data-testid="settings-updates">
       <SettingsSectionHeader
         title="Software Updates"
-        description="Keep Buzz up to date with the latest features and fixes."
+        description="Keep Eitan-Buzz up to date with the latest features and fixes."
       />
 
       <SettingsOptionGroup>
@@ -57,14 +58,8 @@ export function UpdateChecker() {
         )}
 
         {status.state === "unavailable" && (
-          <SettingsOptionRow>
-            <div className="min-w-0">
-              <p className="text-sm font-medium">Update status</p>
-              <p className="text-sm font-normal text-muted-foreground">
-                Automatic updates aren't available on this build. Download the
-                latest release manually.
-              </p>
-            </div>
+          <SettingsOptionRow className="items-start">
+            <EitanInstallCommand />
             <Button variant="outline" size="sm" onClick={checkForUpdate}>
               Check Again
             </Button>
@@ -72,22 +67,13 @@ export function UpdateChecker() {
         )}
 
         {status.state === "manual-required" && (
-          <SettingsOptionRow>
-            <div className="min-w-0">
+          <SettingsOptionRow className="items-start">
+            <div className="min-w-0 space-y-2">
               <p className="text-sm font-medium">
                 Update available — v{status.version}
               </p>
-              <p className="text-sm font-normal text-muted-foreground">
-                In-app updates aren't supported on this Linux package. Download
-                the new version from GitHub.{" "}
-                <span className="text-muted-foreground">
-                  Switch to the AppImage build for automatic updates.
-                </span>
-              </p>
+              <EitanInstallCommand description="In-app updates aren't supported on this install. Run the Eitan installer:" />
             </div>
-            <Button size="sm" onClick={() => void openUrl(status.releaseUrl)}>
-              Download Update
-            </Button>
           </SettingsOptionRow>
         )}
 
@@ -139,12 +125,13 @@ export function UpdateChecker() {
         )}
 
         {status.state === "error" && (
-          <SettingsOptionRow>
-            <div className="min-w-0">
+          <SettingsOptionRow className="items-start">
+            <div className="min-w-0 space-y-2">
               <p className="text-sm font-medium">Update status</p>
               <p className="text-sm font-normal text-destructive">
                 Update failed: {status.message}
               </p>
+              <EitanInstallCommand description="You can still install the latest version from Terminal:" />
             </div>
             <Button variant="outline" size="sm" onClick={checkForUpdate}>
               Retry
