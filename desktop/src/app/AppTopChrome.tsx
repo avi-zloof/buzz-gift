@@ -8,6 +8,7 @@ import {
 
 import { isMacPlatform } from "@/shared/lib/platform";
 import { useIsFullscreen } from "@/shared/lib/useIsFullscreen";
+import { isWebClient } from "@/shared/platform/runtime";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/lib/cn";
 import { topChromeBackdrop } from "@/shared/layout/chromeLayout";
@@ -65,16 +66,18 @@ export function AppTopChrome({
 }: AppTopChromeProps) {
   const topChromeRef = React.useRef<HTMLDivElement>(null);
   const isFullscreen = useIsFullscreen();
-  // On macOS the traffic-light buttons overlay the chrome (see
+  // On macOS desktop the traffic-light buttons overlay the chrome (see
   // `trafficLightPosition` in `tauri.conf.json`), so the nav row clears their
   // x-position. When the community rail is present it already occupies the far
   // left, so the nav row only needs to clear the lights past the rail edge
-  // rather than the full offset. In fullscreen those buttons hide.
+  // rather than the full offset. In fullscreen those buttons hide. The web
+  // SPA has no traffic lights — keep the row flush left so it lines up with
+  // sidebar channel icons.
   //
   // Fixed px on purpose: the native traffic lights do not scale with the app's
   // Cmd +/- text zoom (rem), so rem-based clearance shrinks under them when
   // zoomed out. This is a deliberate exception to the rem-first rule.
-  const macChrome = isMacPlatform() && !isFullscreen;
+  const macChrome = isMacPlatform() && !isFullscreen && !isWebClient();
   const navRowPaddingClass = macChrome
     ? hasCommunityRail
       ? "pl-[32px]"

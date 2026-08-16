@@ -38,9 +38,15 @@ export function getHomePaneLayout(options: HomePaneLayoutOptions) {
     !options.isSinglePanelAuxiliaryView;
   const showDetail =
     !options.isSinglePanelAuxiliaryView &&
-    ((options.isMessagesMode && (!options.isNarrow || singleMessage)) ||
-      (options.isDrafts && (!options.isNarrow || singleDraft)) ||
-      (options.isReminders && (!options.isNarrow || singleReminder)));
+    ((options.isMessagesMode &&
+      options.selectedEvent &&
+      (!options.isNarrow || singleMessage)) ||
+      (options.isDrafts &&
+        options.selectedDraft &&
+        (!options.isNarrow || singleDraft)) ||
+      (options.isReminders &&
+        options.selectedReminder &&
+        (!options.isNarrow || singleReminder)));
   const auxiliaryWidth = options.isSinglePanelAuxiliaryView
     ? options.homeWidthPx
     : options.threadPanelWidthPx;

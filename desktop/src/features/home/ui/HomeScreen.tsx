@@ -1,13 +1,17 @@
 import * as React from "react";
 
 import { useAppShell } from "@/app/AppShellContext";
+import { useAppNavigation } from "@/app/navigation/useAppNavigation";
+import { useChannelsQuery } from "@/features/channels/hooks";
 import { useHomeFeedQuery } from "@/features/home/hooks";
 import { HomeView } from "@/features/home/ui/HomeView";
+import { WebHomeLanding } from "@/features/home/ui/WebHomeLanding";
 import type { HomeFeedResponse } from "@/shared/api/types";
 import {
   isRelayUnreachableError,
   RELAY_UNREACHABLE_MESSAGE,
 } from "@/shared/lib/relayError";
+import { isWebClient } from "@/shared/platform/runtime";
 
 type HomeScreenProps = {
   availableChannelIds: ReadonlySet<string>;
@@ -26,6 +30,8 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const homeFeedQuery = useHomeFeedQuery();
   const { threadActivityFeedItems } = useAppShell();
+  const { goChannel } = useAppNavigation();
+  const channelsQuery = useChannelsQuery();
 
   const augmentedFeed = React.useMemo((): HomeFeedResponse | undefined => {
     if (!homeFeedQuery.data) return undefined;
@@ -44,6 +50,18 @@ export function HomeScreen({
       },
     };
   }, [homeFeedQuery.data, threadActivityFeedItems]);
+
+  if (isWebClient() && augmentedFeed && augmentedFeed.meta.total === 0) {
+    return (
+      <WebHomeLanding
+        channels={channelsQuery.data}
+        currentPubkey={currentPubkey}
+        onOpenChannel={(channelId) => {
+          void goChannel(channelId);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

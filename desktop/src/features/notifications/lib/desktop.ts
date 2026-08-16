@@ -173,8 +173,9 @@ export async function requestDesktopNotificationAccess(): Promise<DesktopNotific
     return pendingPermissionRequest;
   }
 
-  const request =
-    isTauri() && isMacPlatform()
+  const request = !isTauri()
+    ? window.Notification.requestPermission()
+    : isMacPlatform()
       ? invoke<NotificationPermission>(REQUEST_MACOS_NOTIFICATION_ACCESS).catch(
           (error) => {
             if (shouldUseMacDevelopmentFallback(error)) {
@@ -300,6 +301,21 @@ export async function setDesktopAppBadge(state: AppBadgeState): Promise<void> {
   }
 
   if (!isTauri()) {
+    const navigatorWithBadge = navigator as Navigator & {
+      clearAppBadge?: () => Promise<void>;
+      setAppBadge?: (contents?: number) => Promise<void>;
+    };
+    try {
+      if (state.kind === "count" && state.count > 0) {
+        await navigatorWithBadge.setAppBadge?.(state.count);
+      } else if (state.kind === "dot") {
+        await navigatorWithBadge.setAppBadge?.(1);
+      } else {
+        await navigatorWithBadge.clearAppBadge?.();
+      }
+    } catch {
+      // Badging API is optional in browsers.
+    }
     return;
   }
 
