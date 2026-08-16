@@ -9,7 +9,7 @@
 #   EITAN_MESH_LLM=1              include mesh-llm (Share Compute; much slower build)
 #   EITAN_UPDATER_KEY             private key path (default: ~/.atrium/eitan-buzz-tauri-updater.key)
 #   EITAN_UPDATER_ENDPOINT        public latest.json URL (default: updates.aviz.co.il/assets/desktop-updates/latest.json)
-#   EITAN_PUBLISH_UPDATES=1       copy latest.json + archive to BUZZ_WEB_DIR/desktop-updates/
+#   EITAN_PUBLISH_UPDATES=0       skip publish (default is 1: copy into BUZZ_WEB_DIR)
 #   BUZZ_WEB_DIR                  live relay web root (default: from ~/.buzz/relay.env)
 set -euo pipefail
 
@@ -42,7 +42,8 @@ export BUZZ_UPDATER_PUBLIC_KEY
 BUZZ_UPDATER_PUBLIC_KEY="$(tr -d '\n' < "${EITAN_UPDATER_KEY}.pub")"
 export BUZZ_UPDATER_ENDPOINT="$EITAN_UPDATER_ENDPOINT"
 
-export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-wss://buzz.aviz.co.il}"
+export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-wss://buzz2.aviz.co.il}"
+export VITE_DEFAULT_RELAY_URL="${VITE_DEFAULT_RELAY_URL:-$BUZZ_RELAY_URL}"
 export BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1
 
 VERSION="$(node -p "JSON.parse(require('fs').readFileSync('desktop/src-tauri/tauri.conf.json','utf8')).version")"
@@ -136,7 +137,7 @@ echo "    Updater manifest: $LATEST_JSON"
 echo "    Install: open the DMG, drag Eitan Buzz to Applications."
 echo "    Gatekeeper: unsigned build — Right-click the app → Open on first launch."
 
-if [[ "${EITAN_PUBLISH_UPDATES:-0}" == "1" ]]; then
+if [[ "${EITAN_PUBLISH_UPDATES:-1}" == "1" ]]; then
   echo "==> Publishing updater artifacts"
   EITAN_UPDATER_ARCHIVE="$ARCHIVE" \
     EITAN_UPDATER_LATEST_JSON="$LATEST_JSON" \

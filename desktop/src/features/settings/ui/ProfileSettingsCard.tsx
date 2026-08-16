@@ -26,6 +26,10 @@ import { PrivateKeyBackupRow } from "./PrivateKeyBackupRow";
 import { SettingsSectionHeader } from "./SettingsSectionHeader";
 import { SignOutSection } from "./SignOutSection";
 import { writeTextToClipboard } from "@/shared/lib/clipboard";
+import {
+  readSsoDisplayName,
+  resolveSsoDisplayName,
+} from "@/shared/platform/ssoSessionStorage";
 
 type ProfileSettingsCardProps = {
   currentPubkey?: string;
@@ -293,11 +297,11 @@ export function ProfileSettingsCard({
       : "scale-100 opacity-100",
   );
 
-  const resolvedName =
-    nextDisplayName ||
-    profile?.displayName ||
-    fallbackDisplayName ||
-    "Your profile";
+  const resolvedName = resolveSsoDisplayName(
+    nextDisplayName || profile?.displayName,
+    fallbackDisplayName || "Your profile",
+    readSsoDisplayName(),
+  );
   const resolvedPubkey = profile?.pubkey ?? currentPubkey ?? "Unavailable";
   const nip05Handle = profile?.nip05Handle ?? "Not set";
   const emojiAvatarPreview = React.useMemo(

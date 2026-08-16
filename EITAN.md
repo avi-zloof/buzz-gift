@@ -93,7 +93,7 @@ After each sync:
 | Do | Avoid |
 |----|--------|
 | App name, icons, colors, medical copy | Rewriting NIP-43 / invite / membership core |
-| Default relay → `wss://buzz.aviz.co.il` | Huge unrelated refactors |
+| Default relay → `wss://buzz2.aviz.co.il` | Huge unrelated refactors |
 | Small UI polish and local bugfixes | Permanent copies of upstream WIP |
 | Fixes we intend to upstream as PRs | Deep agent-runtime forks without need |
 
@@ -122,7 +122,7 @@ curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.
   - **What #4994 changes:** `buzz-acp` publishes full kind:10100 on start and **republishes on membership change**; channel-add policy moves to kind:**10101** (relay + CLI). Requires **relay + agent-host Desktop/ACP** rebuild — not relay restart alone.
   - **Roll-out check:** agent set to anyone → join/create channel → other laptop `@` without hand-publishing 10100. When `upstream/main` contains equivalent commits, remove this bullet after syncing.
 - **Desktop branding:** `productName` **Eitan-Buzz**, bundle id `il.co.eitanmedical.buzz` (distinct from Block’s `xyz.block.buzz.app`).
-- **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
+- **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz2.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
 - **Desktop build:** unsigned macOS DMG from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint).
 - **Desktop updater:** public manifest at `https://updates.aviz.co.il/assets/desktop-updates/latest.json` (no Cloudflare Access; served from `BUZZ_WEB_DIR/assets/desktop-updates/` on the same tunnel); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`.
 

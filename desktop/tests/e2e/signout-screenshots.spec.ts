@@ -32,6 +32,8 @@ test.describe("signout screenshots", () => {
 
     const section = page.getByTestId("settings-signout");
     await section.scrollIntoViewIfNeeded();
+    await expect(section.getByTestId("web-logout")).toBeVisible();
+    await section.getByTestId("web-delete-data-toggle").click();
     await expect(
       section.getByRole("button", { name: "Delete my data" }),
     ).toBeVisible();
@@ -56,6 +58,7 @@ test.describe("signout screenshots", () => {
     await section.scrollIntoViewIfNeeded();
 
     // Open the confirmation dialog.
+    await section.getByTestId("web-delete-data-toggle").click();
     await page.getByTestId("signout-open-dialog").click();
 
     const dialog = page.getByRole("alertdialog");

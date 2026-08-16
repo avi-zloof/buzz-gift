@@ -564,6 +564,7 @@ type BridgeOptions = {
   autoConnectDefaultRelay?: boolean;
   skipOnboardingSeed?: boolean;
   skipCommunitySeed?: boolean;
+  showConnectSso?: boolean;
   /**
    * When true (default), seed every preview feature in preview-features.json as
    * enabled in localStorage so E2E tests can interact with gated UI without
@@ -820,6 +821,7 @@ export async function installBridge(page: Page, options: BridgeOptions) {
       relayHttpUrl,
       relayWsUrl,
       autoConnectDefaultRelay,
+      showConnectSso,
     }) => {
       const notificationLog: Array<{
         body: string | null;
@@ -879,6 +881,7 @@ export async function installBridge(page: Page, options: BridgeOptions) {
         relayWsUrl: relayWsUrl ?? currentConfig.relayWsUrl,
         autoConnectDefaultRelay:
           autoConnectDefaultRelay ?? currentConfig.autoConnectDefaultRelay,
+        showConnectSso: showConnectSso ?? currentConfig.showConnectSso,
       };
       testWindow.__BUZZ_E2E_APP_BADGE_COUNT__ = 0;
       testWindow.__BUZZ_E2E_APP_BADGE_STATE__ = "none";
@@ -902,6 +905,7 @@ export async function installBridge(page: Page, options: BridgeOptions) {
       relayHttpUrl: options.relayHttpUrl,
       relayWsUrl: options.relayWsUrl,
       autoConnectDefaultRelay: options.autoConnectDefaultRelay,
+      showConnectSso: options.showConnectSso,
     },
   );
 }
@@ -915,6 +919,7 @@ export async function installMockBridge(
     skipOnboardingSeed?: boolean;
     skipCommunitySeed?: boolean;
     seedPreviewFeatures?: boolean;
+    showConnectSso?: boolean;
   },
 ) {
   await installBridge(page, {
@@ -925,6 +930,7 @@ export async function installMockBridge(
     skipOnboardingSeed: options?.skipOnboardingSeed,
     skipCommunitySeed: options?.skipCommunitySeed,
     seedPreviewFeatures: options?.seedPreviewFeatures,
+    showConnectSso: options?.showConnectSso,
   });
 }
 

@@ -172,6 +172,8 @@ type MockHuddleSeed = {
 
 type E2eConfig = {
   mode?: "mock" | "relay";
+  /** Desktop first-run SSO screen (INT-1288). Default e2e stays in the app. */
+  showConnectSso?: boolean;
   mock?: {
     /** Tauri window label exposed to the app. Defaults to the main window. */
     windowLabel?: string;

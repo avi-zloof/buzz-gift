@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Public curl installer for Eitan-Buzz Desktop.
+#
+#   curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.sh | bash
+#   curl -fsSL .../install-eitan-buzz.sh | bash -s -- --reset
+#
+# --reset clears WebKit community/session state only. It does not wipe the
+# OS keychain identity or Application Support identity.key.
+set -euo pipefail
+
+UPDATES_BASE="${EITAN_UPDATES_BASE:-https://updates.aviz.co.il/assets/desktop-updates}"
+INSTALL_DIR="${HOME}/Applications"
+APP_NAME="Eitan-Buzz.app"
+BUNDLE_ID="il.co.eitanmedical.buzz"
+RESET=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --reset) RESET=1 ;;
+    -h|--help)
+      echo "Usage: install-eitan-buzz.sh [--reset]"
+      exit 0
+      ;;
+  esac
+done
+
+if [[ "$RESET" == "1" ]]; then
+  echo "==> Resetting WebKit community state (identity kept)"
+  rm -rf "${HOME}/Library/WebKit/${BUNDLE_ID}"
+  rm -rf "${HOME}/Library/Caches/${BUNDLE_ID}"
+fi
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/eitan-buzz-install.XXXXXX")"
+cleanup() { rm -rf "$TMP"; }
+trap cleanup EXIT
+
+echo "==> Fetching ${UPDATES_BASE}/latest.json"
+curl -fsS "${UPDATES_BASE}/latest.json" > "$TMP/latest.json"
+if ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$TMP/latest.json"; then
+  echo "error: latest.json is not JSON (updates host may be serving the chat SPA)" >&2
+  exit 1
+fi
+
+ARCHIVE_URL="$(python3 - "$TMP/latest.json" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1]))
+platforms = manifest.get("platforms") or {}
+entry = platforms.get("darwin-aarch64") or next(iter(platforms.values()), None)
+if not entry or not entry.get("url"):
+    raise SystemExit("latest.json has no darwin-aarch64 url")
+print(entry["url"])
+PY
+)"
+
+ARCHIVE_NAME="$(basename "${ARCHIVE_URL%%\?*}")"
+echo "==> Downloading ${ARCHIVE_NAME}"
+curl -fL --progress-bar "$ARCHIVE_URL" -o "$TMP/$ARCHIVE_NAME"
+
+echo "==> Installing to ${INSTALL_DIR}/${APP_NAME}"
+mkdir -p "$INSTALL_DIR"
+rm -rf "$INSTALL_DIR/$APP_NAME"
+tar -xzf "$TMP/$ARCHIVE_NAME" -C "$TMP"
+EXTRACTED="$(find "$TMP" -maxdepth 2 -name "$APP_NAME" -type d | head -1 || true)"
+if [[ -z "$EXTRACTED" ]]; then
+  echo "error: archive did not contain ${APP_NAME}" >&2
+  exit 1
+fi
+/usr/bin/ditto "$EXTRACTED" "$INSTALL_DIR/$APP_NAME"
+/usr/bin/xattr -dr com.apple.quarantine "$INSTALL_DIR/$APP_NAME" 2>/dev/null || true
+open "$INSTALL_DIR/$APP_NAME"
+echo "==> Installed ${INSTALL_DIR}/${APP_NAME}"
