@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { invokeTauri } from "@/shared/api/tauri";
 import type { Identity } from "@/shared/api/types";
 import { isWebClient } from "@/shared/platform/runtime";
+import { readSsoDisplayName } from "@/shared/platform/ssoSessionStorage";
 import {
   createBrowserAuthEvent,
   createBrowserNcryptsecBackup,
@@ -31,7 +32,7 @@ type RawIdentity = {
 function fromRawIdentity(raw: RawIdentity): Identity {
   return {
     pubkey: raw.pubkey,
-    displayName: raw.display_name,
+    displayName: readSsoDisplayName() ?? raw.display_name,
     storage: raw.storage,
     lost: raw.lost === true,
     locked: raw.locked === true,
@@ -39,11 +40,27 @@ function fromRawIdentity(raw: RawIdentity): Identity {
   };
 }
 
+function canInvokeNativeIdentity(): boolean {
+  if (isWebClient()) {
+    return false;
+  }
+  if (isTauri()) {
+    return true;
+  }
+  return (
+    typeof window !== "undefined" &&
+    Boolean(
+      (window as Window & { __TAURI_INTERNALS__?: unknown })
+        .__TAURI_INTERNALS__,
+    )
+  );
+}
+
 export async function getIdentity(): Promise<Identity> {
   if (isWebClient()) {
     return getBrowserIdentity();
   }
-  if (!isTauri()) {
+  if (!canInvokeNativeIdentity()) {
     throw new Error("get_identity: no native identity backend in web mode");
   }
   return fromRawIdentity(await invokeTauri<RawIdentity>("get_identity"));
@@ -53,7 +70,7 @@ export async function getNsec(): Promise<string> {
   if (isWebClient()) {
     return getBrowserNsec();
   }
-  if (!isTauri()) {
+  if (!canInvokeNativeIdentity()) {
     throw new Error("get_nsec: no native identity backend in web mode");
   }
   return invokeTauri<string>("get_nsec");
@@ -66,7 +83,7 @@ export async function importIdentity(
   if (isWebClient()) {
     return importBrowserIdentity(nsec, password);
   }
-  if (!isTauri()) {
+  if (!canInvokeNativeIdentity()) {
     throw new Error("import_identity: no native identity backend in web mode");
   }
   return fromRawIdentity(
@@ -78,7 +95,7 @@ export async function persistCurrentIdentity(): Promise<Identity> {
   if (isWebClient()) {
     return persistBrowserIdentity();
   }
-  if (!isTauri()) {
+  if (!canInvokeNativeIdentity()) {
     throw new Error(
       "persist_current_identity: no native identity backend in web mode",
     );
@@ -101,7 +118,7 @@ export async function signOut(): Promise<void> {
     await signOutBrowserIdentity();
     return;
   }
-  if (!isTauri()) {
+  if (!canInvokeNativeIdentity()) {
     throw new Error("sign_out: no native identity backend in web mode");
   }
   await invokeTauri("sign_out");

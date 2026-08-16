@@ -18,11 +18,18 @@ import { PoofBurstProvider } from "@/shared/ui/PoofBurstProvider";
 import { Toaster } from "@/shared/ui/sonner";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { recoverLocalStorageQuotaOnStartup } from "@/shared/lib/localStorageQuota";
+import { getIdentity } from "@/shared/api/tauriIdentity";
 import {
+  BUZZ_SSO_LOGOUT_EVENT,
+  clearSsoLoggedOut,
   connectSsoDocumentTitle,
   isConnectSsoPath,
+  isSsoLoggedOut,
   readSsoUnlockSecret,
+  shouldShowDesktopConnectSso,
 } from "@/features/onboarding/connectSso";
+import { ConnectSsoPage } from "@/features/onboarding/ui/ConnectSsoPage";
+import { isWebClient } from "@/shared/platform/runtime";
 
 type E2eWindow = Window & {
   __BUZZ_E2E__?: unknown;
@@ -80,48 +87,93 @@ function configureDevE2eBridgeFromUrl() {
 }
 
 function renderConnectSso() {
-  void import("@/features/onboarding/ui/ConnectSsoPage").then(
-    ({ ConnectSsoPage }) => {
-      ReactDOM.createRoot(
-        document.getElementById("root") as HTMLElement,
-      ).render(
-        <React.StrictMode>
-          <RootErrorBoundary>
-            <ThemeProvider defaultTheme="buzz">
-              <ConnectSsoPage />
-            </ThemeProvider>
-          </RootErrorBoundary>
-        </React.StrictMode>,
-      );
-    },
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <RootErrorBoundary>
+        <ThemeProvider defaultTheme="buzz">
+          <ConnectSsoPage />
+        </ThemeProvider>
+      </RootErrorBoundary>
+    </React.StrictMode>,
   );
 }
 
-function renderApp() {
+function DesktopSessionRoot({
+  initialScreen,
+}: {
+  initialScreen: "sso" | "app";
+}) {
+  const [screen, setScreen] = React.useState<"sso" | "app">(initialScreen);
+
+  React.useEffect(() => {
+    const onLogout = () => setScreen("sso");
+    window.addEventListener(BUZZ_SSO_LOGOUT_EVENT, onLogout);
+    return () => window.removeEventListener(BUZZ_SSO_LOGOUT_EVENT, onLogout);
+  }, []);
+
+  if (screen === "sso") {
+    return (
+      <ThemeProvider defaultTheme="buzz">
+        <ConnectSsoPage
+          onAuthenticated={() => {
+            clearSsoLoggedOut();
+            setScreen("app");
+          }}
+        />
+      </ThemeProvider>
+    );
+  }
+
+  return (
+    <CommunitiesProvider>
+      <CommunityOnboardingProvider enabled={huddleWindowChannelId() === null}>
+        <ThemeProvider defaultTheme="buzz">
+          <TooltipProvider delayDuration={300}>
+            <EmojiBurstProvider>
+              <PoofBurstProvider>
+                <UpdaterProvider>
+                  <App />
+                  <NostrBindConsentDialog />
+                </UpdaterProvider>
+                <Toaster />
+              </PoofBurstProvider>
+            </EmojiBurstProvider>
+          </TooltipProvider>
+        </ThemeProvider>
+      </CommunityOnboardingProvider>
+    </CommunitiesProvider>
+  );
+}
+
+function renderApp(initialScreen: "sso" | "app" = "app") {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       {/* block/buzz#5078 — catch any uncaught render error so a WebKit
           SecurityError from localStorage can't blank the whole window. */}
       <RootErrorBoundary>
-        <CommunitiesProvider>
-          <CommunityOnboardingProvider
-            enabled={huddleWindowChannelId() === null}
-          >
-            <ThemeProvider defaultTheme="buzz">
-              <TooltipProvider delayDuration={300}>
-                <EmojiBurstProvider>
-                  <PoofBurstProvider>
-                    <UpdaterProvider>
-                      <App />
-                      <NostrBindConsentDialog />
-                    </UpdaterProvider>
-                    <Toaster />
-                  </PoofBurstProvider>
-                </EmojiBurstProvider>
-              </TooltipProvider>
-            </ThemeProvider>
-          </CommunityOnboardingProvider>
-        </CommunitiesProvider>
+        {isWebClient() ? (
+          <CommunitiesProvider>
+            <CommunityOnboardingProvider
+              enabled={huddleWindowChannelId() === null}
+            >
+              <ThemeProvider defaultTheme="buzz">
+                <TooltipProvider delayDuration={300}>
+                  <EmojiBurstProvider>
+                    <PoofBurstProvider>
+                      <UpdaterProvider>
+                        <App />
+                        <NostrBindConsentDialog />
+                      </UpdaterProvider>
+                      <Toaster />
+                    </PoofBurstProvider>
+                  </EmojiBurstProvider>
+                </TooltipProvider>
+              </ThemeProvider>
+            </CommunityOnboardingProvider>
+          </CommunitiesProvider>
+        ) : (
+          <DesktopSessionRoot initialScreen={initialScreen} />
+        )}
       </RootErrorBoundary>
     </React.StrictMode>,
   );
@@ -139,6 +191,37 @@ async function installE2eBridgeIfConfigured() {
 
   const { maybeInstallE2eTauriMocks } = await import("@/testing/e2eBridge");
   maybeInstallE2eTauriMocks();
+}
+
+async function resolveDesktopConnectSsoScreen(): Promise<"sso" | "app"> {
+  const e2eWindow = window as E2eWindow & {
+    __BUZZ_E2E__?: { showConnectSso?: boolean };
+  };
+  const e2e = e2eWindow.__BUZZ_E2E__;
+  try {
+    const identity = await getIdentity();
+    return shouldShowDesktopConnectSso({
+      isWebClient: isWebClient(),
+      isE2e: Boolean(e2e),
+      e2eForceSso: e2e?.showConnectSso === true,
+      loggedOut: isSsoLoggedOut(),
+      identityStorage: identity.storage,
+      identityLost: identity.lost === true,
+      identityLocked: identity.locked === true,
+      identityResetFailed: identity.resetFailed === true,
+    })
+      ? "sso"
+      : "app";
+  } catch {
+    return shouldShowDesktopConnectSso({
+      isWebClient: isWebClient(),
+      isE2e: Boolean(e2e),
+      e2eForceSso: e2e?.showConnectSso === true,
+      loggedOut: isSsoLoggedOut(),
+    })
+      ? "sso"
+      : "app";
+  }
 }
 
 async function bootstrap() {
@@ -172,7 +255,11 @@ async function bootstrap() {
   }
   await installE2eBridgeIfConfigured();
   await migrateLegacyCommunityStorageBeforeRender();
-  renderApp();
+  if (isWebClient()) {
+    renderApp("app");
+    return;
+  }
+  renderApp(await resolveDesktopConnectSsoScreen());
 }
 
 void bootstrap();

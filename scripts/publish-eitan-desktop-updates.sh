@@ -61,6 +61,10 @@ if [[ -f "${ARCHIVE}.sig" ]]; then
   install -m 644 "${ARCHIVE}.sig" "$UPDATES_DIR/$(basename "$ARCHIVE").sig"
 fi
 install -m 644 "$LATEST_JSON" "$UPDATES_DIR/latest.json"
+INSTALLER="$ROOT/scripts/install-eitan-buzz.sh"
+if [[ -f "$INSTALLER" ]]; then
+  install -m 644 "$INSTALLER" "$UPDATES_DIR/install-eitan-buzz.sh"
+fi
 
 PUBLIC_BASE="${EITAN_UPDATER_ENDPOINT:-https://updates.aviz.co.il/assets/desktop-updates/latest.json}"
 PUBLIC_BASE="${PUBLIC_BASE%/latest.json}"
@@ -68,6 +72,9 @@ PUBLIC_BASE="${PUBLIC_BASE%/latest.json}"
 echo "==> Published to $UPDATES_DIR"
 echo "    latest.json -> $UPDATES_DIR/latest.json"
 echo "    archive -> $UPDATES_DIR/$(basename "$ARCHIVE")"
+if [[ -f "$UPDATES_DIR/install-eitan-buzz.sh" ]]; then
+  echo "    installer -> $UPDATES_DIR/install-eitan-buzz.sh"
+fi
 echo ""
 echo "Verify:"
 echo "  curl -fsS ${PUBLIC_BASE}/latest.json"

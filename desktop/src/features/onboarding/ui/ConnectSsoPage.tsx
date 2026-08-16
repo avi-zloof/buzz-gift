@@ -12,18 +12,21 @@ import {
 } from "@/features/communities/communityStorage";
 import {
   applyConnectCodeInput,
+  clearSsoLoggedOut,
   CONNECT_SSO_CODE_LENGTH,
   CONNECT_SSO_CODE_TTL_MS,
   CONNECT_SSO_EMAIL_PLACEHOLDER,
   connectSsoAdvanceToCode,
+  connectSsoApiUrl,
   connectSsoDocumentTitle,
   connectSsoSubmitLabel,
+  defaultConnectSsoRelayWsUrl,
   formatConnectCodeExpiry,
   persistSsoDisplayName,
   persistSsoUnlockSecret,
   type ConnectSsoStage,
 } from "@/features/onboarding/connectSso";
-import { defaultWebRelayWsUrl } from "@/shared/platform/webRelayConfig";
+import { isWebClient } from "@/shared/platform/runtime";
 import { useSystemColorScheme } from "@/shared/theme/useSystemColorScheme";
 import { Button } from "@/shared/ui/button";
 import { BuzzMark } from "@/shared/ui/buzz-logo/BuzzMark";
@@ -40,7 +43,10 @@ type ConnectVerifyResponse = {
 };
 
 function connectApiUrl(path: "/connect/email" | "/connect/verify"): string {
-  return path;
+  return connectSsoApiUrl(path, {
+    sameOrigin: isWebClient(),
+    relayUrl: defaultConnectSsoRelayWsUrl(),
+  });
 }
 
 async function readJson(response: Response): Promise<ConnectVerifyResponse> {
@@ -56,9 +62,13 @@ async function persistSsoIdentity(
   pubkey: string,
   displayName?: string,
 ): Promise<void> {
-  const passphrase = await generateBackupPassphrase();
-  await importIdentity(nsec, passphrase);
-  persistSsoUnlockSecret(passphrase);
+  if (isWebClient()) {
+    const passphrase = await generateBackupPassphrase();
+    await importIdentity(nsec, passphrase);
+    persistSsoUnlockSecret(passphrase);
+  } else {
+    await importIdentity(nsec);
+  }
   if (displayName) {
     persistSsoDisplayName(displayName);
     try {
@@ -72,14 +82,19 @@ async function persistSsoIdentity(
     `buzz-machine-onboarding-complete.v2:${pubkey}`,
     "true",
   );
-  const relayUrl = defaultWebRelayWsUrl();
+  const relayUrl = defaultConnectSsoRelayWsUrl();
   markCommunityOnboardingComplete(pubkey, relayUrl);
   if (loadCommunities().length === 0) {
     initFirstCommunity(relayUrl, pubkey);
   }
 }
 
-export function ConnectSsoPage() {
+type ConnectSsoPageProps = {
+  /** Desktop remounts into the app. Web keeps `window.location.replace`. */
+  onAuthenticated?: () => void;
+};
+
+export function ConnectSsoPage({ onAuthenticated }: ConnectSsoPageProps = {}) {
   const systemColorScheme = useSystemColorScheme();
   const [stage, setStage] = React.useState<ConnectSsoStage>("email");
   const [email, setEmail] = React.useState("");
@@ -164,6 +179,11 @@ export function ConnectSsoPage() {
           throw new Error(data.error || "Wrong code");
         }
         await persistSsoIdentity(data.nsec, data.pubkey, data.display_name);
+        clearSsoLoggedOut();
+        if (onAuthenticated) {
+          onAuthenticated();
+          return;
+        }
         window.location.replace(data.redirect || "/");
       } catch (cause) {
         setError(
@@ -173,15 +193,12 @@ export function ConnectSsoPage() {
         setSubmitting(false);
       }
     },
-    [code, email, sendCode, sid, stage],
+    [code, email, onAuthenticated, sendCode, sid, stage],
   );
 
-  const onEmailInput = React.useCallback(
-    (value: string) => {
-      setEmail(value);
-    },
-    [],
-  );
+  const onEmailInput = React.useCallback((value: string) => {
+    setEmail(value);
+  }, []);
 
   const onCodeInput = React.useCallback(
     (value: string) => {

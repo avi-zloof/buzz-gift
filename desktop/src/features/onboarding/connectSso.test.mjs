@@ -5,12 +5,17 @@ import {
   applyConnectCodeInput,
   CONNECT_SSO_EMAIL_PLACEHOLDER,
   connectSsoAdvanceToCode,
+  connectSsoApiUrl,
   connectSsoDocumentTitle,
+  connectSsoHttpOrigin,
   connectSsoSubmitLabel,
+  DEFAULT_CONNECT_SSO_RELAY_WS_URL,
   formatConnectCodeExpiry,
   isCompleteConnectCode,
   isConnectSsoPath,
   normalizeConnectCode,
+  resolveSsoDisplayName,
+  shouldShowDesktopConnectSso,
 } from "./connectSso.ts";
 
 test("pathname_gate_is_connect_only", () => {
@@ -43,11 +48,17 @@ test("code_input_strips_non_digits_and_autosubmits_at_six", () => {
 test("tab_title_is_buzz_or_connect_not_emoji", () => {
   assert.equal(connectSsoDocumentTitle("/connect"), "Buzz · Connect");
   assert.equal(connectSsoDocumentTitle("/"), "Buzz");
-  assert.equal(connectSsoDocumentTitle("/channels/general").includes("🐴"), false);
+  assert.equal(
+    connectSsoDocumentTitle("/channels/general").includes("🐴"),
+    false,
+  );
 });
 
 test("email_placeholder_is_not_a_real_mailbox", () => {
-  assert.equal(CONNECT_SSO_EMAIL_PLACEHOLDER.includes("eitanmedical.com"), false);
+  assert.equal(
+    CONNECT_SSO_EMAIL_PLACEHOLDER.includes("eitanmedical.com"),
+    false,
+  );
   assert.equal(CONNECT_SSO_EMAIL_PLACEHOLDER.includes("avi.zloof"), false);
   assert.match(CONNECT_SSO_EMAIL_PLACEHOLDER, /@company\.com$/);
 });
@@ -56,4 +67,119 @@ test("code_expiry_copy_is_visible", () => {
   assert.equal(formatConnectCodeExpiry(0), "Code expired. Resend a new one.");
   assert.equal(formatConnectCodeExpiry(45_000), "Code expires in 45s");
   assert.equal(formatConnectCodeExpiry(125_000), "Code expires in 2m 05s");
+});
+
+test("connect_http_origin_folds_wss_to_https", () => {
+  assert.equal(
+    connectSsoHttpOrigin("wss://buzz2.aviz.co.il"),
+    "https://buzz2.aviz.co.il",
+  );
+  assert.equal(
+    connectSsoHttpOrigin("https://buzz2.aviz.co.il/"),
+    "https://buzz2.aviz.co.il",
+  );
+  assert.equal(
+    connectSsoHttpOrigin("ws://localhost:3000"),
+    "http://localhost:3000",
+  );
+  assert.equal(DEFAULT_CONNECT_SSO_RELAY_WS_URL, "wss://buzz2.aviz.co.il");
+});
+
+test("desktop_connect_urls_are_absolute_web_stays_relative", () => {
+  assert.equal(
+    connectSsoApiUrl("/connect/email", {
+      sameOrigin: true,
+      relayUrl: "wss://buzz2.aviz.co.il",
+    }),
+    "/connect/email",
+  );
+  assert.equal(
+    connectSsoApiUrl("/connect/verify", {
+      sameOrigin: false,
+      relayUrl: "wss://buzz2.aviz.co.il",
+    }),
+    "https://buzz2.aviz.co.il/connect/verify",
+  );
+});
+
+test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: true,
+      isE2e: false,
+      identityStorage: "ephemeral",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "ephemeral",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "system-keyring",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "system-keyring",
+      loggedOut: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: true,
+      identityStorage: "ephemeral",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: true,
+      e2eForceSso: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLost: true,
+      identityStorage: "ephemeral",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLocked: true,
+      identityStorage: "ephemeral",
+    }),
+    false,
+  );
+});
+
+test("sso_display_name_wins_over_npub_truncation", () => {
+  assert.equal(
+    resolveSsoDisplayName("npub1mock…abcd", "npub1aaaa…zzzz", "Ada Lovelace"),
+    "Ada Lovelace",
+  );
+  assert.equal(
+    resolveSsoDisplayName("Ada Lovelace", "npub1aaaa…zzzz", "Old Name"),
+    "Ada Lovelace",
+  );
+  assert.equal(resolveSsoDisplayName(null, "npub1aaaa…zzzz"), "npub1aaaa…zzzz");
 });

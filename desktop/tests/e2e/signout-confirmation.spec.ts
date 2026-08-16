@@ -13,13 +13,36 @@ import { openSettings } from "../helpers/settings";
 
 const CONFIRM_PHRASE = "wipe all my data";
 
+async function revealDeleteMyData(page: Page) {
+  const toggle = page.getByTestId("web-delete-data-toggle");
+  if (await toggle.isVisible()) {
+    const label = (await toggle.textContent()) ?? "";
+    if (label.includes("Delete my data")) {
+      await toggle.click();
+    }
+  }
+}
+
 async function openSignOutDialog(page: Page) {
   await openSettings(page, "profile");
   const section = page.getByTestId("settings-signout");
   await section.scrollIntoViewIfNeeded();
+  await revealDeleteMyData(page);
   await page.getByTestId("signout-open-dialog").click();
   await expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 5_000 });
 }
+
+test("primary log out returns to the SSO screen", async ({ page }) => {
+  await installMockBridge(page);
+  await page.goto("/");
+  await openSettings(page, "profile");
+  const section = page.getByTestId("settings-signout");
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.getByTestId("web-logout")).toBeVisible();
+  await section.getByTestId("web-logout").click();
+  await expect(page.getByTestId("connect-sso-page")).toBeVisible();
+  await expect(page.getByTestId("connect-sso-email")).toBeVisible();
+});
 
 test("delete button unlocks only after backup + typed phrase", async ({
   page,
