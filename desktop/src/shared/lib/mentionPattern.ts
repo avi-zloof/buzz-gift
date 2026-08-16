@@ -8,6 +8,14 @@ export function escapeRegExp(str: string): string {
 const NEVER_MATCH = /(?!)/gi;
 
 /**
+ * Trailing boundary after a known @name / #channel.
+ *
+ * Hyphen is intentionally not a terminator: `@Atlas` must not match inside
+ * `@Atlas-Agent`. `\W` is too broad because `-` is non-word.
+ */
+export const MENTION_TRAILING_BOUNDARY = "(?=[\\s,;.!?:)\\]}]|$)";
+
+/**
  * Build a regex that matches a given prefix followed by known multi-word names
  * (longest-first to avoid partial matches). When known names are provided,
  * only those names are matched — no generic fallback.
@@ -39,8 +47,10 @@ export function buildPrefixPattern(
   }
 
   const nameAlternatives = sorted.map((name) => escapeRegExp(name)).join("|");
-  const boundary = "(?=[\\s,;.!?:)\\]}]|$)";
-  return new RegExp(`${escapedPrefix}(?:${nameAlternatives})${boundary}`, "gi");
+  return new RegExp(
+    `${escapedPrefix}(?:${nameAlternatives})${MENTION_TRAILING_BOUNDARY}`,
+    "gi",
+  );
 }
 
 /**

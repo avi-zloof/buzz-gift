@@ -2,6 +2,8 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
+import { MENTION_TRAILING_BOUNDARY } from "@/shared/lib/mentionPattern";
+
 export const mentionHighlightKey = new PluginKey("mentionHighlight");
 
 /**
@@ -107,7 +109,7 @@ export function buildHighlightPatterns(
     );
     patterns.push(
       new RegExp(
-        `(?:^|(?<=[\\s(]))@(${escapedNames.join("|")})(?=\\W|$)`,
+        `(?:^|(?<=[\\s(]))@(${escapedNames.join("|")})${MENTION_TRAILING_BOUNDARY}`,
         "gi",
       ),
     );
@@ -122,7 +124,7 @@ export function buildHighlightPatterns(
     );
     patterns.push(
       new RegExp(
-        `(?:^|(?<=\\s))#(${escapedChannels.join("|")})(?=\\W|$)`,
+        `(?:^|(?<=\\s))#(${escapedChannels.join("|")})${MENTION_TRAILING_BOUNDARY}`,
         "gi",
       ),
     );

@@ -164,3 +164,39 @@ test("#general should NOT match inside #generally (trailing word boundary)", () 
   const matches = findHighlightMatches("#generally", patterns);
   assert.equal(matches.length, 0);
 });
+
+// ── Hyphenated names (INT-1303) ───────────────────────────────────────
+
+test("@Atlas-Agent is one match when Atlas is also a known name", () => {
+  const patterns = buildHighlightPatterns(["Atlas", "Atlas-Agent"], []);
+  const matches = findHighlightMatches("@Atlas-Agent", patterns);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].match, "@Atlas-Agent");
+});
+
+test("@Atlas alone still matches Atlas when Atlas-Agent is also known", () => {
+  const patterns = buildHighlightPatterns(["Atlas", "Atlas-Agent"], []);
+  const matches = findHighlightMatches("@Atlas", patterns);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].match, "@Atlas");
+});
+
+test("@Atrium-Agent stays a single hyphenated mention", () => {
+  const patterns = buildHighlightPatterns(["Atrium-Agent"], []);
+  const matches = findHighlightMatches("@Atrium-Agent", patterns);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].match, "@Atrium-Agent");
+});
+
+test("shorter human name does not chip-split a longer hyphenated agent name", () => {
+  // Composer decorates humans and agents in two passes. A `\W` boundary
+  // would highlight both @Atlas and @Atlas-Agent on the same text.
+  const humanPatterns = buildHighlightPatterns(["Atlas"], []);
+  const agentPatterns = buildHighlightPatterns(["Atlas-Agent"], []);
+  const matches = [
+    ...findHighlightMatches("@Atlas-Agent", humanPatterns),
+    ...findHighlightMatches("@Atlas-Agent", agentPatterns),
+  ];
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].match, "@Atlas-Agent");
+});

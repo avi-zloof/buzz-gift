@@ -131,3 +131,15 @@ test("bare prefix after ( yields empty single-word query, not multi-word", () =>
 test("no prefix present → null", () => {
   assert.equal(at("#", "just text", CHANNELS), null);
 });
+
+test("hyphenated mention query stays intact through Atlas-Agent", () => {
+  const names = ["atlas", "atlas-agent"];
+  assert.deepEqual(at("@", "@atlas-agent", names), {
+    query: "atlas-agent",
+    startIndex: 0,
+  });
+  assert.deepEqual(at("@", "@atlas-", names), {
+    query: "atlas-",
+    startIndex: 0,
+  });
+});

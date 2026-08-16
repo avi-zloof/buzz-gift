@@ -121,6 +121,24 @@ test("rankMentionCandidates: active persona-backed non-members outrank other non
   );
 });
 
+test("rankMentionCandidates: hyphenated Atlas-Agent outranks Atlas on full query", () => {
+  const atlas = candidate({
+    displayName: "Atlas",
+    isMember: true,
+    pubkey: "7".repeat(64),
+  });
+  const atlasAgent = candidate({
+    displayName: "Atlas-Agent",
+    isAgent: true,
+    isMember: true,
+    pubkey: "8".repeat(64),
+  });
+
+  assert.deepEqual(rankedPubkeys([atlas, atlasAgent], "atlas-agent"), [
+    "8".repeat(64),
+  ]);
+});
+
 test("rankMentionCandidates: owned teams rank with runnable personas", () => {
   const remoteAgent = candidate({
     displayName: "Launch Agent",
