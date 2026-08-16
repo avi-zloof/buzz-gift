@@ -158,6 +158,44 @@ function pngWithTextChunk() {
   return concat(signature, ihdr, text, idat, iend);
 }
 
+function pngWithPhysChunk() {
+  const signature = Uint8Array.of(
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+  );
+  const ihdr = pngChunk(
+    "IHDR",
+    Uint8Array.of(0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0),
+  );
+  // Chrome canvas PNG: pixels-per-meter. Relay rejects this chunk.
+  const phys = pngChunk("pHYs", Uint8Array.of(0, 0, 0x0e, 0xc3, 0, 0, 0x0e, 0xc3, 1));
+  const idat = pngChunk("IDAT", Uint8Array.of(0x78, 0x9c, 0x63, 0x00, 0x00));
+  const iend = pngChunk("IEND", new Uint8Array());
+  return concat(signature, ihdr, phys, idat, iend);
+}
+
+function pngHasChunk(bytes, type) {
+  let offset = 8;
+  while (offset + 8 <= bytes.length) {
+    const length =
+      ((bytes[offset] << 24) |
+        (bytes[offset + 1] << 16) |
+        (bytes[offset + 2] << 8) |
+        bytes[offset + 3]) >>>
+      0;
+    const kind = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+    if (kind === type) return true;
+    offset += 12 + length;
+  }
+  return false;
+}
+
 function mp4WithMetaBox() {
   const ftyp = Uint8Array.of(
     0,
@@ -257,6 +295,18 @@ test("sanitizeMediaForWebUpload strips PNG text without canvas", async () => {
   );
   assert.equal(result.mime, "image/png");
   assert.equal(pngHasTextOrExif(result.bytes), false);
+});
+
+test("sanitizeMediaForWebUpload strips canvas-style PNG pHYs", async () => {
+  const dirty = pngWithPhysChunk();
+  assert.equal(pngHasChunk(dirty, "pHYs"), true);
+  const result = await sanitizeMediaForWebUpload(
+    dirty,
+    "paste.png",
+    "image/png",
+  );
+  assert.equal(result.mime, "image/png");
+  assert.equal(pngHasChunk(result.bytes, "pHYs"), false);
 });
 
 test("PDFs are not rewritten", async () => {

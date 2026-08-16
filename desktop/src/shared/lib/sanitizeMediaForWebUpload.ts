@@ -367,7 +367,8 @@ async function tryCanvasReencode(
   if (mime === "image/png" && isAnimatedPng(bytes)) return null;
   if (mime === "image/webp" && isAnimatedWebp(bytes)) return null;
   try {
-    const blob = new Blob([bytes], { type: mime });
+    const copy = new Uint8Array(bytes);
+    const blob = new Blob([copy.buffer], { type: mime });
     const bitmap = await createImageBitmap(blob);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, bitmap.width);
@@ -379,14 +380,16 @@ async function tryCanvasReencode(
     }
     context.drawImage(bitmap, 0, 0);
     bitmap.close();
-    const outMime = mime === "image/png" ? "image/png" : "image/jpeg";
+    // Always JPEG: Chrome/Safari canvas PNG still emits pHYs, which the
+    // relay rejects as MetadataForbidden. Structural strip of that PNG is
+    // possible, but paste/screenshots must not depend on it.
     const outBlob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, outMime, 0.92);
+      canvas.toBlob(resolve, "image/jpeg", 0.92);
     });
     if (!outBlob) return null;
     return {
       bytes: new Uint8Array(await outBlob.arrayBuffer()),
-      mime: outMime,
+      mime: "image/jpeg",
     };
   } catch {
     return null;
@@ -414,6 +417,21 @@ export async function sanitizeMediaForWebUpload(
     return { bytes, filename, mime };
   }
 
+  if (kind === "jpeg" || kind === "png" || kind === "gif" || kind === "webp") {
+    // Structural strip first. Browser canvas PNG keeps pHYs; if we re-encode
+    // first, copy-paste screenshots still fail MetadataForbidden.
+    try {
+      const stripped = stripImageMetadataForWebUpload(bytes, kind);
+      return {
+        bytes: stripped,
+        filename: withMatchingExtension(filename, mime),
+        mime,
+      };
+    } catch {
+      // Fall through to canvas, then strip the JPEG it produces.
+    }
+  }
+
   if (kind === "jpeg" || kind === "png" || kind === "webp") {
     const canvas = await tryCanvasReencode(
       bytes,
@@ -424,20 +442,23 @@ export async function sanitizeMediaForWebUpload(
           : "image/webp",
     );
     if (canvas) {
+      const stripped = stripJpegMetadata(canvas.bytes);
+      if (!stripped) {
+        throw new Error(
+          "This image could not be prepared for upload. Try another photo, or a PNG/JPEG without extra metadata.",
+        );
+      }
       return {
-        bytes: canvas.bytes,
+        bytes: stripped,
         filename: withMatchingExtension(filename, canvas.mime),
         mime: canvas.mime,
       };
     }
   }
 
-  const stripped = stripImageMetadataForWebUpload(bytes, kind);
-  return {
-    bytes: stripped,
-    filename: withMatchingExtension(filename, mime),
-    mime,
-  };
+  throw new Error(
+    "This image could not be prepared for upload. Try another photo, or a PNG/JPEG without extra metadata.",
+  );
 }
 
 function extractErrorText(error: unknown): string {
