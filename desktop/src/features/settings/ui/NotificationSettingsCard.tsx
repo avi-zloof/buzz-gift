@@ -15,6 +15,7 @@ import {
   type SoundSlot,
 } from "@/features/notifications/lib/sound";
 import { cn } from "@/shared/lib/cn";
+import { isWebClient } from "@/shared/platform/runtime";
 import { Button } from "@/shared/ui/button";
 import { Switch } from "@/shared/ui/switch";
 import { SettingsOptionGroup, SettingsOptionRow } from "./SettingsOptionGroup";
@@ -63,7 +64,11 @@ export function NotificationSettingsCard({
     <section className="min-w-0" data-testid="settings-notifications">
       <SettingsSectionHeader
         title="Notifications"
-        description="Desktop alerts are on by default. Fine-tune what gets through below."
+        description={
+          isWebClient()
+            ? "Browser alerts stay off until you allow them. Fine-tune what gets through below."
+            : "Desktop alerts are on by default. Fine-tune what gets through below."
+        }
       />
 
       <span className="sr-only" data-testid="notifications-desktop-state">
@@ -86,12 +91,18 @@ export function NotificationSettingsCard({
               >
                 {isUpdatingDesktopNotifications
                   ? "Requesting..."
-                  : "Desktop alerts"}
+                  : isWebClient()
+                    ? "Browser alerts"
+                    : "Desktop alerts"}
               </label>
               <p className="text-sm font-normal text-muted-foreground">
                 {notificationSettings.desktopEnabled
-                  ? "Native desktop alerts are enabled for the categories you have armed below."
-                  : "Request OS permission and surface new mentions or needs-action items outside the app."}
+                  ? isWebClient()
+                    ? "This tab can notify you for the categories you have armed below."
+                    : "Native desktop alerts are enabled for the categories you have armed below."
+                  : isWebClient()
+                    ? "Ask the browser for permission, then ping when a DM or mention arrives in the background."
+                    : "Request OS permission and surface new mentions or needs-action items outside the app."}
               </p>
             </div>
             <Switch
@@ -271,8 +282,10 @@ export function NotificationSettingsCard({
       {permissionBlocked && (
         <p className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {notificationPermission === "unsupported"
-            ? "Desktop notifications are not supported in this environment."
-            : "Desktop notifications are blocked. Enable them in your system settings."}
+            ? "Notifications are not supported in this environment."
+            : isWebClient()
+              ? "Notifications are blocked. Enable them in the browser for this site."
+              : "Desktop notifications are blocked. Enable them in your system settings."}
         </p>
       )}
 

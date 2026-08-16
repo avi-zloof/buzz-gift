@@ -65,7 +65,6 @@ import type { HomeFeedResponse } from "@/shared/api/types";
 import { KIND_REACTION } from "@/shared/constants/kinds";
 import { topChromeInset } from "@/shared/layout/chromeLayout";
 import { cn } from "@/shared/lib/cn";
-import { isWebClient } from "@/shared/platform/runtime";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { useElementWidth } from "@/shared/hooks/use-mobile";
 import { useThreadPanelWidth } from "@/shared/hooks/useThreadPanelWidth";
@@ -681,16 +680,6 @@ export function HomeView({
               className="pointer-events-none absolute inset-x-0 top-0 z-30 h-13 bg-background/80 backdrop-blur-md supports-backdrop-filter:bg-background/70 dark:bg-background/70 dark:backdrop-blur-xl dark:supports-backdrop-filter:bg-background/55"
               data-testid="home-inbox-shared-header-backdrop"
             />
-          ) : null}
-
-          {isWebClient() && feed.meta.total === 0 ? (
-            <div
-              className="col-span-full border-b border-border/60 bg-muted/30 px-4 py-2 text-center text-sm text-muted-foreground"
-              data-testid="web-inbox-stub-notice"
-            >
-              Inbox aggregation is not available on web yet. Open channels from
-              the sidebar for messages, search, and threads.
-            </div>
           ) : null}
 
           {showListPane ? (
