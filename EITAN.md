@@ -124,7 +124,7 @@ curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.
 - **Desktop branding:** `productName` **Eitan-Buzz**, bundle id `il.co.eitanmedical.buzz` (distinct from Block’s `xyz.block.buzz.app`).
 - **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz2.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
 - **Desktop build:** unsigned macOS DMG from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint).
-- **Desktop updater:** public manifest at `https://updates.aviz.co.il/assets/desktop-updates/latest.json` (no Cloudflare Access; served from `BUZZ_WEB_DIR/assets/desktop-updates/` on the same tunnel); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`.
+- **Desktop updater:** public manifest at `https://updates.aviz.co.il/assets/desktop-updates/latest.json` (no Cloudflare Access; served from `BUZZ_WEB_DIR/assets/desktop-updates/` on the same tunnel); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`. Settings shows **Check for Updates** on the About/version row; desktop launch compares `latest.json` and prompts when behind. If the updater plugin is missing, the Check button shows `install-eitan-buzz.sh` — never GitHub releases.
 
 ---
 

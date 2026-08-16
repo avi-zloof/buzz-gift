@@ -7,6 +7,8 @@ import {
   canManageCommunityMembers,
   shouldWarnMissingMembershipSnapshot,
 } from "@/shared/api/relayMembers";
+import { Button } from "@/shared/ui/button";
+import { useUpdaterContext } from "../hooks/UpdaterProvider";
 import { getFeature } from "@/shared/features/manifest";
 import {
   resolveEnabled,
@@ -143,6 +145,7 @@ export function SettingsView({
   section,
 }: SettingsViewProps) {
   const { isMobile, open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
+  const { checkForUpdate } = useUpdaterContext();
   const myMembershipQuery = useMyRelayMembershipLookupQuery();
   const featureState = useFeatureSnapshot();
   const visibleSections = React.useMemo(() => {
@@ -317,13 +320,28 @@ export function SettingsView({
 
         <SidebarFooter>
           {appVersion ? (
-            <p
-              className="px-2 pb-1 text-xs text-sidebar-foreground/45"
-              data-buzz-sidebar-secondary
-              data-testid="settings-version"
-            >
-              v{appVersion}
-            </p>
+            <div className="flex flex-col gap-1 px-2 pb-1">
+              <p
+                className="text-2xs text-sidebar-foreground/45"
+                data-buzz-sidebar-secondary
+                data-testid="settings-version"
+              >
+                v{appVersion}
+              </p>
+              <Button
+                className="h-auto justify-start px-0 text-2xs text-sidebar-foreground/70 hover:text-sidebar-foreground"
+                data-testid="settings-check-for-updates"
+                onClick={() => {
+                  onSectionChange("updates");
+                  void checkForUpdate();
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Check for Updates
+              </Button>
+            </div>
           ) : null}
         </SidebarFooter>
       </Sidebar>

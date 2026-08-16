@@ -470,7 +470,10 @@ test("shows a sidebar update card when an update is ready", async ({
   await page.getByTestId("sidebar-profile-card").click();
   await page.getByTestId("profile-popover-settings").click();
   await page.getByTestId("settings-nav-updates").click();
-  await page.getByRole("button", { name: "Check for Updates" }).click();
+  await page
+    .getByTestId("settings-panel-updates")
+    .getByRole("button", { name: "Check for Updates" })
+    .click();
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
     "Update downloaded. Click to apply.",
   );
@@ -565,7 +568,10 @@ test("reflects an install started from the header update button on the sidebar c
   await page.getByTestId("sidebar-profile-card").click();
   await page.getByTestId("profile-popover-settings").click();
   await page.getByTestId("settings-nav-updates").click();
-  await page.getByRole("button", { name: "Check for Updates" }).click();
+  await page
+    .getByTestId("settings-panel-updates")
+    .getByRole("button", { name: "Check for Updates" })
+    .click();
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
     "Update downloaded. Click to apply.",
   );
@@ -586,10 +592,9 @@ test("reflects an install started from the header update button on the sidebar c
   await expect(page.getByTestId("sidebar-update-now")).toBeDisabled();
 });
 
-// Regression test for the Linux .deb auto-update guard (PR #1535).
-// When auto-update is not supported (e.g. Linux .deb install), the update
-// check must surface a "manual-required" card with a GitHub link and
-// AppImage hint, and must NEVER invoke the in-app download or install commands.
+// When auto-update is not supported, the update check must surface a
+// "manual-required" card with the Eitan install command (not GitHub),
+// and must NEVER invoke the in-app download or install commands.
 test("shows manual-required update card and never auto-downloads on non-AppImage installs", async ({
   page,
 }) => {
@@ -618,14 +623,20 @@ test("shows manual-required update card and never auto-downloads on non-AppImage
   await page.getByTestId("sidebar-profile-card").click();
   await page.getByTestId("profile-popover-settings").click();
   await page.getByTestId("settings-nav-updates").click();
-  await page.getByRole("button", { name: "Check for Updates" }).click();
+  await page
+    .getByTestId("settings-panel-updates")
+    .getByRole("button", { name: "Check for Updates" })
+    .click();
 
   // Settings panel shows the manual-required state, not "ready".
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
-    "In-app updates aren't supported on this Linux package",
+    "In-app updates aren't supported on this install",
   );
-  await expect(page.getByTestId("settings-panel-updates")).toContainText(
-    "AppImage",
+  await expect(page.getByTestId("eitan-install-command")).toContainText(
+    "install-eitan-buzz.sh",
+  );
+  await expect(page.getByTestId("settings-panel-updates")).not.toContainText(
+    "GitHub",
   );
 
   await page.getByTestId("settings-back-to-app").click();
@@ -633,7 +644,7 @@ test("shows manual-required update card and never auto-downloads on non-AppImage
   // Sidebar card shows the manual update card.
   const updateCard = page.getByTestId("sidebar-update-card-manual");
   await expect(updateCard).toBeVisible();
-  await expect(updateCard).toContainText("AppImage");
+  await expect(updateCard).toContainText("Eitan install command");
 
   // In-app download and install must NEVER have been called.
   const commands = await page.evaluate(

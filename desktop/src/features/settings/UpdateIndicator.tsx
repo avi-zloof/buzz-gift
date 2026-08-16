@@ -1,7 +1,7 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ComponentType } from "react";
-import { ExternalLink, RefreshCcw, RotateCw } from "lucide-react";
+import { RefreshCcw, RotateCw, Terminal } from "lucide-react";
 
+import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
@@ -44,11 +44,11 @@ const variants: Record<
     badgeColor: "bg-primary",
   },
   "manual-required": {
-    Icon: ExternalLink,
-    label:
-      "Update available — download from GitHub (use AppImage for auto-updates)",
+    Icon: Terminal,
+    label: "Update available — copy the Eitan install command",
     badgeColor: "bg-primary",
   },
+
   ready: {
     Icon: RotateCw,
     label: "Update now",
@@ -85,7 +85,7 @@ export function UpdateIndicator({ className }: { className?: string }) {
       ? installAndRelaunch
       : status.state === "manual-required"
         ? () => {
-            void openUrl(status.releaseUrl);
+            copyTextToClipboard(status.installCommand);
           }
         : null;
 

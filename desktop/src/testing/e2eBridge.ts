@@ -377,6 +377,10 @@ type E2eConfig = {
      *  Linux .deb install where Tauri's updater cannot swap the binary).
      *  Defaults to true for all existing tests. */
     autoUpdateSupported?: boolean;
+    /** Published version from Eitan `latest.json`. Unset = no launch prompt. */
+    latestJsonVersion?: string | null;
+    /** Throw `plugin updater not found` from `plugin:updater|check`. */
+    updaterUnavailable?: boolean;
     /** Reject `plugin:opener|open_url` to exercise browser-return fallback UI. */
     openerError?: string;
     /** Delay binding signatures so specs can exercise request supersession. */
@@ -6697,6 +6701,10 @@ function notifyUpdaterFinished(payload: unknown) {
 }
 
 function handleUpdaterCheck(config: E2eConfig | undefined) {
+  if (config?.mock?.updaterUnavailable) {
+    throw new Error("plugin updater not found");
+  }
+
   if (!config?.mock?.updateAvailable) {
     return null;
   }

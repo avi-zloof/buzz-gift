@@ -1,7 +1,7 @@
 import * as React from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { CircleArrowUp, ExternalLink } from "lucide-react";
+import { CircleArrowUp, Terminal } from "lucide-react";
 
+import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useUpdaterContext } from "./hooks/UpdaterProvider";
 import { shouldShowSidebarUpdateCard } from "./sidebarUpdateCardVisibility";
 import { SidebarCompactActionCard } from "@/shared/ui/sidebar-action-card";
@@ -97,13 +97,13 @@ export function SidebarUpdateCard({ onDismiss }: SidebarUpdateCardProps) {
   if (status.state === "manual-required") {
     return (
       <SidebarCompactActionCard
-        actionAriaLabel="Download update from GitHub"
-        actionTestId="sidebar-update-download-github"
-        description={`v${status.version} available — download from GitHub. Switch to AppImage for automatic updates.`}
+        actionAriaLabel="Copy Eitan install command"
+        actionTestId="sidebar-update-copy-install"
+        description={`v${status.version} available — copy the Eitan install command.`}
         dismissLabel="Dismiss update notification"
-        icon={<ExternalLink aria-hidden="true" className="h-5 w-5" />}
+        icon={<Terminal aria-hidden="true" className="h-5 w-5" />}
         iconKey="manual"
-        onAction={() => void openUrl(status.releaseUrl)}
+        onAction={() => copyTextToClipboard(status.installCommand)}
         onDismiss={onDismiss}
         testId="sidebar-update-card-manual"
         title="Update available"
