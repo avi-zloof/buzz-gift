@@ -8,7 +8,7 @@ import { openSettings } from "../helpers/settings";
 const SHOTS = "test-results/desktop-sso";
 const SSO_NAME = "Ada Lovelace";
 
-test.describe("INT-1288 desktop SSO", () => {
+test.describe("INT-1301 desktop SSO", () => {
   test.use({ viewport: { width: 1280, height: 720 } });
 
   test("first-run is work-email SSO", async ({ page }) => {
@@ -24,6 +24,9 @@ test.describe("INT-1288 desktop SSO", () => {
     await expect(
       page.getByRole("heading", { name: "Sign in to Buzz" }),
     ).toBeVisible();
+    await expect(page.getByTestId("connect-sso-footer")).toHaveText(
+      "v0.0.0-e2e · 203.0.113.10",
+    );
     await waitForAnimations(page);
     await page.screenshot({ path: `${SHOTS}/01-first-run-sso.png` });
   });
@@ -57,6 +60,9 @@ test.describe("INT-1288 desktop SSO", () => {
 
     await section.getByTestId("web-logout").click();
     await expect(page.getByTestId("connect-sso-page")).toBeVisible();
+    await expect(page.getByTestId("connect-sso-footer")).toHaveText(
+      "v0.0.0-e2e · 203.0.113.10",
+    );
     await waitForAnimations(page);
     await page.screenshot({ path: `${SHOTS}/04-logout-back-to-sso.png` });
   });

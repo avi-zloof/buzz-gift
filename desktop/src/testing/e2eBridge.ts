@@ -11211,6 +11211,10 @@ export function maybeInstallE2eTauriMocks() {
         return;
       case "fetch_join_policy":
         return activeConfig?.mock?.joinPolicy ?? null;
+      case "connect_sso_http":
+        return { status: 200, body: { ok: true } };
+      case "fetch_public_egress_ip":
+        return "203.0.113.10";
       case "fetch_link_preview_metadata": {
         const startBlockMs =
           activeConfig?.mock?.linkPreviewMetadataStartBlockMs ?? 0;

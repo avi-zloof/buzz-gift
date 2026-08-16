@@ -26,6 +26,109 @@ export function isConnectSsoPath(pathname: string): boolean {
 }
 
 export type ConnectSsoApiPath = "/connect/email" | "/connect/verify";
+export type ConnectSsoTransport = "native" | "webview";
+
+export type ConnectSsoJson = {
+  ok?: boolean;
+  error?: string;
+  reused?: boolean;
+  display_name?: string;
+  redirect?: string;
+  nsec?: string;
+  pubkey?: string;
+};
+
+export type ConnectSsoNativeResult = {
+  status: number;
+  body: ConnectSsoJson;
+};
+
+/** Desktop POSTs `/connect/*` through Rust reqwest; web stays same-origin. */
+export function connectSsoTransport(isWeb: boolean): ConnectSsoTransport {
+  return isWeb ? "webview" : "native";
+}
+
+export function connectSsoRequestPlan(
+  path: ConnectSsoApiPath,
+  options: { isWebClient: boolean; relayUrl: string },
+): { transport: ConnectSsoTransport; url: string } {
+  return {
+    transport: connectSsoTransport(options.isWebClient),
+    url: connectSsoApiUrl(path, {
+      sameOrigin: options.isWebClient,
+      relayUrl: options.relayUrl,
+    }),
+  };
+}
+
+export function isConnectSsoWebviewFetchFailure(message: string): boolean {
+  const normalized = message.trim().toLowerCase();
+  return (
+    normalized === "load failed" ||
+    normalized === "failed to fetch" ||
+    normalized === "network request failed" ||
+    normalized.startsWith("networkerror")
+  );
+}
+
+/** Map HTTP/JSON/webview failures onto the existing SSO copy. Never surface CORS. */
+export function connectSsoUserFacingError(
+  cause: unknown,
+  fallback: string,
+): string {
+  const message =
+    typeof cause === "string"
+      ? cause
+      : cause instanceof Error
+        ? cause.message
+        : "";
+  const trimmed = message.trim();
+  if (!trimmed || isConnectSsoWebviewFetchFailure(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+export function connectSsoWebAppVersion(env: {
+  VITE_APP_VERSION?: string;
+}): string {
+  return env.VITE_APP_VERSION?.trim() || "0.6.8";
+}
+
+export function connectSsoFooterText(
+  version: string | null,
+  ip: string | null,
+): string {
+  const ver = version?.trim();
+  if (!ver) {
+    return "";
+  }
+  const labeled = ver.startsWith("v") ? ver : `v${ver}`;
+  const egress = ip?.trim();
+  if (!egress) {
+    return labeled;
+  }
+  return `${labeled} · ${egress}`;
+}
+
+export function parseConnectSsoPublicIp(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as { ip?: unknown };
+    if (typeof parsed.ip === "string") {
+      return parseConnectSsoPublicIp(parsed.ip);
+    }
+  } catch {
+    // Plain-text IPv4/IPv6 from the native command or ipify.
+  }
+  if (/^[0-9a-fA-F:.]+$/.test(trimmed) && trimmed.length <= 45) {
+    return trimmed;
+  }
+  return null;
+}
 
 export type DesktopConnectSsoGateInput = {
   isWebClient: boolean;

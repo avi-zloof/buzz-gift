@@ -888,6 +888,8 @@ pub fn run() {
             get_active_workspace,
             fetch_workspace_icon,
             fetch_join_policy,
+            connect_sso_http,
+            fetch_public_egress_ip,
             set_prevent_sleep_active,
             get_agent_memory,
             relay_reconnect_hook,

@@ -7,13 +7,20 @@ import {
   connectSsoAdvanceToCode,
   connectSsoApiUrl,
   connectSsoDocumentTitle,
+  connectSsoFooterText,
   connectSsoHttpOrigin,
+  connectSsoRequestPlan,
   connectSsoSubmitLabel,
+  connectSsoTransport,
+  connectSsoUserFacingError,
+  connectSsoWebAppVersion,
   DEFAULT_CONNECT_SSO_RELAY_WS_URL,
   formatConnectCodeExpiry,
   isCompleteConnectCode,
   isConnectSsoPath,
+  isConnectSsoWebviewFetchFailure,
   normalizeConnectCode,
+  parseConnectSsoPublicIp,
   resolveSsoDisplayName,
   shouldShowDesktopConnectSso,
 } from "./connectSso.ts";
@@ -100,6 +107,68 @@ test("desktop_connect_urls_are_absolute_web_stays_relative", () => {
     }),
     "https://buzz2.aviz.co.il/connect/verify",
   );
+});
+
+test("desktop_uses_native_http_web_stays_same_origin", () => {
+  assert.equal(connectSsoTransport(true), "webview");
+  assert.equal(connectSsoTransport(false), "native");
+  assert.deepEqual(
+    connectSsoRequestPlan("/connect/email", {
+      isWebClient: true,
+      relayUrl: "wss://buzz2.aviz.co.il",
+    }),
+    { transport: "webview", url: "/connect/email" },
+  );
+  assert.deepEqual(
+    connectSsoRequestPlan("/connect/verify", {
+      isWebClient: false,
+      relayUrl: "wss://buzz2.aviz.co.il",
+    }),
+    {
+      transport: "native",
+      url: "https://buzz2.aviz.co.il/connect/verify",
+    },
+  );
+});
+
+test("webview_cors_load_failed_maps_to_existing_copy", () => {
+  assert.equal(isConnectSsoWebviewFetchFailure("Load failed"), true);
+  assert.equal(isConnectSsoWebviewFetchFailure("Failed to fetch"), true);
+  assert.equal(
+    connectSsoUserFacingError(
+      new TypeError("Load failed"),
+      "Could not send code",
+    ),
+    "Could not send code",
+  );
+  assert.equal(
+    connectSsoUserFacingError("Wrong code", "Could not send code"),
+    "Wrong code",
+  );
+  assert.equal(
+    connectSsoUserFacingError(
+      new Error("Enter a valid work email"),
+      "Could not send code",
+    ),
+    "Enter a valid work email",
+  );
+});
+
+test("sso_footer_shows_version_and_egress_ip", () => {
+  assert.equal(connectSsoWebAppVersion({}), "0.6.8");
+  assert.equal(connectSsoWebAppVersion({ VITE_APP_VERSION: "0.6.8" }), "0.6.8");
+  assert.equal(connectSsoFooterText(null, "203.0.113.10"), "");
+  assert.equal(connectSsoFooterText("0.6.8", null), "v0.6.8");
+  assert.equal(
+    connectSsoFooterText("0.6.8", "203.0.113.10"),
+    "v0.6.8 · 203.0.113.10",
+  );
+  assert.equal(parseConnectSsoPublicIp("203.0.113.10\n"), "203.0.113.10");
+  assert.equal(
+    parseConnectSsoPublicIp('{"ip":"203.0.113.10"}'),
+    "203.0.113.10",
+  );
+  assert.equal(parseConnectSsoPublicIp("not-an-ip"), null);
 });
 
 test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {

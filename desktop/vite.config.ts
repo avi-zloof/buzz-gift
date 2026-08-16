@@ -1,9 +1,16 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
 const host = process.env.TAURI_DEV_HOST;
+const packageVersion = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+).version as string;
+if (!process.env.VITE_APP_VERSION) {
+  process.env.VITE_APP_VERSION = packageVersion;
+}
 
 function webRelayHttpProxyTarget() {
   return (
