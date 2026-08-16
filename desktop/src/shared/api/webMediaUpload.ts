@@ -1,5 +1,10 @@
 import { getIdentity, signWebRelayEvent } from "@/shared/api/tauriIdentity";
 import type { BlobDescriptor } from "@/shared/api/tauri";
+import {
+  formatWebUploadError,
+  sanitizeMediaForWebUpload,
+  type SanitizedWebMedia,
+} from "@/shared/lib/sanitizeMediaForWebUpload";
 import { getWebRelayHttpUrl } from "@/shared/platform/webRelayConfig";
 
 const BLOSSOM_UPLOAD_KIND = 24242;
@@ -54,21 +59,17 @@ async function assertOk(response: Response) {
     return;
   }
   const body = await response.text();
-  throw new Error(body || `Upload failed with ${response.status}`);
+  throw new Error(
+    formatWebUploadError(body || `Upload failed with ${response.status}`),
+  );
 }
 
-export async function webUploadMediaBytes(
-  data: number[] | Uint8Array,
-  filename?: string,
+async function putPreparedWebUpload(
+  prepared: SanitizedWebMedia,
 ): Promise<BlobDescriptor> {
   await getIdentity();
-  const bytes = Uint8Array.from(data);
+  const { bytes, filename, mime } = prepared;
   const sha256 = await sha256Hex(bytes);
-  const mime =
-    guessMimeFromFilename(filename) ??
-    (bytes[0] === 0xff && bytes[1] === 0xd8
-      ? "image/jpeg"
-      : "application/octet-stream");
   const expirySecs = mime.startsWith("video/") ? 3600 : 300;
   const authHeader = `Nostr ${await signBlossomUploadAuth(sha256, expirySecs)}`;
   const baseUrl = getWebRelayHttpUrl();
@@ -109,22 +110,19 @@ export async function webUploadMediaBytes(
   return descriptor;
 }
 
-function guessMimeFromFilename(filename?: string): string | null {
-  if (!filename) {
-    return null;
-  }
-  const lower = filename.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".gif")) return "image/gif";
-  if (lower.endsWith(".webp")) return "image/webp";
-  if (lower.endsWith(".mp4")) return "video/mp4";
-  if (lower.endsWith(".webm")) return "video/webm";
-  if (lower.endsWith(".pdf")) return "application/pdf";
-  return null;
+export async function webUploadMediaBytes(
+  data: number[] | Uint8Array,
+  filename?: string,
+): Promise<BlobDescriptor> {
+  const prepared = await sanitizeMediaForWebUpload(
+    data instanceof Uint8Array ? data : Uint8Array.from(data),
+    filename,
+  );
+  return putPreparedWebUpload(prepared);
 }
 
 export async function webUploadMediaFile(file: File): Promise<BlobDescriptor> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return webUploadMediaBytes(bytes, file.name);
+  const prepared = await sanitizeMediaForWebUpload(bytes, file.name, file.type);
+  return putPreparedWebUpload(prepared);
 }
