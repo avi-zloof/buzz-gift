@@ -31,7 +31,6 @@ class ComposeBar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = useMemoized(_MarkdownEditingController.new);
-    useListenable(controller);
     useEffect(() => controller.dispose, [controller]);
     // Restore and persist unsent text as a local draft so the Activity
     // inbox Drafts filter reflects real composer state.
@@ -90,7 +89,6 @@ class ComposeBar extends HookConsumerWidget {
       uploadError: uploadError,
       iosAttachmentPopover: iosAttachmentPopover,
     );
-    final clipboardHasImage = useState(false);
     final hasAttachments = attachments.value.isNotEmpty;
     final customEmoji = ref.watch(customEmojiListProvider);
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
@@ -155,34 +153,6 @@ class ComposeBar extends HookConsumerWidget {
       }
       return null;
     }, [isComposerExpanded.value, reducedMotion]);
-    useEffect(() {
-      if (defaultTargetPlatform != TargetPlatform.iOS) return null;
-
-      var disposed = false;
-      Future<void> refreshClipboardAvailability() async {
-        final hasImage = await ref
-            .read(mediaUploadServiceProvider)
-            .clipboardHasImage();
-        if (!disposed && context.mounted) {
-          clipboardHasImage.value = hasImage;
-        }
-      }
-
-      void refreshWhenFocused() {
-        if (focusNode.hasFocus) refreshClipboardAvailability();
-      }
-
-      final lifecycleListener = AppLifecycleListener(
-        onResume: refreshClipboardAvailability,
-      );
-      focusNode.addListener(refreshWhenFocused);
-      refreshClipboardAvailability();
-      return () {
-        disposed = true;
-        focusNode.removeListener(refreshWhenFocused);
-        lifecycleListener.dispose();
-      };
-    }, [focusNode]);
 
     // Mention state --------------------------------------------------------
     final mentionQuery = useState<String?>(null);
@@ -264,14 +234,14 @@ class ComposeBar extends HookConsumerWidget {
         }
 
         if (!sel.isValid || !sel.isCollapsed) {
-          mentionQuery.value = null;
-          channelQuery.value = null;
+          if (mentionQuery.value != null) mentionQuery.value = null;
+          if (channelQuery.value != null) channelQuery.value = null;
           return;
         }
         final cursor = sel.baseOffset;
         if (cursor < 1) {
-          mentionQuery.value = null;
-          channelQuery.value = null;
+          if (mentionQuery.value != null) mentionQuery.value = null;
+          if (channelQuery.value != null) channelQuery.value = null;
           return;
         }
 
@@ -280,10 +250,13 @@ class ComposeBar extends HookConsumerWidget {
         final atPos = findTrigger(text, cursor, '@', stopAtSpace: false);
 
         if (atPos != null) {
-          mentionQuery.value = text.substring(atPos + 1, cursor).toLowerCase();
-          mentionStartIdx.value = atPos;
-          channelQuery.value = null;
-        } else {
+          final query = text.substring(atPos + 1, cursor).toLowerCase();
+          if (mentionQuery.value != query) {
+            mentionQuery.value = query;
+            mentionStartIdx.value = atPos;
+          }
+          if (channelQuery.value != null) channelQuery.value = null;
+        } else if (mentionQuery.value != null) {
           mentionQuery.value = null;
         }
 
@@ -291,14 +264,15 @@ class ComposeBar extends HookConsumerWidget {
         if (mentionQuery.value == null) {
           final hashPos = findTrigger(text, cursor, '#');
           if (hashPos != null) {
-            channelQuery.value = text
-                .substring(hashPos + 1, cursor)
-                .toLowerCase();
-            channelStartIdx.value = hashPos;
-          } else {
+            final query = text.substring(hashPos + 1, cursor).toLowerCase();
+            if (channelQuery.value != query) {
+              channelQuery.value = query;
+              channelStartIdx.value = hashPos;
+            }
+          } else if (channelQuery.value != null) {
             channelQuery.value = null;
           }
-        } else {
+        } else if (channelQuery.value != null) {
           channelQuery.value = null;
         }
       }
@@ -611,55 +585,19 @@ class ComposeBar extends HookConsumerWidget {
     Future<void> retainAndQueueImages(List<XFile> images) =>
         _retainAndQueueImages(context, images, queueImages);
 
-    Widget buildContextMenu(
-      BuildContext context,
-      EditableTextState editableTextState,
-    ) {
-      void pasteImage() {
-        ContextMenuController.removeAny();
-        unawaited(() async {
-          try {
-            final image = await ref
-                .read(mediaUploadServiceProvider)
-                .readClipboardImage();
-            if (image != null && context.mounted) {
-              queueAttachment(image, _PendingAttachmentKind.image);
-            } else if (context.mounted) {
-              uploadError.value = 'Unable to read pasted image';
-            }
-          } catch (error) {
-            if (context.mounted) uploadError.value = _formatUploadError(error);
-          }
-        }());
+    Future<void> pasteImageFromClipboard() async {
+      try {
+        final image = await ref
+            .read(mediaUploadServiceProvider)
+            .readClipboardImage();
+        if (image != null && context.mounted) {
+          queueAttachment(image, _PendingAttachmentKind.image);
+        } else if (context.mounted) {
+          uploadError.value = 'Unable to read pasted image';
+        }
+      } catch (error) {
+        if (context.mounted) uploadError.value = _formatUploadError(error);
       }
-
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          SystemContextMenu.isSupportedByField(editableTextState)) {
-        return SystemContextMenu.editableText(
-          editableTextState: editableTextState,
-          items: [
-            if (clipboardHasImage.value)
-              IOSSystemContextMenuItemCustom(
-                title: 'Paste Image',
-                onPressed: pasteImage,
-              ),
-            ...SystemContextMenu.getDefaultItems(editableTextState),
-          ],
-        );
-      }
-
-      final buttonItems = [...editableTextState.contextMenuButtonItems];
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          clipboardHasImage.value) {
-        buttonItems.insert(
-          0,
-          ContextMenuButtonItem(label: 'Paste Image', onPressed: pasteImage),
-        );
-      }
-      return AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: editableTextState.contextMenuAnchors,
-        buttonItems: buttonItems,
-      );
     }
 
     void uploadPastedImage(KeyboardInsertedContent content) {
@@ -911,8 +849,8 @@ class ComposeBar extends HookConsumerWidget {
               isExpanded: isComposerExpanded.value,
               controller: controller,
               focusNode: focusNode,
-              contextMenuBuilder: buildContextMenu,
               onContentInserted: uploadPastedImage,
+              onPasteImage: pasteImageFromClipboard,
               onSend: () => unawaited(send()),
               resolvedHint: resolvedHint,
               attachmentSurface: attachmentSurface.value,
@@ -946,7 +884,7 @@ class ComposeBar extends HookConsumerWidget {
                 showFormatting.value = true;
               },
               hasPendingUploads: hasPendingUploads,
-              canSend: controller.text.trim().isNotEmpty || hasAttachments,
+              hasAttachments: hasAttachments,
               isSending: isSending.value,
             ),
           ),
