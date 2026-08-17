@@ -1,5 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   type CreateChannelManagedAgentInput,
   useAttachManagedAgentToChannelMutation,
@@ -29,13 +30,26 @@ import {
   type ImetaMedia,
   mergeOutgoingTags,
 } from "@/features/messages/lib/imetaMediaMarkdown";
+import {
+  channelMessagesKey,
+  threadRepliesKey,
+} from "@/features/messages/lib/messageQueryKeys";
+import {
+  collectParticipatingAgentPubkeys,
+  resolveReplyRootId,
+} from "@/features/messages/lib/threading";
 import type { UseMentionsResult } from "@/features/messages/lib/useMentions";
 import type { UseRichTextEditorResult } from "@/features/messages/lib/useRichTextEditor";
 import type { UseDraftsResult } from "@/features/messages/lib/useDrafts";
 import { invokeTauri } from "@/shared/api/tauri";
 import { isWebClient } from "@/shared/platform/runtime";
 import type { CustomEmoji } from "@/shared/lib/remarkCustomEmoji";
-import type { AcpRuntime, ChannelType, ManagedAgent } from "@/shared/api/types";
+import type {
+  AcpRuntime,
+  ChannelType,
+  ManagedAgent,
+  RelayEvent,
+} from "@/shared/api/types";
 import { normalizePubkey, truncatePubkey } from "@/shared/lib/pubkey";
 import { buildCustomEmojiTags } from "@/shared/lib/customEmojiTags";
 import {
@@ -147,6 +161,7 @@ export function useMentionSendFlow({
   const availableRuntimesQuery = useAvailableAcpRuntimes();
   const managedAgentsQuery = useManagedAgentsQuery();
   const startAgentMutation = useStartManagedAgentMutation();
+  const queryClient = useQueryClient();
   const getManagedAgentsByPubkey = React.useCallback(async () => {
     const agents =
       managedAgentsQuery.data ??
@@ -473,7 +488,11 @@ export function useMentionSendFlow({
           return;
         }
 
-        if (preparedAgentPubkeys.length > 0 && sendChannelId && !isWebClient()) {
+        if (
+          preparedAgentPubkeys.length > 0 &&
+          sendChannelId &&
+          !isWebClient()
+        ) {
           try {
             await invokeTauri("sync_agents_to_active_huddle", {
               channelId: sendChannelId,
@@ -780,12 +799,36 @@ export function useMentionSendFlow({
             mentions.isAgentPubkey(pubkey) ||
             createdPersonaAgentPubkeySet.has(pubkey),
         );
-        const pubkeys = explicitMentionPubkeys;
+        const parentEventId = capturedThreadContext?.parentEventId ?? null;
+        let pubkeys = explicitMentionPubkeys;
+        if (parentEventId && effectiveChannelId) {
+          const channelMessages =
+            queryClient.getQueryData<RelayEvent[]>(
+              channelMessagesKey(effectiveChannelId),
+            ) ?? [];
+          const rootEventId =
+            capturedThreadContext?.threadHeadId ||
+            resolveReplyRootId(parentEventId, channelMessages);
+          const threadReplies =
+            queryClient.getQueryData<RelayEvent[]>(
+              threadRepliesKey(effectiveChannelId, rootEventId),
+            ) ?? [];
+          pubkeys = uniqueNormalizedPubkeys([
+            ...explicitMentionPubkeys,
+            ...collectParticipatingAgentPubkeys(
+              [...channelMessages, ...threadReplies],
+              rootEventId,
+              mentions.isAgentPubkey,
+            ),
+          ]);
+        }
         const outgoingTags = [
           ...buildCustomEmojiTags(trimmed, customEmoji),
           ...linkPreviewTags,
         ];
-        const nonMemberPubkeys = getNonMemberMentionPubkeys(pubkeys);
+        const nonMemberPubkeys = getNonMemberMentionPubkeys(
+          explicitMentionPubkeys,
+        );
         let promptNonMemberPubkeys = nonMemberPubkeys.filter(
           (pubkey) =>
             !mentions.isManagedAgentPubkey(pubkey) &&
@@ -853,6 +896,7 @@ export function useMentionSendFlow({
       mentions.isManagedAgentPubkey,
       mentions.getDraftMentionRefs,
       onPrepareSendChannel,
+      queryClient,
     ],
   );
 
