@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:nostr/nostr.dart' as nostr;
+import 'package:buzz/features/channels/channel.dart';
+import 'package:buzz/features/channels/channel_management_provider.dart';
 import 'package:buzz/features/channels/send_message_provider.dart';
 import 'package:buzz/shared/relay/relay.dart';
 
@@ -156,6 +158,185 @@ void main() {
         .toList();
     expect(pTags, contains(_agent));
   });
+
+  test('DM send without @ includes the other participant p-tag', () async {
+    final session = _PendingPublishRelaySession();
+    final humanKeys = nostr.Keys.generate();
+    final authorPubkey = humanKeys.public;
+    final send = SendMessage(
+      signedEventRelay: SignedEventRelay(
+        session: session,
+        nsec: humanKeys.nsec,
+      ),
+      fetchMembers: (_) async => [
+        ChannelMember(
+          pubkey: authorPubkey,
+          role: 'owner',
+          joinedAt: DateTime.utc(2024),
+        ),
+        ChannelMember(
+          pubkey: _agent,
+          role: 'bot',
+          joinedAt: DateTime.utc(2024),
+        ),
+      ],
+      readUserCache: () => const {},
+      addLocalMessage: (_, event) {},
+      completeLocalMessage: (_, eventId) {},
+      removeLocalMessage: (_, eventId) {},
+      resolveChannel: (_) =>
+          _dmChannel(participantPubkeys: [authorPubkey, _agent]),
+    );
+
+    final result = send(
+      channelId: _channelId,
+      content: 'wake the agent without @',
+    );
+    await session.published;
+    session.accept();
+    await result;
+
+    final pTags = session.event.tags
+        .where((tag) => tag.isNotEmpty && tag[0] == 'p')
+        .map((tag) => tag[1].toLowerCase())
+        .toList();
+    expect(pTags, [_agent]);
+  });
+
+  test('stream send without @ does not p-tag all members', () async {
+    final session = _PendingPublishRelaySession();
+    final send = SendMessage(
+      signedEventRelay: SignedEventRelay(
+        session: session,
+        nsec: nostr.Keys.generate().nsec,
+      ),
+      fetchMembers: (_) async => [
+        ChannelMember(
+          pubkey: _human,
+          role: 'owner',
+          joinedAt: DateTime.utc(2024),
+        ),
+        ChannelMember(
+          pubkey: _agent,
+          role: 'bot',
+          joinedAt: DateTime.utc(2024),
+        ),
+      ],
+      readUserCache: () => const {},
+      addLocalMessage: (_, event) {},
+      completeLocalMessage: (_, eventId) {},
+      removeLocalMessage: (_, eventId) {},
+      resolveChannel: (_) => _streamChannel(),
+    );
+
+    final result = send(channelId: _channelId, content: 'hello stream');
+    await session.published;
+    session.accept();
+    await result;
+
+    final pTags = session.event.tags
+        .where((tag) => tag.isNotEmpty && tag[0] == 'p')
+        .map((tag) => tag[1])
+        .toList();
+    expect(pTags, isEmpty);
+  });
+
+  test('DM send does not p-tag self', () async {
+    final session = _PendingPublishRelaySession();
+    final humanKeys = nostr.Keys.generate();
+    final authorPubkey = humanKeys.public;
+    final send = SendMessage(
+      signedEventRelay: SignedEventRelay(
+        session: session,
+        nsec: humanKeys.nsec,
+      ),
+      fetchMembers: (_) async => [
+        ChannelMember(
+          pubkey: authorPubkey,
+          role: 'owner',
+          joinedAt: DateTime.utc(2024),
+        ),
+      ],
+      readUserCache: () => const {},
+      addLocalMessage: (_, event) {},
+      completeLocalMessage: (_, eventId) {},
+      removeLocalMessage: (_, eventId) {},
+      resolveChannel: (_) => _dmChannel(participantPubkeys: [authorPubkey]),
+    );
+
+    final result = send(channelId: _channelId, content: 'solo dm note');
+    await session.published;
+    session.accept();
+    await result;
+
+    final pTags = session.event.tags
+        .where((tag) => tag.isNotEmpty && tag[0] == 'p')
+        .map((tag) => tag[1].toLowerCase())
+        .toList();
+    expect(pTags, isEmpty);
+    expect(pTags, isNot(contains(authorPubkey.toLowerCase())));
+  });
+
+  test('explicit mentions still work on stream send', () async {
+    final session = _PendingPublishRelaySession();
+    final send = SendMessage(
+      signedEventRelay: SignedEventRelay(
+        session: session,
+        nsec: nostr.Keys.generate().nsec,
+      ),
+      fetchMembers: (_) async => const [],
+      readUserCache: () => const {},
+      addLocalMessage: (_, event) {},
+      completeLocalMessage: (_, eventId) {},
+      removeLocalMessage: (_, eventId) {},
+      resolveChannel: (_) => _streamChannel(),
+    );
+
+    final result = send(
+      channelId: _channelId,
+      content: 'hey @agent',
+      mentionPubkeys: [_agent],
+    );
+    await session.published;
+    session.accept();
+    await result;
+
+    final pTags = session.event.tags
+        .where((tag) => tag.isNotEmpty && tag[0] == 'p')
+        .map((tag) => tag[1].toLowerCase())
+        .toList();
+    expect(pTags, [_agent]);
+  });
+}
+
+Channel _dmChannel({List<String> participantPubkeys = const [_human, _agent]}) {
+  return Channel(
+    id: _channelId,
+    name: 'DM',
+    channelType: 'dm',
+    visibility: 'private',
+    description: '',
+    createdBy: _human,
+    createdAt: DateTime.utc(2024, 1, 1),
+    memberCount: participantPubkeys.length,
+    participantPubkeys: participantPubkeys,
+    isMember: true,
+  );
+}
+
+Channel _streamChannel() {
+  return Channel(
+    id: _channelId,
+    name: 'general',
+    channelType: 'stream',
+    visibility: 'open',
+    description: '',
+    createdBy: _human,
+    createdAt: DateTime.utc(2024, 1, 1),
+    memberCount: 2,
+    participantPubkeys: const [_human, _agent],
+    isMember: true,
+  );
 }
 
 class _PendingPublishRelaySession extends RelaySessionNotifier {
