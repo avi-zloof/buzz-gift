@@ -107,11 +107,16 @@ Every `./scripts/build-eitan-desktop.sh` **publishes by default** to
 `updates.aviz.co.il/assets/desktop-updates/` (`latest.json` + signed
 `.app.tar.gz` + `install-eitan-buzz.sh`). Opt out with `EITAN_PUBLISH_UPDATES=0`.
 
-Install / upgrade on any Mac:
+Supported install / upgrade on any Mac (into `~/Applications`, no admin):
 
 ```bash
 curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.sh | bash
 ```
+
+Do **not** drag a DMG to `/Applications`. Local rebuilds use the same build
+script with `--bundles app` (no Finder DMG window) and copy into
+`~/Applications/Eitan-Buzz.app` **without launching**, so an existing SSO
+session is kept — open the app yourself after the build.
 
 ### Intentional divergences (update when you change product code)
 
@@ -123,14 +128,15 @@ curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.
   - **Roll-out check:** agent set to anyone → join/create channel → other laptop `@` without hand-publishing 10100. When `upstream/main` contains equivalent commits, remove this bullet after syncing.
 - **Desktop branding:** `productName` **Eitan-Buzz**, bundle id `il.co.eitanmedical.buzz` (distinct from Block’s `xyz.block.buzz.app`).
 - **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz2.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
-- **Desktop build:** unsigned macOS DMG from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint).
+- **Desktop build:** unsigned macOS `.app` + updater `.tar.gz` from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint). Default rebuild does not emit or mount a DMG.
 - **Desktop updater:** public manifest at `https://updates.aviz.co.il/assets/desktop-updates/latest.json` (no Cloudflare Access; served from `BUZZ_WEB_DIR/assets/desktop-updates/` on the same tunnel); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`. Settings shows **Check for Updates** on the About/version row; desktop launch compares `latest.json` and prompts when behind. If the updater plugin is missing, the Check button shows `install-eitan-buzz.sh` — never GitHub releases.
 
 ---
 
 ## Desktop build & download
 
-Build locally (unsigned DMG + updater artifacts, default relay baked in):
+Build locally (unsigned `.app` + updater artifacts, default relay baked in).
+This does **not** produce or mount a Finder DMG:
 
 ```bash
 cd ~/Documents/github/Eitan-Buzz   # or your INT worktree
@@ -139,8 +145,11 @@ git checkout eitan/medical
 ./scripts/build-eitan-desktop.sh
 ```
 
-Output: `desktop/src-tauri/target/release/bundle/dmg/*.dmg` plus
+Output: `desktop/src-tauri/target/release/bundle/macos/Eitan-Buzz.app` plus
 `bundle/macos/Eitan.Buzz_<ver>_aarch64.app.tar.gz` and `latest.json` (script prints paths).
+Interactive local builds also `ditto` the app to `~/Applications/Eitan-Buzz.app`
+without launching it (skip with `EITAN_INSTALL_LOCAL=0`). Rare DMG bundle:
+`EITAN_BUNDLE_DMG=1` (that path still mounts Finder).
 
 **Updater keys (one-time):** generate outside the repo; never commit the private key.
 
@@ -171,9 +180,9 @@ curl -fsS https://updates.aviz.co.il/assets/desktop-updates/latest.json
 EITAN_MESH_LLM=1 ./scripts/build-eitan-desktop.sh
 ```
 
-**Install (unsigned):** open the DMG → drag **Eitan-Buzz** to Applications. On first launch macOS Gatekeeper blocks unsigned apps — **Right-click → Open** (or System Settings → Privacy & Security → Open Anyway). Installed builds auto-update from `buzz.aviz.co.il`.
+**Install (unsigned):** use the curl installer above into `~/Applications`. On first launch macOS Gatekeeper may block unsigned apps — **Right-click → Open** (or System Settings → Privacy & Security → Open Anyway). Installed builds auto-update from `updates.aviz.co.il`.
 
-**GitHub Release:** product builds are published on [avi-zloof/buzz releases](https://github.com/avi-zloof/buzz/releases) with tags like `eitan-YYYY.MM.DD` or `eitan-YYYY.MM.DD.N`. Attach the DMG for first install; the updater fetches signed archives from the relay host above.
+**GitHub Release:** product builds are published on [avi-zloof/buzz releases](https://github.com/avi-zloof/buzz/releases) with tags like `eitan-YYYY.MM.DD` or `eitan-YYYY.MM.DD.N`. First install is `install-eitan-buzz.sh`; the updater fetches signed archives from the relay host above.
 
 ---
 
