@@ -28,6 +28,7 @@ import {
   webSearchMessages,
   webSendChannelMessage,
 } from "@/shared/api/webRelayBridge";
+import { webGetHomeFeed } from "@/shared/api/webHomeFeed";
 import { webUploadMediaBytes } from "@/shared/api/webMediaUpload";
 import {
   defaultWebRelayWsUrl,
@@ -525,19 +526,7 @@ export async function getHomeFeed(
   input: GetHomeFeedInput = {},
 ): Promise<HomeFeedResponse> {
   if (isWebClient()) {
-    return {
-      feed: {
-        mentions: [],
-        needsAction: [],
-        activity: [],
-        agentActivity: [],
-      },
-      meta: {
-        since: input.since ?? 0,
-        total: 0,
-        generatedAt: Math.floor(Date.now() / 1_000),
-      },
-    };
+    return webGetHomeFeed(input);
   }
   const response = await invokeTauri<RawHomeFeedResponse>("get_feed", input);
 

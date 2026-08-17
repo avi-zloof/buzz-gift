@@ -10,6 +10,7 @@ export default defineConfig({
     "**/web-phase1-smoke.spec.ts",
     "**/web-phase2-smoke.spec.ts",
     "**/web-phase3-smoke.spec.ts",
+    "**/web-inbox-smoke.spec.ts",
     "**/web-ui-screenshots.spec.ts",
   ],
   timeout: 180_000,
