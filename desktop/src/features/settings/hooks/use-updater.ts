@@ -1,4 +1,5 @@
 import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { useState, useRef, useCallback, useEffect } from "react";
@@ -11,6 +12,7 @@ import {
   fetchLatestPublishedVersion,
   shouldShowLaunchUpdatePrompt,
 } from "../lib/eitanUpdates";
+import { subscribeCheckForUpdatesMenu } from "./checkForUpdatesMenu";
 
 export type UpdateStatus =
   | { state: "idle" }
@@ -268,6 +270,14 @@ export function useUpdater() {
       closeUpdate();
     };
   }, [checkForUpdateInBackground, closeUpdate]);
+
+  useEffect(() => {
+    return subscribeCheckForUpdatesMenu({
+      isWeb: isWebClient(),
+      listen,
+      checkForUpdate,
+    });
+  }, [checkForUpdate]);
 
   const launchPrompt: LaunchUpdatePrompt | null = shouldShowLaunchUpdatePrompt({
     currentVersion,

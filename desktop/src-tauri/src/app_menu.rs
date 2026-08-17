@@ -25,19 +25,44 @@
 
 #[cfg(target_os = "macos")]
 use tauri::menu::{
-    AboutMetadata, Menu, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+    AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
 };
 #[cfg(target_os = "macos")]
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tauri::{Builder, Runtime};
+
+/// Native app-menu item id for Check for Updates… (macOS Eitan-Buzz menu).
+#[cfg(any(test, target_os = "macos"))]
+const CHECK_FOR_UPDATES_ID: &str = "check-for-updates";
+/// Title shown in the macOS app menu, immediately after About.
+#[cfg(any(test, target_os = "macos"))]
+const CHECK_FOR_UPDATES_TITLE: &str = "Check for Updates…";
+/// Frontend event emitted when the app-menu item is chosen.
+#[cfg(any(test, target_os = "macos"))]
+const CHECK_FOR_UPDATES_EVENT: &str = "check-for-updates";
 
 /// Installs Buzz's menu, replacing the `Menu::default()` Tauri would otherwise
 /// auto-install. A no-op off macOS, where that default is never created and
 /// the Cmd+W accelerator does not exist.
 pub fn install<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(build);
+    let builder = builder.menu(build).on_menu_event(|app, event| {
+        handle_app_menu_event(app, event.id.as_ref());
+    });
     builder
+}
+
+/// Handles the app menu (not the tray). Unknown ids are ignored so tray
+/// clicks keep going to `TrayIconBuilder::on_menu_event`.
+#[cfg(target_os = "macos")]
+fn handle_app_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if id != CHECK_FOR_UPDATES_ID {
+        return;
+    }
+    crate::tray_menu::show_main_window(app);
+    if let Err(error) = app.emit(CHECK_FOR_UPDATES_EVENT, ()) {
+        eprintln!("buzz-desktop: failed to emit check-for-updates: {error}");
+    }
 }
 
 /// Mirrors `Menu::default()` with every `close_window` item omitted.
@@ -58,6 +83,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         ..Default::default()
     };
 
+    let check_for_updates = MenuItem::with_id(
+        app,
+        CHECK_FOR_UPDATES_ID,
+        CHECK_FOR_UPDATES_TITLE,
+        true,
+        None::<&str>,
+    )?;
+
     Menu::with_items(
         app,
         &[
@@ -67,6 +100,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 true,
                 &[
                     &PredefinedMenuItem::about(app, None, Some(about_metadata))?,
+                    &check_for_updates,
                     &PredefinedMenuItem::separator(app)?,
                     &PredefinedMenuItem::services(app, None)?,
                     &PredefinedMenuItem::separator(app)?,
@@ -112,4 +146,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[])?,
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CHECK_FOR_UPDATES_EVENT, CHECK_FOR_UPDATES_ID, CHECK_FOR_UPDATES_TITLE};
+
+    #[test]
+    fn check_for_updates_menu_id_and_title() {
+        assert_eq!(CHECK_FOR_UPDATES_ID, "check-for-updates");
+        assert_eq!(CHECK_FOR_UPDATES_TITLE, "Check for Updates…");
+        assert_eq!(CHECK_FOR_UPDATES_EVENT, "check-for-updates");
+    }
 }
