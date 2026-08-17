@@ -309,10 +309,24 @@ class MediaUploadService {
   }
 
   /// Reads a clipboard image for composer preview before the user sends it.
+  ///
+  /// On iOS, the first read after the user taps Allow Paste can still return
+  /// empty while UIKit finishes populating the pasteboard. When the platform
+  /// reports an image is present, this retries once after a short delay.
   Future<XFile?> readClipboardImage() async {
     final bytes = await _readClipboardImage();
-    if (bytes == null || bytes.isEmpty) return null;
-    return XFile.fromData(bytes, name: 'Pasted image');
+    if (bytes != null && bytes.isNotEmpty) {
+      return XFile.fromData(bytes, name: 'Pasted image');
+    }
+    if (defaultTargetPlatform != TargetPlatform.iOS) return null;
+
+    final hasImage = await clipboardHasImage();
+    if (!hasImage) return null;
+
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final retryBytes = await _readClipboardImage();
+    if (retryBytes == null || retryBytes.isEmpty) return null;
+    return XFile.fromData(retryBytes, name: 'Pasted image');
   }
 
   /// Opens the system gallery video picker.

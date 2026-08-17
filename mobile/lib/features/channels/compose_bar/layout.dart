@@ -8,7 +8,7 @@ class _ComposeBarLayout extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<KeyboardInsertedContent> onContentInserted;
-  final Future<void> Function() onPasteImage;
+  final Future<bool> Function() onPasteImage;
   final VoidCallback onSend;
   final String resolvedHint;
   final _AttachmentSurface attachmentSurface;

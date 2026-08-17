@@ -49,6 +49,95 @@ const _pastedImageMimeTypes = <String>[
   'image/webp',
 ];
 
+/// Routes system paste through image attachment when the clipboard holds an image.
+@visibleForTesting
+Future<void> handleComposerPaste({
+  required EditableTextState editableTextState,
+  required SelectionChangedCause cause,
+  required Future<bool> Function() pasteImageFromClipboard,
+  required Future<bool> Function() clipboardHasImage,
+}) async {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    final hasImage = await clipboardHasImage();
+    if (hasImage) {
+      final attached = await pasteImageFromClipboard();
+      if (attached) {
+        ContextMenuController.removeAny();
+        editableTextState.hideToolbar(false);
+        return;
+      }
+    }
+  }
+  await editableTextState.pasteText(cause);
+}
+
+List<ContextMenuButtonItem> composerContextMenuButtonItems(
+  EditableTextState editableTextState,
+  Future<void> Function(SelectionChangedCause cause) onPaste, {
+  required bool injectPasteWhenMissing,
+  required String pasteLabel,
+}) {
+  final buttonItems = [
+    for (final item in editableTextState.contextMenuButtonItems)
+      if (item.type == ContextMenuButtonType.paste)
+        ContextMenuButtonItem(
+          label: item.label,
+          type: ContextMenuButtonType.paste,
+          onPressed: () => unawaited(onPaste(SelectionChangedCause.toolbar)),
+        )
+      else
+        item,
+  ];
+  final hasPaste = buttonItems.any(
+    (item) => item.type == ContextMenuButtonType.paste,
+  );
+  if (injectPasteWhenMissing && !hasPaste) {
+    buttonItems.insert(
+      0,
+      ContextMenuButtonItem(
+        label: pasteLabel,
+        type: ContextMenuButtonType.paste,
+        onPressed: () => unawaited(onPaste(SelectionChangedCause.toolbar)),
+      ),
+    );
+  }
+  return buttonItems;
+}
+
+List<IOSSystemContextMenuItem> composerSystemContextMenuItems({
+  required BuildContext context,
+  required EditableTextState editableTextState,
+  required bool showPasteImage,
+  required VoidCallback onPasteImage,
+  required Future<void> Function(SelectionChangedCause cause) onPaste,
+}) {
+  final pasteLabel = WidgetsLocalizations.of(context).pasteButtonLabel;
+  final defaultItems = SystemContextMenu.getDefaultItems(editableTextState);
+  final hasDefaultPaste = defaultItems.any(
+    (item) => item is IOSSystemContextMenuItemPaste,
+  );
+  return [
+    if (showPasteImage)
+      IOSSystemContextMenuItemCustom(
+        title: 'Paste Image',
+        onPressed: onPasteImage,
+      ),
+    for (final item in defaultItems)
+      if (item is IOSSystemContextMenuItemPaste)
+        IOSSystemContextMenuItemCustom(
+          title: pasteLabel,
+          onPressed: () => unawaited(onPaste(SelectionChangedCause.toolbar)),
+        )
+      else
+        item,
+    if (showPasteImage && !hasDefaultPaste)
+      IOSSystemContextMenuItemCustom(
+        title: pasteLabel,
+        onPressed: () => unawaited(onPaste(SelectionChangedCause.toolbar)),
+      ),
+  ];
+}
+
 /// Cap on ranked mention suggestions shown — matches desktop's
 /// `MENTION_SUGGESTION_LIMIT`.
 const _mentionSuggestionLimit = 50;

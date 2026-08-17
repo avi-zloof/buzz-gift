@@ -676,6 +676,56 @@ void main() {
       );
     });
 
+    test(
+      'retries clipboard image read after empty first response on iOS',
+      () async {
+        final previousPlatform = debugDefaultTargetPlatformOverride;
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        addTearDown(() {
+          debugDefaultTargetPlatformOverride = previousPlatform;
+        });
+        var readAttempts = 0;
+        _setMockMediaUploadPlatformHandler((call) async {
+          switch (call.method) {
+            case 'clipboardHasImage':
+              return true;
+            case 'readClipboardImage':
+              readAttempts += 1;
+              return readAttempts == 1 ? null : _pngBytes;
+            default:
+              return null;
+          }
+        });
+        addTearDown(() {
+          _setMockMediaUploadPlatformHandler((call) async {
+            switch (call.method) {
+              case 'sanitizeImageForUpload':
+                final arguments = call.arguments as Map<Object?, Object?>;
+                return arguments['bytes'] as Uint8List;
+              case 'transcodeImageToJpeg':
+                return _jpegBytes;
+              case 'clipboardHasImage':
+                return true;
+              default:
+                return null;
+            }
+          });
+        });
+        final service = MediaUploadService(
+          baseUrl: 'https://relay.example',
+          nsec: null,
+          pickGalleryVideo: () async => null,
+          pickGalleryImage: () async => null,
+        );
+
+        final image = await service.readClipboardImage();
+
+        expect(readAttempts, 2);
+        expect(image, isNotNull);
+        expect(await image!.length(), _pngBytes.length);
+      },
+    );
+
     test('returns null when the gallery picker is cancelled', () async {
       final service = MediaUploadService(
         baseUrl: 'https://relay.example',
