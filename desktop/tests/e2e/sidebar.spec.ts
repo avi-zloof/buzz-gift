@@ -33,6 +33,13 @@ async function loadTheme(page: Page, theme: string) {
   await page.goto("/");
 }
 
+async function dismissCheckForUpdatesDialog(page: Page) {
+  const dialog = page.getByTestId("check-for-updates-dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+}
+
 async function openAddCommunityDialog(page: Page) {
   await page.getByTestId("sidebar-profile-avatar-button").click();
   await page.getByTestId("community-switcher").click();
@@ -477,6 +484,7 @@ test("shows a sidebar update card when an update is ready", async ({
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
     "Update downloaded. Click to apply.",
   );
+  await dismissCheckForUpdatesDialog(page);
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -575,6 +583,7 @@ test("reflects an install started from the header update button on the sidebar c
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
     "Update downloaded. Click to apply.",
   );
+  await dismissCheckForUpdatesDialog(page);
   await page.getByTestId("settings-back-to-app").click();
 
   await page.getByTestId("channel-general").click();
@@ -632,13 +641,16 @@ test("shows manual-required update card and never auto-downloads on non-AppImage
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
     "In-app updates aren't supported on this install",
   );
-  await expect(page.getByTestId("eitan-install-command")).toContainText(
-    "install-eitan-buzz.sh",
-  );
+  await expect(
+    page
+      .getByTestId("settings-panel-updates")
+      .getByTestId("eitan-install-command"),
+  ).toContainText("install-eitan-buzz.sh");
   await expect(page.getByTestId("settings-panel-updates")).not.toContainText(
     "GitHub",
   );
 
+  await dismissCheckForUpdatesDialog(page);
   await page.getByTestId("settings-back-to-app").click();
 
   // Sidebar card shows the manual update card.

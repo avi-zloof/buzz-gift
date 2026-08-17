@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 
+import { CheckForUpdatesDialog } from "../CheckForUpdatesDialog";
 import { UpdateAvailableDialog } from "../UpdateAvailableDialog";
 import { useUpdater } from "./use-updater";
 
@@ -12,7 +13,17 @@ export function UpdaterProvider({ children }: { children: ReactNode }) {
   return (
     <UpdaterContext value={updater}>
       {children}
-      {updater.launchPrompt ? (
+      {updater.manualCheckOpen ? (
+        <CheckForUpdatesDialog
+          currentVersion={updater.currentVersion}
+          detectedVersion={updater.detectedVersion}
+          onDismiss={updater.dismissManualCheck}
+          onInstall={() => {
+            void updater.installAndRelaunch();
+          }}
+          status={updater.status}
+        />
+      ) : updater.launchPrompt ? (
         <UpdateAvailableDialog
           currentVersion={updater.launchPrompt.currentVersion}
           onDismiss={updater.dismissLaunchPrompt}
