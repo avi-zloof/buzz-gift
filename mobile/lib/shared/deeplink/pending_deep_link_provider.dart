@@ -39,8 +39,11 @@ class PendingDeepLinkNotifier extends Notifier<BuzzDeepLink?> {
       debugPrint('deep-link: ignoring unsupported link: $uri');
       return;
     }
-    state = link;
+    parkLink(link);
   }
+
+  /// Park a parsed deep link for later dispatch (e.g. notification taps).
+  void parkLink(BuzzDeepLink link) => state = link;
 
   /// Clear the pending link after it has been dispatched (or dropped).
   void consume() => state = null;
