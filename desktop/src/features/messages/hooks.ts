@@ -1,5 +1,10 @@
 import { useEffect, useEffectEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
@@ -9,11 +14,14 @@ import {
 } from "@/features/messages/lib/messageQueryKeys";
 import {
   buildReplyTags,
+  collectParticipatingAgentPubkeys,
   getThreadReference,
   isBroadcastReply,
   normalizeMentionPubkeys,
   resolveReplyRootId,
 } from "@/features/messages/lib/threading";
+import { useKnownAgentPubkeys } from "@/features/agents/useKnownAgentPubkeys";
+import { normalizePubkey } from "@/shared/lib/pubkey";
 import {
   projectChannelWindowMessages,
   refreshChannelWindowMessages,
@@ -78,6 +86,44 @@ type MessageQueryContext = {
 
 const CHANNEL_TIMELINE_KINDS = new Set<number>(CHANNEL_TIMELINE_CONTENT_KINDS);
 const CHANNEL_AUX_KINDS = new Set<number>(CHANNEL_AUX_EVENT_KINDS);
+
+function cachedEventsForThreadReply(
+  queryClient: QueryClient,
+  channelId: string,
+  parentEventId: string,
+): { events: RelayEvent[]; rootEventId: string } {
+  const channelMessages =
+    queryClient.getQueryData<RelayEvent[]>(channelMessagesKey(channelId)) ?? [];
+  const rootEventId = resolveReplyRootId(parentEventId, channelMessages);
+  const threadReplies =
+    queryClient.getQueryData<RelayEvent[]>(
+      threadRepliesKey(channelId, rootEventId),
+    ) ?? [];
+  return {
+    events:
+      threadReplies.length > 0
+        ? [...channelMessages, ...threadReplies]
+        : channelMessages,
+    rootEventId,
+  };
+}
+
+function mentionPubkeysWithThreadAgents(
+  mentionPubkeys: string[] | undefined,
+  events: RelayEvent[],
+  rootEventId: string,
+  isAgentPubkey: (pubkey: string) => boolean,
+): string[] {
+  const participating = collectParticipatingAgentPubkeys(
+    events,
+    rootEventId,
+    isAgentPubkey,
+  );
+  if (participating.length === 0) {
+    return mentionPubkeys ?? [];
+  }
+  return [...(mentionPubkeys ?? []), ...participating];
+}
 
 export function createOptimisticMessage(
   channelId: string,
@@ -402,6 +448,9 @@ export function useSendMessageMutation(
   identity: Identity | undefined,
 ) {
   const queryClient = useQueryClient();
+  const knownAgentPubkeys = useKnownAgentPubkeys();
+  const isAgentPubkey = (pubkey: string) =>
+    knownAgentPubkeys.has(normalizePubkey(pubkey));
 
   return useMutation<
     RelayEvent,
@@ -460,10 +509,26 @@ export function useSendMessageMutation(
         mentionTags,
         linkPreviewTags,
       } = splitOutgoingTags(mediaTags);
+      const threadReply =
+        parentEventId != null
+          ? cachedEventsForThreadReply(
+              queryClient,
+              effectiveChannel.id,
+              parentEventId,
+            )
+          : null;
+      const outgoingMentionPubkeys = threadReply
+        ? mentionPubkeysWithThreadAgents(
+            mentionPubkeys,
+            threadReply.events,
+            threadReply.rootEventId,
+            isAgentPubkey,
+          )
+        : (mentionPubkeys ?? []);
       const recipientPubkeys = messageMentionPubkeys(
         effectiveChannel,
         identity.pubkey,
-        mentionPubkeys,
+        outgoingMentionPubkeys,
       );
 
       // Messages carrying media OR custom-emoji tags MUST go through REST so
@@ -499,7 +564,8 @@ export function useSendMessageMutation(
               effectiveChannel.id,
               identity.pubkey,
               parentEventId,
-              resolveReplyRootId(parentEventId, cachedMessages),
+              threadReply?.rootEventId ??
+                resolveReplyRootId(parentEventId, cachedMessages),
               recipientPubkeys,
             )
           : [];
@@ -574,12 +640,27 @@ export function useSendMessageMutation(
       const windowKey = channelWindowKey(effectiveChannel.id);
       const previousWindow =
         queryClient.getQueryData<ChannelWindowStore>(windowKey);
+      const threadReply = parentEventId
+        ? cachedEventsForThreadReply(
+            queryClient,
+            effectiveChannel.id,
+            parentEventId,
+          )
+        : null;
+      const optimisticMentionPubkeys = threadReply
+        ? mentionPubkeysWithThreadAgents(
+            mentionPubkeys,
+            threadReply.events,
+            threadReply.rootEventId,
+            isAgentPubkey,
+          )
+        : (mentionPubkeys ?? []);
       const optimisticMessage = createOptimisticMessage(
         effectiveChannel.id,
         content.trim(),
         identity,
         previousMessages,
-        mentionPubkeys ?? [],
+        optimisticMentionPubkeys,
         parentEventId ?? null,
         mediaTags ?? [],
       );

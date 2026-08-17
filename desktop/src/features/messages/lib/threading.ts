@@ -160,3 +160,60 @@ export function resolveReplyRootId(
   const thread = getThreadReference(parent.tags);
   return thread.rootId ?? parent.id;
 }
+
+function eventBelongsToThread(event: RelayEvent, rootEventId: string): boolean {
+  if (event.id === rootEventId) {
+    return true;
+  }
+  const ref = getThreadReference(event.tags);
+  return ref.rootId === rootEventId || ref.parentId === rootEventId;
+}
+
+/**
+ * Agent pubkeys that already participate in a thread — authors of thread
+ * messages who are agents, and agent pubkeys already p-tagged in that thread.
+ *
+ * Used so a reply without a visible `@` still p-tags those agents and wakes
+ * mention-filtered subscriptions (ACP). Does not include humans.
+ */
+export function collectParticipatingAgentPubkeys(
+  events: RelayEvent[],
+  rootEventId: string,
+  isAgentPubkey: (pubkey: string) => boolean,
+): string[] {
+  if (!rootEventId) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const addIfAgent = (pubkey: string | undefined) => {
+    if (!pubkey) {
+      return;
+    }
+    const normalized = pubkey.trim().toLowerCase();
+    if (!normalized || seen.has(normalized)) {
+      return;
+    }
+    if (!isAgentPubkey(normalized) && !isAgentPubkey(pubkey)) {
+      return;
+    }
+    seen.add(normalized);
+    result.push(normalized);
+  };
+
+  for (const event of events) {
+    if (!eventBelongsToThread(event, rootEventId)) {
+      continue;
+    }
+    addIfAgent(event.pubkey);
+    for (const tag of event.tags) {
+      if (tag[0] === "p") {
+        addIfAgent(tag[1]);
+      }
+    }
+  }
+
+  return result;
+}
