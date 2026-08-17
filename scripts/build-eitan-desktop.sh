@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
-# Build an unsigned Eitan Medical macOS desktop DMG with Tauri auto-updater.
+# Build an unsigned Eitan Medical macOS desktop .app with Tauri auto-updater.
+#
+# Default does NOT emit or mount a DMG (that opens Finder's drag-to-Applications
+# window). Supported first install is install-eitan-buzz.sh into ~/Applications.
 #
 # Usage:
 #   ./scripts/build-eitan-desktop.sh
-#   EITAN_PUBLISH_UPDATES=1 ./scripts/build-eitan-desktop.sh
+#   EITAN_PUBLISH_UPDATES=0 ./scripts/build-eitan-desktop.sh
+#   EITAN_BUNDLE_DMG=1 ./scripts/build-eitan-desktop.sh
 #
 # Environment:
 #   EITAN_MESH_LLM=1              include mesh-llm (Share Compute; much slower build)
 #   EITAN_UPDATER_KEY             private key path (default: ~/.atrium/eitan-buzz-tauri-updater.key)
 #   EITAN_UPDATER_ENDPOINT        public latest.json URL (default: updates.aviz.co.il/assets/desktop-updates/latest.json)
 #   EITAN_PUBLISH_UPDATES=0       skip publish (default is 1: copy into BUZZ_WEB_DIR)
+#   EITAN_BUNDLE_DMG=1            also emit a DMG (mounts Finder; rare)
+#   EITAN_INSTALL_LOCAL=0         skip ~/Applications replace (default 0 in CI, 1 locally)
 #   BUZZ_WEB_DIR                  live relay web root (default: from ~/.buzz/relay.env)
 set -euo pipefail
 
@@ -80,22 +86,39 @@ echo "==> Writing release updater config"
   node scripts/build-release-config.mjs
 )
 
-echo "==> Building desktop DMG + updater artifacts (unsigned app bundle)"
+BUNDLE_FLAGS=(--bundles app)
+if [[ "${EITAN_BUNDLE_DMG:-0}" == "1" ]]; then
+  echo "==> Building desktop app + DMG + updater artifacts (unsigned)"
+  BUNDLE_FLAGS=(--bundles app,dmg)
+else
+  echo "==> Building desktop app + updater artifacts (no DMG / no Finder window)"
+fi
 (
   cd desktop
   if ((${#FEATURES[@]})); then
-    pnpm tauri build --verbose --no-sign --config src-tauri/tauri.release.conf.json "${FEATURES[@]}"
+    pnpm tauri build --verbose --no-sign --config src-tauri/tauri.release.conf.json \
+      "${BUNDLE_FLAGS[@]}" "${FEATURES[@]}"
   else
-    pnpm tauri build --verbose --no-sign --config src-tauri/tauri.release.conf.json
+    pnpm tauri build --verbose --no-sign --config src-tauri/tauri.release.conf.json \
+      "${BUNDLE_FLAGS[@]}"
   fi
 )
 
 BUNDLE_DIR="$ROOT/desktop/src-tauri/target/release/bundle"
 MACOS_DIR="$BUNDLE_DIR/macos"
-DMG="$(find "$BUNDLE_DIR/dmg" -name '*.dmg' -type f 2>/dev/null | head -1 || true)"
-if [[ -z "$DMG" ]]; then
-  echo "error: no DMG found under $BUNDLE_DIR/dmg" >&2
+APP_BUNDLE="$MACOS_DIR/Eitan-Buzz.app"
+if [[ ! -d "$APP_BUNDLE" ]]; then
+  echo "error: app bundle not found: $APP_BUNDLE" >&2
   exit 1
+fi
+
+DMG=""
+if [[ "${EITAN_BUNDLE_DMG:-0}" == "1" ]]; then
+  DMG="$(find "$BUNDLE_DIR/dmg" -name '*.dmg' -type f 2>/dev/null | head -1 || true)"
+  if [[ -z "$DMG" ]]; then
+    echo "error: no DMG found under $BUNDLE_DIR/dmg" >&2
+    exit 1
+  fi
 fi
 
 ARCHIVE="$(find "$MACOS_DIR" -name '*.tar.gz' ! -name '*.sig' -type f 2>/dev/null | head -1 || true)"
@@ -131,10 +154,13 @@ bash "$ROOT/desktop/scripts/generate-oss-latest-json.sh" "$VERSION" \
   "darwin-aarch64:${SIG}:${PUBLIC_ARCHIVE_URL}" > "$LATEST_JSON"
 
 echo ""
-echo "==> DMG ready: $DMG"
+echo "==> App bundle: $APP_BUNDLE"
+if [[ -n "$DMG" ]]; then
+  echo "    DMG (not mounted): $DMG"
+fi
 echo "    Updater archive: $ARCHIVE"
 echo "    Updater manifest: $LATEST_JSON"
-echo "    Install: open the DMG, drag Eitan Buzz to Applications."
+echo "    Install: curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.sh | bash"
 echo "    Gatekeeper: unsigned build — Right-click the app → Open on first launch."
 
 if [[ "${EITAN_PUBLISH_UPDATES:-1}" == "1" ]]; then
@@ -142,4 +168,14 @@ if [[ "${EITAN_PUBLISH_UPDATES:-1}" == "1" ]]; then
   EITAN_UPDATER_ARCHIVE="$ARCHIVE" \
     EITAN_UPDATER_LATEST_JSON="$LATEST_JSON" \
     "$ROOT/scripts/publish-eitan-desktop-updates.sh"
+fi
+
+if [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then
+  DEFAULT_INSTALL_LOCAL=0
+else
+  DEFAULT_INSTALL_LOCAL=1
+fi
+if [[ "${EITAN_INSTALL_LOCAL:-$DEFAULT_INSTALL_LOCAL}" == "1" ]]; then
+  echo "==> Replacing ~/Applications/Eitan-Buzz.app (not launching)"
+  "$ROOT/scripts/install-eitan-desktop-local.sh" "$APP_BUNDLE"
 fi

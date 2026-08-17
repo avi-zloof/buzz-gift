@@ -3,9 +3,11 @@
 #
 #   curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.sh | bash
 #   curl -fsSL .../install-eitan-buzz.sh | bash -s -- --reset
+#   curl -fsSL .../install-eitan-buzz.sh | bash -s -- --no-open
 #
 # --reset clears WebKit community/session state only. It does not wipe the
 # OS keychain identity or Application Support identity.key.
+# --no-open installs without launching (use for rebuilds; keeps SSO session).
 set -euo pipefail
 
 UPDATES_BASE="${EITAN_UPDATES_BASE:-https://updates.aviz.co.il/assets/desktop-updates}"
@@ -13,12 +15,14 @@ INSTALL_DIR="${HOME}/Applications"
 APP_NAME="Eitan-Buzz.app"
 BUNDLE_ID="il.co.eitanmedical.buzz"
 RESET=0
+NO_OPEN=0
 
 for arg in "$@"; do
   case "$arg" in
     --reset) RESET=1 ;;
+    --no-open) NO_OPEN=1 ;;
     -h|--help)
-      echo "Usage: install-eitan-buzz.sh [--reset]"
+      echo "Usage: install-eitan-buzz.sh [--reset] [--no-open]"
       exit 0
       ;;
   esac
@@ -67,5 +71,10 @@ if [[ -z "$EXTRACTED" ]]; then
 fi
 /usr/bin/ditto "$EXTRACTED" "$INSTALL_DIR/$APP_NAME"
 /usr/bin/xattr -dr com.apple.quarantine "$INSTALL_DIR/$APP_NAME" 2>/dev/null || true
-open "$INSTALL_DIR/$APP_NAME"
+if [[ "$NO_OPEN" != "1" ]]; then
+  open "$INSTALL_DIR/$APP_NAME"
+fi
 echo "==> Installed ${INSTALL_DIR}/${APP_NAME}"
+if [[ "$NO_OPEN" == "1" ]]; then
+  echo "    Open it yourself so the existing SSO session is kept."
+fi
