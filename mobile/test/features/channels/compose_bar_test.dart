@@ -18,6 +18,8 @@ import 'package:buzz/features/channels/channel_management_provider.dart';
 import 'package:buzz/features/channels/compose_bar.dart';
 import 'package:buzz/features/channels/channels_provider.dart';
 import 'package:buzz/features/channels/photo_library.dart';
+import 'package:buzz/features/profile/user_cache_provider.dart';
+import 'package:buzz/features/profile/user_profile.dart';
 import 'package:buzz/shared/custom_emoji/custom_emoji.dart';
 import 'package:buzz/shared/custom_emoji/custom_emoji_provider.dart';
 import 'package:buzz/shared/mentions/agent_identity_provider.dart';
@@ -405,6 +407,34 @@ class _FakeChannelsNotifier extends ChannelsNotifier {
   @override
   Future<void> refresh() async {
     state = AsyncData(_channels);
+  }
+}
+
+class _MutableFakeChannelsNotifier extends ChannelsNotifier {
+  List<Channel> _channels;
+
+  _MutableFakeChannelsNotifier(this._channels);
+
+  @override
+  Future<List<Channel>> build() async => _channels;
+
+  void emitUpdate(List<Channel> channels) {
+    _channels = channels;
+    state = AsyncData(_channels);
+  }
+}
+
+class _MutableFakeUserCacheNotifier extends UserCacheNotifier {
+  Map<String, UserProfile> _users;
+
+  _MutableFakeUserCacheNotifier(this._users);
+
+  @override
+  Map<String, UserProfile> build() => _users;
+
+  void emitUpdate(Map<String, UserProfile> users) {
+    _users = users;
+    state = _users;
   }
 }
 
@@ -2693,6 +2723,162 @@ void main() {
         isEmpty,
       );
     });
+
+    testWidgets(
+      'iOS context menu builder survives unrelated rebuilds while focused',
+      (tester) async {
+        final previousPlatform = debugDefaultTargetPlatformOverride;
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        var clipboardPollCount = 0;
+        _setMockMediaUploadPlatformHandler((call) async {
+          if (call.method == 'clipboardHasImage') {
+            clipboardPollCount += 1;
+            return true;
+          }
+          return null;
+        });
+        final channelsNotifier = _MutableFakeChannelsNotifier(const []);
+        final userCacheNotifier = _MutableFakeUserCacheNotifier({});
+        final uploadService = MediaUploadService(
+          baseUrl: 'https://relay.example',
+          nsec: nostr.Keys.generate().nsec,
+          pickGalleryVideo: () async => null,
+          pickGalleryImage: () async => null,
+          readClipboardImage: () async => _pngBytes,
+        );
+        try {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                customEmojiListProvider.overrideWithValue(const []),
+                mediaUploadServiceProvider.overrideWithValue(uploadService),
+                photoLibraryProvider.overrideWithValue(
+                  const _EmptyPhotoLibrary(),
+                ),
+                currentPubkeyProvider.overrideWith((ref) => 'pubkey-self'),
+                channelMembersProvider(
+                  'channel-1',
+                ).overrideWith((ref) => Future.value(const <ChannelMember>[])),
+                agentDirectoryProvider.overrideWith(
+                  (ref) async => const <AgentDirectoryEntry>[],
+                ),
+                agentOwnersProvider.overrideWith(
+                  (ref) async => const <String, String>{},
+                ),
+                relayClientProvider.overrideWithValue(
+                  RelayClient(baseUrl: 'http://localhost:3000'),
+                ),
+                relayConfigProvider.overrideWith(_FakeRelayConfigNotifier.new),
+                savedPrefsProvider.overrideWithValue(_testPrefs),
+                channelsProvider.overrideWith(() => channelsNotifier),
+                userCacheProvider.overrideWith(() => userCacheNotifier),
+              ],
+              child: MaterialApp(
+                theme: AppTheme.light(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(supportsShowingSystemContextMenu: true),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: SafeArea(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: ComposeBar(
+                        channelId: 'channel-1',
+                        onSend:
+                            (
+                              content,
+                              mentionPubkeys, {
+                              mediaTags = const <List<String>>[],
+                            }) async {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          await _expandComposer(tester);
+          await tester.enterText(find.byType(TextField), 'hello world');
+          await tester.pumpAndSettle();
+
+          final editableFinder = find.byType(EditableText);
+          final editableElement = tester.element(editableFinder);
+          final textFieldFinder = find.byType(TextField);
+          final initialBuilder = tester
+              .widget<TextField>(textFieldFinder)
+              .contextMenuBuilder;
+          expect(initialBuilder, isNotNull);
+
+          channelsNotifier.emitUpdate([
+            Channel(
+              id: 'channel-2',
+              name: 'random',
+              channelType: 'stream',
+              visibility: 'open',
+              description: '',
+              createdBy: 'pubkey123',
+              createdAt: DateTime(2024),
+              memberCount: 1,
+            ),
+          ]);
+          await tester.pump();
+
+          userCacheNotifier.emitUpdate({
+            'deadbeef': const UserProfile(
+              pubkey: 'deadbeef',
+              displayName: 'Alice',
+            ),
+          });
+          await tester.pump();
+
+          final textField = tester.widget<TextField>(textFieldFinder);
+          textField.controller!.selection = const TextSelection(
+            baseOffset: 0,
+            extentOffset: 5,
+          );
+          await tester.pump();
+
+          final pollsBeforeResume = clipboardPollCount;
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+          expect(clipboardPollCount, greaterThan(pollsBeforeResume));
+
+          await tester.tap(find.byIcon(LucideIcons.aLargeSmall));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 120));
+
+          expect(tester.element(editableFinder), same(editableElement));
+          expect(
+            tester.widget<TextField>(textFieldFinder).contextMenuBuilder,
+            same(initialBuilder),
+          );
+        } finally {
+          _setMockMediaUploadPlatformHandler((call) async {
+            switch (call.method) {
+              case 'sanitizeImageForUpload':
+                final arguments = call.arguments as Map<Object?, Object?>;
+                return arguments['bytes'] as Uint8List;
+              case 'transcodeImageToJpeg':
+                return _pngBytes;
+              case 'clipboardHasImage':
+                return true;
+              default:
+                return null;
+            }
+          });
+          debugDefaultTargetPlatformOverride = previousPlatform;
+        }
+      },
+    );
 
     testWidgets('keeps the remove button pinned to the attachment corner', (
       tester,
