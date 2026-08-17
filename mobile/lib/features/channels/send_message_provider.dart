@@ -5,7 +5,10 @@ import '../../shared/relay/relay.dart';
 import '../channels/channel_management_provider.dart';
 import '../profile/user_cache_provider.dart';
 import '../profile/user_profile.dart';
+import 'channel.dart';
 import 'channel_messages_provider.dart';
+import 'channels_provider.dart';
+import 'message_mention_pubkeys.dart';
 import 'threading.dart';
 
 /// Sends messages by signing an event with the user's nsec and publishing it
@@ -19,6 +22,7 @@ class SendMessage {
   final void Function(String channelId, String eventId) _removeLocalMessage;
   final bool Function()? _isDeliveryValid;
   final bool Function(String channelId, String pubkey)? _isAgentPubkey;
+  final Channel? Function(String channelId)? _resolveChannel;
 
   SendMessage({
     required SignedEventRelay signedEventRelay,
@@ -31,6 +35,7 @@ class SendMessage {
     required void Function(String channelId, String eventId) removeLocalMessage,
     bool Function()? isDeliveryValid,
     bool Function(String channelId, String pubkey)? isAgentPubkey,
+    Channel? Function(String channelId)? resolveChannel,
   }) : _signedEventRelay = signedEventRelay,
        _fetchMembers = fetchMembers,
        _readUserCache = readUserCache,
@@ -38,7 +43,8 @@ class SendMessage {
        _completeLocalMessage = completeLocalMessage,
        _removeLocalMessage = removeLocalMessage,
        _isDeliveryValid = isDeliveryValid,
-       _isAgentPubkey = isAgentPubkey;
+       _isAgentPubkey = isAgentPubkey,
+       _resolveChannel = resolveChannel;
 
   /// Send a text message to a channel.
   ///
@@ -63,9 +69,6 @@ class SendMessage {
         mentionPubkeys ?? await _resolveMentions(content, channelId);
     final authorPubkey = _signedEventRelay.pubkey;
 
-    // Normalize mentions: lowercase, deduplicate, exclude self (matching
-    // the desktop's normalizeMentionPubkeys).
-    final selfLower = authorPubkey?.toLowerCase();
     var mentionList = resolvedMentions;
     final isAgentPubkey = _isAgentPubkey;
     if (parentEventId != null && isAgentPubkey != null) {
@@ -78,11 +81,26 @@ class SendMessage {
         (pubkey) => isAgentPubkey(channelId, pubkey),
       );
     }
-    final seenMentions = <String>{?selfLower};
-    final normalizedMentions = <String>[
-      for (final pk in mentionList)
-        if (seenMentions.add(pk.toLowerCase())) pk,
-    ];
+
+    final channel = _resolveChannel?.call(channelId);
+    final isDm = channel?.isDm ?? false;
+    var memberPubkeys = const <String>[];
+    if (isDm) {
+      try {
+        final members = await _fetchMembers(channelId);
+        memberPubkeys = [for (final member in members) member.pubkey];
+      } catch (_) {
+        // Non-fatal — fall back to participant pubkeys only.
+      }
+    }
+
+    final normalizedMentions = messageMentionPubkeys(
+      isDm: isDm,
+      senderPubkey: authorPubkey ?? '',
+      explicitMentions: mentionList,
+      participantPubkeys: channel?.participantPubkeys ?? const [],
+      memberPubkeys: memberPubkeys,
+    );
 
     final tags = <List<String>>[
       ['h', channelId],
@@ -213,6 +231,18 @@ final sendMessageProvider = Provider<SendMessage>((ref) {
     isAgentPubkey: (channelId, pubkey) => ref
         .read(agentMentionPubkeysProvider(channelId))
         .contains(pubkey.toLowerCase()),
+    resolveChannel: (channelId) {
+      final channels = ref.read(channelsProvider).asData?.value;
+      if (channels == null) {
+        return null;
+      }
+      for (final channel in channels) {
+        if (channel.id == channelId) {
+          return channel;
+        }
+      }
+      return null;
+    },
     isDeliveryValid: () {
       final currentConfig = ref.read(relayConfigProvider);
       return currentConfig.baseUrl == config.baseUrl &&
