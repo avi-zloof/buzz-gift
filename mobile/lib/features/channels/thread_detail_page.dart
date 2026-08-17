@@ -259,6 +259,9 @@ class ThreadDetailPage extends HookConsumerWidget {
     // The root of the entire thread chain. If the current thread head is
     // itself a root message its rootId is null, so fall back to its own id.
     final effectiveRootId = threadHead.rootId ?? threadHead.id;
+    final threadEventsForSend = repliesState.whenData((events) {
+      return mergeThreadEvents(events, liveChannelEvents);
+    }).value;
 
     void updateComposerDockHeight(double height) {
       final previousHeight = composerDockHeight.value;
@@ -541,6 +544,7 @@ class ThreadDetailPage extends HookConsumerWidget {
                             mentionPubkeys: mentionPubkeys,
                             parentEventId: threadHead.id,
                             rootEventId: effectiveRootId,
+                            threadEvents: threadEventsForSend,
                             mediaTags: mediaTags,
                           ),
                     ),
