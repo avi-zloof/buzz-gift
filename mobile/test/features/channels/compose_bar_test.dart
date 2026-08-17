@@ -2470,7 +2470,15 @@ void main() {
         final pasteImage = menu.items.first as IOSSystemContextMenuItemCustom;
 
         expect(pasteImage.title, 'Paste Image');
-        expect(menu.items.skip(1), orderedEquals(defaultItems));
+        for (var index = 0; index < defaultItems.length; index++) {
+          final expected = defaultItems[index];
+          final actual = menu.items[index + 1];
+          if (expected is IOSSystemContextMenuItemPaste) {
+            expect(actual, isA<IOSSystemContextMenuItemCustom>());
+          } else {
+            expect(actual, equals(expected));
+          }
+        }
         pasteImage.onPressed();
         await tester.pumpAndSettle();
 
@@ -2597,6 +2605,136 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byTooltip('Remove attachment'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      }
+    });
+
+    testWidgets('iOS PasteTextIntent attaches clipboard images in composer', (
+      tester,
+    ) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        var readAttempts = 0;
+        final uploadService = MediaUploadService(
+          baseUrl: 'https://relay.example',
+          nsec: nostr.Keys.generate().nsec,
+          pickGalleryVideo: () async => null,
+          pickGalleryImage: () async => null,
+          readClipboardImage: () async {
+            readAttempts += 1;
+            return _pngBytes;
+          },
+        );
+        await tester.pumpWidget(
+          _buildComposeBar(
+            uploadService: uploadService,
+            supportsShowingSystemContextMenu: true,
+            onSend:
+                (
+                  content,
+                  mentionPubkeys, {
+                  mediaTags = const <List<String>>[],
+                }) async {},
+          ),
+        );
+
+        await _expandComposer(tester);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(TextField));
+        await tester.pumpAndSettle();
+
+        Actions.invoke(
+          tester.element(find.byType(TextField)),
+          const PasteTextIntent(SelectionChangedCause.keyboard),
+        );
+        await tester.pumpAndSettle();
+
+        expect(readAttempts, 1);
+        expect(find.byTooltip('Remove attachment'), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      }
+    });
+
+    testWidgets('iOS system Paste keeps text-only clipboard behavior', (
+      tester,
+    ) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        _setMockMediaUploadPlatformHandler((call) async {
+          if (call.method == 'clipboardHasImage') return false;
+          return null;
+        });
+        const pastedText = 'hello from clipboard';
+        final mockClipboard = _MockPlatformClipboard(
+          clipboardData: <String, dynamic>{'text': pastedText},
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              SystemChannels.platform,
+              mockClipboard.handleMethodCall,
+            );
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
+          _setMockMediaUploadPlatformHandler((call) async {
+            switch (call.method) {
+              case 'sanitizeImageForUpload':
+                final arguments = call.arguments as Map<Object?, Object?>;
+                return arguments['bytes'] as Uint8List;
+              case 'transcodeImageToJpeg':
+                return _pngBytes;
+              case 'clipboardHasImage':
+                return true;
+              default:
+                return null;
+            }
+          });
+        });
+        final uploadService = MediaUploadService(
+          baseUrl: 'https://relay.example',
+          nsec: nostr.Keys.generate().nsec,
+          pickGalleryVideo: () async => null,
+          pickGalleryImage: () async => null,
+        );
+        await tester.pumpWidget(
+          _buildComposeBar(
+            uploadService: uploadService,
+            supportsShowingSystemContextMenu: true,
+            onSend:
+                (
+                  content,
+                  mentionPubkeys, {
+                  mediaTags = const <List<String>>[],
+                }) async {},
+          ),
+        );
+
+        await _expandComposer(tester);
+        await tester.pumpAndSettle();
+        final editableTextState = tester.state<EditableTextState>(
+          find.byType(EditableText),
+        );
+        await handleComposerPaste(
+          editableTextState: editableTextState,
+          cause: SelectionChangedCause.toolbar,
+          pasteImageFromClipboard: () async => false,
+          clipboardHasImage: () async => false,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          pastedText,
+        );
+        expect(find.byTooltip('Remove attachment'), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = previousPlatform;
       }
@@ -3792,4 +3930,24 @@ Channel _makeChannel({required String name, required String channelType}) {
     createdAt: DateTime(2024),
     memberCount: 5,
   );
+}
+
+class _MockPlatformClipboard {
+  _MockPlatformClipboard({required this.clipboardData});
+
+  dynamic clipboardData;
+
+  Future<Object?> handleMethodCall(MethodCall methodCall) async {
+    switch (methodCall.method) {
+      case 'Clipboard.getData':
+        return clipboardData;
+      case 'Clipboard.hasStrings':
+        final text =
+            (clipboardData as Map<String, dynamic>?)?['text'] as String?;
+        return <String, bool>{'value': text != null && text.isNotEmpty};
+      case 'Clipboard.setData':
+        clipboardData = methodCall.arguments;
+    }
+    return null;
+  }
 }

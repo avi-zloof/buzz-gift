@@ -585,19 +585,21 @@ class ComposeBar extends HookConsumerWidget {
     Future<void> retainAndQueueImages(List<XFile> images) =>
         _retainAndQueueImages(context, images, queueImages);
 
-    Future<void> pasteImageFromClipboard() async {
+    Future<bool> pasteImageFromClipboard() async {
       try {
         final image = await ref
             .read(mediaUploadServiceProvider)
             .readClipboardImage();
         if (image != null && context.mounted) {
           queueAttachment(image, _PendingAttachmentKind.image);
+          return true;
         } else if (context.mounted) {
           uploadError.value = 'Unable to read pasted image';
         }
       } catch (error) {
         if (context.mounted) uploadError.value = _formatUploadError(error);
       }
+      return false;
     }
 
     void uploadPastedImage(KeyboardInsertedContent content) {

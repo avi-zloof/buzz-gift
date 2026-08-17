@@ -328,13 +328,24 @@ import UserNotifications
     case "clipboardHasImage":
       result(UIPasteboard.general.hasImages)
     case "readClipboardImage":
-      guard let imageData = Self.clipboardImageData(from: UIPasteboard.general) else {
-        result(nil)
-        return
-      }
-      result(FlutterStandardTypedData(bytes: imageData))
+      Self.readClipboardImage(result: result)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  static func readClipboardImage(result: @escaping FlutterResult, attempt: Int = 0) {
+    let pasteboard = UIPasteboard.general
+    if let imageData = clipboardImageData(from: pasteboard) {
+      result(FlutterStandardTypedData(bytes: imageData))
+      return
+    }
+    guard attempt == 0, pasteboard.hasImages else {
+      result(nil)
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+      readClipboardImage(result: result, attempt: 1)
     }
   }
 
