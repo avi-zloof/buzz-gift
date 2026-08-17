@@ -6,6 +6,7 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var mediaUploadChannel: FlutterMethodChannel?
+  private var pushChannel: FlutterMethodChannel?
   private var qrScannerChannel: FlutterMethodChannel?
   private var inlinePhotoPickerSupportChannel: FlutterMethodChannel?
   private var concentricSheetSurfaceChannel: FlutterMethodChannel?
@@ -16,7 +17,48 @@ import UserNotifications
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     UNUserNotificationCenter.current().requestAuthorization(options: [.badge]) { _, _ in }
+    if #available(iOS 10.0, *) {
+      UNUserNotificationCenter.current().delegate = self
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+    pushChannel?.invokeMethod("apnsToken", arguments: token)
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    pushChannel?.invokeMethod("apnsRegisterFailed", arguments: error.localizedDescription)
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) -> Void {
+    // Foreground: let Flutter local notifications handle visible in-app alerts.
+    completionHandler([])
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let userInfo = response.notification.request.content.userInfo
+    if let payload = Self.remoteNotificationPayload(from: userInfo) {
+      pushChannel?.invokeMethod("remoteNotificationOpened", arguments: payload)
+    }
+    completionHandler()
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -28,6 +70,21 @@ import UserNotifications
     )
     mediaUploadChannel?.setMethodCallHandler { [weak self] call, result in
       self?.handleMediaUploadMethodCall(call, result: result)
+    }
+    pushChannel = FlutterMethodChannel(
+      name: "buzz/push",
+      binaryMessenger: messenger
+    )
+    pushChannel?.setMethodCallHandler { call, result in
+      switch call.method {
+      case "registerForRemoteNotifications":
+        DispatchQueue.main.async {
+          UIApplication.shared.registerForRemoteNotifications()
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
     qrScannerChannel = FlutterMethodChannel(
       name: "buzz/qr_scanner",
@@ -582,5 +639,24 @@ import UserNotifications
       code: 1,
       userInfo: [NSLocalizedDescriptionKey: "Invalid MP4 box structure."]
     )
+  }
+
+  private static func remoteNotificationPayload(from userInfo: [AnyHashable: Any]) -> [String: String]? {
+    if let buzz = userInfo["buzz"] as? [String: Any] {
+      var payload: [String: String] = [:]
+      if let channelId = buzz["channel_id"] as? String {
+        payload["channelId"] = channelId
+      }
+      if let messageId = buzz["message_id"] as? String {
+        payload["messageId"] = messageId
+      }
+      if let threadRootId = buzz["thread_root_id"] as? String {
+        payload["threadRootId"] = threadRootId
+      }
+      if !payload.isEmpty {
+        return payload
+      }
+    }
+    return nil
   }
 }

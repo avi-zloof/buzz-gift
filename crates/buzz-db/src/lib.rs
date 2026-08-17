@@ -19,6 +19,8 @@ pub mod archived_identities;
 pub mod channel;
 /// Direct message channel persistence.
 pub mod dm;
+/// Thin Eitan device push endpoints and APNs outbox.
+pub mod device_push;
 /// Database error types.
 pub mod error;
 /// Event storage and retrieval.
@@ -2065,6 +2067,105 @@ impl Db {
             max_active_leases,
         )
         .await
+    }
+
+    /// Upsert one validated kind:30351 device push endpoint row.
+    pub async fn upsert_device_push_endpoint(
+        &self,
+        community: CommunityId,
+        pubkey: &[u8],
+        installation_id: &str,
+        transport: &str,
+        token: &str,
+        topic: &str,
+    ) -> Result<()> {
+        device_push::upsert_device_push_endpoint(
+            &self.pool,
+            community,
+            pubkey,
+            installation_id,
+            transport,
+            token,
+            topic,
+        )
+        .await
+    }
+
+    /// Enqueue thin APNs outbox rows for recipient pubkeys.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn enqueue_device_push_jobs(
+        &self,
+        community: CommunityId,
+        recipients: &[[u8; 32]],
+        collapse_id: &str,
+        title: &str,
+        body: &str,
+        payload: Option<serde_json::Value>,
+        event_id: Option<&[u8]>,
+    ) -> Result<u64> {
+        device_push::enqueue_device_push_jobs(
+            &self.pool,
+            community,
+            recipients,
+            collapse_id,
+            title,
+            body,
+            payload,
+            event_id,
+        )
+        .await
+    }
+
+    /// Claim due thin APNs outbox jobs.
+    pub async fn claim_due_device_push_jobs(
+        &self,
+        limit: i64,
+        claim_until: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<device_push::DevicePushOutboxJob>> {
+        device_push::claim_due_device_push_jobs(&self.pool, limit, claim_until).await
+    }
+
+    /// Mark one thin APNs job delivered.
+    pub async fn complete_device_push_job(
+        &self,
+        community: CommunityId,
+        id: uuid::Uuid,
+        claim_id: uuid::Uuid,
+    ) -> Result<bool> {
+        device_push::complete_device_push_job(&self.pool, community, id, claim_id).await
+    }
+
+    /// Mark one thin APNs job failed.
+    pub async fn fail_device_push_job(
+        &self,
+        community: CommunityId,
+        id: uuid::Uuid,
+        claim_id: uuid::Uuid,
+    ) -> Result<bool> {
+        device_push::fail_device_push_job(&self.pool, community, id, claim_id).await
+    }
+
+    /// Retry one thin APNs job.
+    pub async fn retry_device_push_job(
+        &self,
+        community: CommunityId,
+        id: uuid::Uuid,
+        claim_id: uuid::Uuid,
+        next_attempt_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool> {
+        device_push::retry_device_push_job(&self.pool, community, id, claim_id, next_attempt_at)
+            .await
+    }
+
+    /// Delete an invalid device push endpoint.
+    pub async fn delete_device_push_endpoint(
+        &self,
+        community: CommunityId,
+        pubkey: &[u8],
+        installation_id: &str,
+    ) -> Result<()> {
+        device_push::delete_device_push_endpoint(&self.pool, community, pubkey, installation_id)
+            .await
     }
 
     /// Atomically insert an event AND its thread metadata in a single transaction.

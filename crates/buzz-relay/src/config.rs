@@ -46,6 +46,21 @@ pub struct JoinPolicyConfig {
     pub version: String,
 }
 
+/// Thin Eitan relay-side APNs sender configuration (kind:30351 path).
+#[derive(Debug, Clone)]
+pub struct DeviceApnsConfig {
+    /// Path to the APNs Auth Key `.p8` file on disk.
+    pub key_path: std::path::PathBuf,
+    /// APNs key id (`Key ID` from Apple Developer).
+    pub key_id: String,
+    /// Apple Developer team id.
+    pub team_id: String,
+    /// Default APNs topic (bundle id).
+    pub topic: String,
+    /// When true, use the production APNs endpoint.
+    pub production: bool,
+}
+
 /// Maximum configured jitter, leaving ten seconds of the hard-drain budget for
 /// WebSocket close-frame delivery after the final delayed cancellation.
 pub const MAX_DRAIN_JITTER_MS: u64 = 20_000;
@@ -277,6 +292,10 @@ pub struct Config {
     /// Hard timeout for one gateway delivery request.
     pub push_gateway_timeout: Duration,
 
+    /// Thin Eitan APNs sender configuration. Absent means relay-side APNs is
+    /// disabled (local mobile notifications still work in-process).
+    pub device_apns: Option<DeviceApnsConfig>,
+
     /// Optional relay-hosted policy shown on join surfaces. Disabled when no
     /// documents or age attestation are configured.
     pub join_policy: Option<JoinPolicyConfig>,
@@ -393,6 +412,48 @@ fn parse_push_gateway_delivery_url(raw: &str) -> Result<url::Url, ConfigError> {
         ));
     }
     Ok(url)
+}
+
+fn device_apns_config_from_env() -> Result<Option<DeviceApnsConfig>, ConfigError> {
+    let key_path_raw = match std::env::var("BUZZ_APNS_KEY_PATH") {
+        Err(std::env::VarError::NotPresent) => return Ok(None),
+        Err(error) => {
+            return Err(ConfigError::InvalidValue(format!(
+                "BUZZ_APNS_KEY_PATH must be valid UTF-8: {error}"
+            )));
+        }
+        Ok(raw) if raw.trim().is_empty() => return Ok(None),
+        Ok(raw) => raw,
+    };
+    let key_id = std::env::var("BUZZ_APNS_KEY_ID").map_err(|_| {
+        ConfigError::InvalidValue("BUZZ_APNS_KEY_ID is required when BUZZ_APNS_KEY_PATH is set".into())
+    })?;
+    if key_id.trim().is_empty() || key_id.len() > 32 {
+        return Err(ConfigError::InvalidValue(
+            "BUZZ_APNS_KEY_ID must contain 1..=32 bytes".into(),
+        ));
+    }
+    let team_id = std::env::var("BUZZ_APNS_TEAM_ID").unwrap_or_else(|_| "NSPA4NVW2R".to_string());
+    if team_id.trim().is_empty() || team_id.len() > 32 {
+        return Err(ConfigError::InvalidValue(
+            "BUZZ_APNS_TEAM_ID must contain 1..=32 bytes".into(),
+        ));
+    }
+    let topic = std::env::var("BUZZ_APNS_TOPIC")
+        .unwrap_or_else(|_| "com.eitanmedical.buzz".to_string());
+    if topic.trim().is_empty() || topic.len() > 128 {
+        return Err(ConfigError::InvalidValue(
+            "BUZZ_APNS_TOPIC must contain 1..=128 bytes".into(),
+        ));
+    }
+    let production = parse_bool("BUZZ_APNS_PRODUCTION", true)?;
+    Ok(Some(DeviceApnsConfig {
+        key_path: std::path::PathBuf::from(key_path_raw),
+        key_id: key_id.trim().to_string(),
+        team_id: team_id.trim().to_string(),
+        topic: topic.trim().to_string(),
+        production,
+    }))
 }
 
 fn parse_bool(name: &str, default: bool) -> Result<bool, ConfigError> {
@@ -891,6 +952,7 @@ impl Config {
             Err(_) => 2_000,
         };
         let push_gateway_timeout = Duration::from_millis(push_gateway_timeout_millis);
+        let device_apns = device_apns_config_from_env()?;
 
         const MAX_POLICY_MARKDOWN_BYTES: usize = 256 * 1024;
         let read_policy_markdown = |name: &str| -> Result<Option<String>, ConfigError> {
@@ -1044,6 +1106,7 @@ impl Config {
             push_executor_key_id,
             push_gateway_delivery_url,
             push_gateway_timeout,
+            device_apns,
             join_policy,
             admin,
             web_dir,

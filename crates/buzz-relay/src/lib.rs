@@ -33,6 +33,8 @@ pub mod nip11;
 pub mod protocol;
 /// Durable NIP-PL matcher and delivery worker.
 pub mod push_runtime;
+/// Thin Eitan APNs delivery worker (kind:30351).
+pub mod device_apns;
 /// Axum router construction.
 pub mod router;
 /// Shared application state.
