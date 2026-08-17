@@ -12,6 +12,8 @@ pub mod channel;
 /// NIP-AE Agent Engrams — slug grammar, conversation key, d-tag derivation,
 /// body parse/serialize, envelope build/validate, head selection.
 pub mod engram;
+/// Thin device push recipient resolution (Eitan APNs path).
+pub mod device_push;
 /// Relay-side error types.
 pub mod error;
 /// Relay-side event wrapper with verification tracking.

@@ -16,6 +16,7 @@ use buzz_core::kind::{
     KIND_APPROVAL_DENY, KIND_APPROVAL_GRANT, KIND_AUTH, KIND_BOOKMARK_LIST, KIND_BOOKMARK_SET,
     KIND_CANVAS, KIND_CHANNEL_ADD_POLICY, KIND_CONTACT_LIST, KIND_DELETION, KIND_DM_ADD_MEMBER,
     KIND_DM_HIDE, KIND_DM_OPEN, KIND_EMOJI_LIST, KIND_EMOJI_SET, KIND_EVENT_REMINDER,
+    KIND_DEVICE_PUSH_ENDPOINT,
     KIND_FOLLOW_SET, KIND_FORUM_COMMENT, KIND_FORUM_POST, KIND_FORUM_VOTE, KIND_GIFT_WRAP,
     KIND_GIT_ISSUE, KIND_GIT_PATCH, KIND_GIT_PR_UPDATE, KIND_GIT_PULL_REQUEST,
     KIND_GIT_REPO_ANNOUNCEMENT, KIND_GIT_REPO_STATE, KIND_GIT_STATUS_CLOSED, KIND_GIT_STATUS_DRAFT,
@@ -331,7 +332,8 @@ fn required_scope_for_kind(kind: u32, event: &Event) -> Result<Scope, &'static s
         KIND_TEXT_NOTE | KIND_LONG_FORM => Ok(Scope::MessagesWrite),
         KIND_CONTACT_LIST | KIND_READ_STATE | KIND_USER_STATUS | KIND_AGENT_ENGRAM
         | KIND_EVENT_REMINDER | KIND_PERSONA | KIND_TEAM | KIND_MANAGED_AGENT
-        | KIND_PRIVATE_MANAGED_AGENT | KIND_TEAM_CATALOG | super::push_lease::KIND_PUSH_LEASE => {
+        | KIND_PRIVATE_MANAGED_AGENT | KIND_TEAM_CATALOG | super::push_lease::KIND_PUSH_LEASE
+        | KIND_DEVICE_PUSH_ENDPOINT => {
             Ok(Scope::UsersWrite)
         }
         // NIP-AM: agent turn metrics are agent-authored global events (encrypted to owner).
@@ -536,6 +538,7 @@ pub(crate) fn is_global_only_kind(kind: u32) -> bool {
             | KIND_AGENT_ENGRAM
             // NIP-ER event reminders are addressed by (pubkey, kind, d_tag); never channel-scoped.
             | KIND_EVENT_REMINDER
+            | KIND_DEVICE_PUSH_ENDPOINT
             // Agent profile (10100): user-owned replaceable, keyed by pubkey.
             | KIND_AGENT_PROFILE
             // Channel-add policy (10101): user-owned replaceable, keyed by pubkey.
@@ -2526,6 +2529,18 @@ async fn ingest_event_inner(
             .map_err(|e| IngestError::Rejected(format!("invalid: {e}")))?;
     }
 
+    if kind_u32 == KIND_DEVICE_PUSH_ENDPOINT {
+        buzz_core::device_push::validate_device_push_endpoint_content(&event.content)
+            .map_err(|e| IngestError::Rejected(format!("invalid: {e}")))?;
+        let installation_id = buzz_db::event::extract_d_tag(&event)
+            .ok_or_else(|| IngestError::Rejected("invalid: missing d tag".into()))?;
+        if installation_id.is_empty() || installation_id.len() > 64 {
+            return Err(IngestError::Rejected(
+                "invalid: installation id length".into(),
+            ));
+        }
+    }
+
     if kind_u32 == KIND_PERSONA {
         validate_persona_envelope(&event)
             .map_err(|e| IngestError::Rejected(format!("invalid: {e}")))?;
@@ -2945,6 +2960,16 @@ async fn ingest_event_inner(
             message: "duplicate:".into(),
         });
     }
+
+    if kind_u32 == KIND_DEVICE_PUSH_ENDPOINT {
+        if let Err(e) =
+            super::device_push_endpoint::accept_device_push_endpoint(tenant, state, &event).await
+        {
+            error!(event_id = %event_id_hex, "device push endpoint upsert failed: {e}");
+        }
+    }
+
+    crate::device_apns::enqueue_inbox_device_push(tenant, state, &event, channel_id).await;
 
     if crate::handlers::side_effects::is_side_effect_kind(kind_u32) {
         if let Err(e) =

@@ -113,6 +113,14 @@ pub const KIND_EVENT_REMINDER: u32 = 30300;
 /// dedicated push lease tables.
 pub const KIND_PUSH_LEASE: u32 = 30350;
 
+/// Thin device push endpoint (parameterized replaceable, author-only).
+///
+/// Eitan fork: plaintext APNs registration keyed by `(pubkey, kind, d_tag)`
+/// where `d` is a per-installation id. Content carries transport, token, and
+/// topic JSON — not NIP-PL / gateway encrypted leases. Relay upserts
+/// `device_push_endpoints` on ingest and sends APNs directly when configured.
+pub const KIND_DEVICE_PUSH_ENDPOINT: u32 = 30351;
+
 /// NIP-PMA: owner-encrypted private managed-agent aggregate.
 ///
 /// Addressed by `(owner pubkey, kind, agent pubkey)`. The signed outer tags
@@ -134,6 +142,7 @@ pub const KIND_PRIVATE_MANAGED_AGENT: u32 = 30179;
 pub const AUTHOR_ONLY_KINDS: &[u32] = &[
     KIND_EVENT_REMINDER,
     KIND_PUSH_LEASE,
+    KIND_DEVICE_PUSH_ENDPOINT,
     KIND_PRIVATE_MANAGED_AGENT,
 ];
 
@@ -658,6 +667,7 @@ pub const ALL_KINDS: &[u32] = &[
     KIND_CHANNEL_ADD_POLICY,
     KIND_AGENT_ENGRAM,
     KIND_EVENT_REMINDER,
+    KIND_DEVICE_PUSH_ENDPOINT,
     KIND_PERSONA,
     KIND_TEAM,
     KIND_MANAGED_AGENT,
@@ -867,6 +877,7 @@ const _: () = assert!(is_parameterized_replaceable(KIND_TEAM_CATALOG)); // 30178
 const _: () = assert!(is_parameterized_replaceable(KIND_PRIVATE_MANAGED_AGENT)); // 30179 ∈ 30000–39999
 const _: () = assert!(is_parameterized_replaceable(KIND_WORKFLOW_DEF)); // 30620 ∈ 30000–39999
 const _: () = assert!(is_parameterized_replaceable(KIND_EVENT_REMINDER)); // 30300 ∈ 30000–39999
+const _: () = assert!(is_parameterized_replaceable(KIND_DEVICE_PUSH_ENDPOINT)); // 30351 ∈ 30000–39999
 const _: () = assert!(is_parameterized_replaceable(KIND_DM_VISIBILITY)); // 30622 ∈ 30000–39999
 const _: () = assert!(is_parameterized_replaceable(KIND_PROJECT)); // 30621 ∈ 30000–39999
 const _: () = assert!(is_parameterized_replaceable(KIND_THREAD_SUMMARY)); // 39005 ∈ 30000–39999

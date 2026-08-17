@@ -710,12 +710,19 @@ async fn main() -> anyhow::Result<()> {
     // NIP-PL matcher and worker are enabled as one unit. Lease acceptance is
     // already disabled without the exact gateway URL, so discovery and runtime
     // cannot advertise or accumulate work for an undeliverable configuration.
-    if state.config.push_gateway_delivery_url.is_some() {
+        if state.config.push_gateway_delivery_url.is_some() {
         tokio::spawn(buzz_relay::push_runtime::run_matcher(Arc::clone(&state)));
         tokio::spawn(buzz_relay::push_runtime::run_delivery_worker(Arc::clone(
             &state,
         )));
         info!("NIP-PL push matcher and delivery worker started");
+    }
+
+    if state.config.device_apns.is_some() {
+        tokio::spawn(buzz_relay::device_apns::run_device_apns_worker(Arc::clone(
+            &state,
+        )));
+        info!("thin device APNs worker started");
     }
 
     // NIP-ER reminder scheduler — polls for due reminders and publishes them

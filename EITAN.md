@@ -130,6 +130,7 @@ session is kept — open the app yourself after the build.
 - **Default relay:** build-time `BUZZ_RELAY_URL=wss://buzz2.aviz.co.il` + `BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1` via `scripts/build-eitan-desktop.sh`.
 - **Desktop build:** unsigned macOS `.app` + updater `.tar.gz` from `eitan/medical` with Tauri auto-updater (not Block’s GitHub endpoint). Default rebuild does not emit or mount a DMG.
 - **Desktop updater:** public manifest at `https://updates.aviz.co.il/assets/desktop-updates/latest.json` (no Cloudflare Access; served from `BUZZ_WEB_DIR/assets/desktop-updates/` on the same tunnel); signing keys live outside the repo at `~/.atrium/eitan-buzz-tauri-updater.key` (mode 600) + `.pub`. Settings shows **Check for Updates** on the About/version row; desktop launch compares `latest.json` and prompts when behind. If the updater plugin is missing, the Check button shows `install-eitan-buzz.sh` — never GitHub releases.
+- **Mobile inbox notifications:** local OS banners while the Flutter app is alive (iOS + Android) **and** iOS remote APNs when locked/backgrounded via thin kind:30351 device push endpoints + relay-side APNs (not NIP-PL gateway). Android killed-app FCM is a follow-up. Relay APNs requires env vars in `~/.buzz/relay.env` (`BUZZ_APNS_KEY_PATH`, `BUZZ_APNS_KEY_ID`, optional `BUZZ_APNS_TEAM_ID`, `BUZZ_APNS_TOPIC`, `BUZZ_APNS_PRODUCTION`) — do not commit keys.
 
 ---
 
