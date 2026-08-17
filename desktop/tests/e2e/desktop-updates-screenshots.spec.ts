@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { waitForAnimations } from "../helpers/animations";
 import { installMockBridge } from "../helpers/bridge";
@@ -69,10 +69,61 @@ test("Check for Updates still shows the Eitan install command when the plugin is
     .getByRole("button", { name: "Check for Updates" })
     .click();
 
-  await expect(page.getByTestId("eitan-install-command")).toContainText(
+  const dialog = page.getByTestId("check-for-updates-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("eitan-install-command")).toContainText(
     "curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.sh | bash",
   );
   await expect(page.getByTestId("settings-panel-updates")).not.toContainText(
     "GitHub",
   );
+});
+
+async function emitCheckForUpdatesMenu(page: Page) {
+  await page.evaluate(async () => {
+    await window.__BUZZ_E2E_EMIT_TAURI_EVENT__?.("check-for-updates", null);
+  });
+}
+
+test("Check for Updates menu shows an up-to-date dialog when versions match", async ({
+  page,
+}) => {
+  await installMockBridge(page);
+  await page.goto("/");
+  await expect(page.getByTestId("app-sidebar")).toBeVisible();
+  await expect(page.getByTestId("launch-update-prompt")).toHaveCount(0);
+
+  await emitCheckForUpdatesMenu(page);
+
+  const dialog = page.getByTestId("check-for-updates-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    "You're on the latest version (v0.0.0-e2e)",
+  );
+  await expect(dialog.getByRole("button", { name: "OK" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Update Now" })).toHaveCount(
+    0,
+  );
+
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Check for Updates menu shows Update available when published is newer", async ({
+  page,
+}) => {
+  await installMockBridge(page, {
+    updateAvailable: true,
+    updateVersion: "0.7.2",
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("app-sidebar")).toBeVisible();
+
+  await emitCheckForUpdatesMenu(page);
+
+  const dialog = page.getByTestId("check-for-updates-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Update available");
+  await expect(dialog).toContainText("0.7.2");
+  await expect(dialog.getByRole("button", { name: "Later" })).toBeVisible();
 });

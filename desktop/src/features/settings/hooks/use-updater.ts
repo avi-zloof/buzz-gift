@@ -75,7 +75,9 @@ export function useUpdater() {
   const manualResultRequestedRef = useRef(false);
   const [publishedVersion, setPublishedVersion] = useState<string | null>(null);
   const [currentVersion, setCurrentVersion] = useState<string | null>(null);
+  const [detectedVersion, setDetectedVersion] = useState<string | null>(null);
   const [launchPromptDismissed, setLaunchPromptDismissed] = useState(false);
+  const [manualCheckOpen, setManualCheckOpen] = useState(false);
 
   const setStatus = useCallback((nextStatus: UpdateStatus) => {
     statusRef.current = nextStatus;
@@ -174,6 +176,7 @@ export function useUpdater() {
           // let a click reach an un-updatable install.
           const autoUpdateOk = await isAutoUpdateSupported();
           updateRef.current = update;
+          setDetectedVersion(update.version);
           if (autoUpdateOk) {
             setStatus({ state: "available", version: update.version });
             void downloadUpdate();
@@ -215,6 +218,15 @@ export function useUpdater() {
   );
 
   const checkForUpdate = useCallback(async () => {
+    if (isWebClient()) {
+      return;
+    }
+    setManualCheckOpen(true);
+    try {
+      setCurrentVersion(await getVersion());
+    } catch (error) {
+      console.warn("manual update check could not read app version", error);
+    }
     await runUpdateCheck({ background: false });
   }, [runUpdateCheck]);
 
@@ -223,6 +235,11 @@ export function useUpdater() {
   }, [runUpdateCheck]);
 
   const dismissLaunchPrompt = useCallback(() => {
+    setLaunchPromptDismissed(true);
+  }, []);
+
+  const dismissManualCheck = useCallback(() => {
+    setManualCheckOpen(false);
     setLaunchPromptDismissed(true);
   }, []);
 
@@ -294,8 +311,12 @@ export function useUpdater() {
   return {
     status,
     checkForUpdate,
+    currentVersion,
+    detectedVersion,
     dismissLaunchPrompt,
+    dismissManualCheck,
     installAndRelaunch,
     launchPrompt,
+    manualCheckOpen,
   };
 }
