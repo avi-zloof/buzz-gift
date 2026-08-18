@@ -37,6 +37,7 @@ import { CHANNEL_MESSAGE_EVENT_KINDS } from "@/shared/constants/kinds";
 import { useStableMap, useStableSet } from "@/shared/hooks/useStableReference";
 import { normalizeRelayUrl } from "@/features/profile/lib/selfProfileStorage";
 import { DM_NOTIFIABLE_EVENT_KINDS } from "./isDmNotifiableKind";
+import { useKnownAgentPubkeys } from "@/features/agents/useKnownAgentPubkeys";
 import {
   activityScopeKey,
   addThreadActivityItems,
@@ -559,8 +560,11 @@ export function useUnreadChannels(
     [normalizedPubkey],
   );
 
+  const knownAgentPubkeys = useKnownAgentPubkeys();
+
   useLiveChannelUpdates(channels, activeChannelId, {
     ...liveUpdateOptions,
+    knownAgentPubkeys,
     onChannelMessage: handleChannelMessage,
     onThreadReplyNotification: handleThreadReplyNotification,
     onSelfChannelMessage: handleSelfChannelMessage,

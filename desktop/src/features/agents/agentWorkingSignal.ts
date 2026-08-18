@@ -49,6 +49,13 @@ export type WorkingChannelSummary = ActiveChannelTurnSummary & {
   source: Exclude<AgentWorkingSource, "none">;
 };
 
+export const BOT_TYPING_TTL_MS = 8_000;
+
+type BotTypingEntry = {
+  firstSeenAt: number;
+  expiresAt: number;
+};
+
 const IDLE_STATE: AgentWorkingState = {
   working: false,
   source: "none",
@@ -56,10 +63,11 @@ const IDLE_STATE: AgentWorkingState = {
 };
 
 // ── Typing registry (fallback input) ────────────────────────────────────────
-// channelId → (normalized agent pubkey → first-seen ms). Fed by
-// reportChannelBotTyping from the channel typing hooks; entries follow the
-// typing TTL because the hooks re-report whenever their entries change.
-const typingByChannel = new Map<string, Map<string, number>>();
+// channelId → (normalized agent pubkey → BotTypingEntry). Fed by
+// recordBotTypingActivity from live channel updates and reportChannelBotTyping
+// from channel typing hooks.
+const typingByChannel = new Map<string, Map<string, BotTypingEntry>>();
+let pruneTimer: ReturnType<typeof setInterval> | null = null;
 
 const listeners = new Set<() => void>();
 let unsubscribeTurns: (() => void) | null = null;
@@ -83,6 +91,35 @@ function notify() {
   }
 }
 
+function ensurePruneInterval() {
+  if (pruneTimer !== null || typingByChannel.size === 0) {
+    return;
+  }
+  pruneTimer = setInterval(() => {
+    const now = Date.now();
+    let changed = false;
+    for (const [channelId, entries] of typingByChannel) {
+      for (const [key, entry] of entries) {
+        if (entry.expiresAt <= now) {
+          entries.delete(key);
+          changed = true;
+        }
+      }
+      if (entries.size === 0) {
+        typingByChannel.delete(channelId);
+        changed = true;
+      }
+    }
+    if (typingByChannel.size === 0 && pruneTimer !== null) {
+      clearInterval(pruneTimer);
+      pruneTimer = null;
+    }
+    if (changed) {
+      notify();
+    }
+  }, 1000);
+}
+
 export function subscribeAgentWorkingSignal(listener: () => void) {
   listeners.add(listener);
   if (listeners.size === 1) {
@@ -99,6 +136,60 @@ export function subscribeAgentWorkingSignal(listener: () => void) {
 }
 
 /**
+ * Record a bot typing event on a channel (from a live typing indicator).
+ * Automatically expires after BOT_TYPING_TTL_MS unless renewed.
+ */
+export function recordBotTypingActivity(
+  channelId: string,
+  pubkey: string,
+  eventTimestampMs?: number,
+) {
+  const key = normalizePubkey(pubkey);
+  const now = Date.now();
+  let current = typingByChannel.get(channelId);
+  if (!current) {
+    current = new Map<string, BotTypingEntry>();
+    typingByChannel.set(channelId, current);
+  }
+  const existing = current.get(key);
+  const firstSeenAt =
+    existing?.firstSeenAt ??
+    (eventTimestampMs &&
+    eventTimestampMs <= now &&
+    eventTimestampMs > now - BOT_TYPING_TTL_MS
+      ? eventTimestampMs
+      : now);
+  const expiresAt = now + BOT_TYPING_TTL_MS;
+
+  current.set(key, { firstSeenAt, expiresAt });
+  ensurePruneInterval();
+  notify();
+}
+
+/**
+ * Clear bot typing activity on a channel (e.g. when completion message arrives).
+ */
+export function clearBotTypingActivity(channelId: string, pubkey?: string) {
+  if (!pubkey) {
+    if (typingByChannel.delete(channelId)) {
+      notify();
+    }
+    return;
+  }
+  const key = normalizePubkey(pubkey);
+  const current = typingByChannel.get(channelId);
+  if (!current) {
+    return;
+  }
+  if (current.delete(key)) {
+    if (current.size === 0) {
+      typingByChannel.delete(channelId);
+    }
+    notify();
+  }
+}
+
+/**
  * Mirror the current bot typing pubkeys for a channel into the signal.
  * Call with the full current set (empty array clears the channel). First-seen
  * timestamps are preserved across re-reports so elapsed anchors stay stable.
@@ -108,11 +199,16 @@ export function reportChannelBotTyping(
   pubkeys: readonly string[],
 ) {
   const current = typingByChannel.get(channelId);
-  const next = new Map<string, number>();
+  const next = new Map<string, BotTypingEntry>();
   const now = Date.now();
+  const expiresAt = now + BOT_TYPING_TTL_MS;
   for (const pubkey of pubkeys) {
     const key = normalizePubkey(pubkey);
-    next.set(key, current?.get(key) ?? now);
+    const existing = current?.get(key);
+    next.set(key, {
+      firstSeenAt: existing?.firstSeenAt ?? now,
+      expiresAt,
+    });
   }
 
   const unchanged =
@@ -126,6 +222,7 @@ export function reportChannelBotTyping(
     typingByChannel.delete(channelId);
   } else {
     typingByChannel.set(channelId, next);
+    ensurePruneInterval();
   }
   notify();
 }
@@ -148,11 +245,11 @@ function computeAgentWorkingState(
     if (observerChannelIds.has(typingChannelId)) {
       continue;
     }
-    const since = entries.get(key);
-    if (since !== undefined) {
+    const entry = entries.get(key);
+    if (entry !== undefined) {
       channels.push({
         channelId: typingChannelId,
-        anchorAt: since,
+        anchorAt: entry.firstSeenAt,
         source: "typing",
       });
     }
@@ -239,9 +336,9 @@ export function getWorkingChannels(): WorkingChannelSummary[] {
     }
 
     let anchorAt = Number.POSITIVE_INFINITY;
-    for (const since of entries.values()) {
-      if (since < anchorAt) {
-        anchorAt = since;
+    for (const entry of entries.values()) {
+      if (entry.firstSeenAt < anchorAt) {
+        anchorAt = entry.firstSeenAt;
       }
     }
     byChannel.set(channelId, {
@@ -327,6 +424,10 @@ export function useChannelWorkingAgentPubkeys(
 
 /** Community-switch reset (see resetCommunityState in useCommunityInit). */
 export function resetAgentWorkingSignal() {
+  if (pruneTimer !== null) {
+    clearInterval(pruneTimer);
+    pruneTimer = null;
+  }
   typingByChannel.clear();
   invalidateCaches();
   for (const listener of listeners) {

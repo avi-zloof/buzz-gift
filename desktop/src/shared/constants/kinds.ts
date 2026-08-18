@@ -101,6 +101,7 @@ export const CHANNEL_EVENT_KINDS = [
   KIND_HUDDLE_PARTICIPANT_JOINED, // 48101 — huddle lifecycle overlay
   KIND_HUDDLE_PARTICIPANT_LEFT, // 48102 — huddle lifecycle overlay
   KIND_HUDDLE_ENDED, // 48103 — huddle lifecycle overlay
+  KIND_TYPING_INDICATOR, // 20002 — typing indicators
 ] as const;
 
 // Auxiliary (non-row) timeline kinds: events that overlay onto or hide an

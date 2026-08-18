@@ -56,6 +56,11 @@ export function useChannelActivityTyping({
       }),
     [channelMembers, managedAgents, relayAgents],
   );
+  const candidateAgentPubkeys = React.useMemo(
+    () =>
+      new Set(agentCandidates.map((agent) => normalizePubkey(agent.pubkey))),
+    [agentCandidates],
+  );
   const channelAgentSessionAgents = React.useMemo(
     () =>
       getChannelAgentSessionAgents({
@@ -66,23 +71,16 @@ export function useChannelActivityTyping({
       }),
     [activeChannel, activeChannelId, agentCandidates, channelMembers],
   );
-  const channelAgentPubkeys = React.useMemo(
-    () =>
-      new Set(
-        channelAgentSessionAgents.map((agent) => normalizePubkey(agent.pubkey)),
-      ),
-    [channelAgentSessionAgents],
-  );
   const threadTypingPubkeys = React.useMemo(
     () =>
       typingEntries
         .filter(
           (entry) =>
             entry.threadHeadId === openThreadHeadId &&
-            !channelAgentPubkeys.has(normalizePubkey(entry.pubkey)),
+            !candidateAgentPubkeys.has(normalizePubkey(entry.pubkey)),
         )
         .map((entry) => entry.pubkey),
-    [channelAgentPubkeys, openThreadHeadId, typingEntries],
+    [candidateAgentPubkeys, openThreadHeadId, typingEntries],
   );
   const { botTypingEntries, humanTypingPubkeys } = React.useMemo<{
     botTypingEntries: TypingIndicatorEntry[];
@@ -91,14 +89,14 @@ export function useChannelActivityTyping({
     const botTypingEntries: TypingIndicatorEntry[] = [];
     const humanTypingPubkeys: string[] = [];
     for (const entry of typingEntries) {
-      if (channelAgentPubkeys.has(normalizePubkey(entry.pubkey))) {
+      if (candidateAgentPubkeys.has(normalizePubkey(entry.pubkey))) {
         botTypingEntries.push(entry);
       } else if (entry.threadHeadId === null) {
         humanTypingPubkeys.push(entry.pubkey);
       }
     }
     return { botTypingEntries, humanTypingPubkeys };
-  }, [channelAgentPubkeys, typingEntries]);
+  }, [candidateAgentPubkeys, typingEntries]);
 
   // Mirror bot typing into the unified working signal so surfaces that read
   // agentWorkingSignal (sidebar badges, activity panel, composer bar) get the

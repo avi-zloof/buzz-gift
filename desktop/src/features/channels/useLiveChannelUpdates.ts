@@ -13,7 +13,15 @@ import { relayClient } from "@/shared/api/relayClient";
 import {
   CHANNEL_EVENT_KINDS,
   CHANNEL_MESSAGE_EVENT_KINDS,
+  KIND_STREAM_MESSAGE,
+  KIND_STREAM_MESSAGE_DIFF,
+  KIND_TYPING_INDICATOR,
 } from "@/shared/constants/kinds";
+import { normalizePubkey } from "@/shared/lib/pubkey";
+import {
+  clearBotTypingActivity,
+  recordBotTypingActivity,
+} from "@/features/agents/agentWorkingSignal";
 import type { Channel, RelayEvent } from "@/shared/api/types";
 import {
   createTrailingDebounce,
@@ -25,6 +33,7 @@ import { refreshChannelsWhenIdle } from "./refreshChannelsWhenIdle";
 
 export type UseLiveChannelUpdatesOptions = {
   currentPubkey?: string;
+  knownAgentPubkeys?: ReadonlySet<string>;
   /**
    * When true, DM notifications also fire for the channel the user is
    * currently viewing (normally suppressed).
@@ -232,6 +241,24 @@ export function useLiveChannelUpdates(
     const channelId = getChannelIdFromTags(event.tags);
     if (!channelId) {
       return;
+    }
+
+    if (event.kind === KIND_TYPING_INDICATOR) {
+      const pubkey = normalizePubkey(event.pubkey);
+      if (
+        options.knownAgentPubkeys === undefined ||
+        options.knownAgentPubkeys.has(pubkey)
+      ) {
+        recordBotTypingActivity(channelId, pubkey, event.created_at * 1000);
+      }
+      return;
+    }
+
+    if (
+      event.kind === KIND_STREAM_MESSAGE ||
+      event.kind === KIND_STREAM_MESSAGE_DIFF
+    ) {
+      clearBotTypingActivity(channelId, normalizePubkey(event.pubkey));
     }
 
     if (!liveChannelIds.has(channelId)) {

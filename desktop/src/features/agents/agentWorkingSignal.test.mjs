@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
 import {
+  clearBotTypingActivity,
   getAgentWorkingState,
   getWorkingAgentPubkeysForChannel,
   getWorkingChannels,
+  recordBotTypingActivity,
   reportChannelBotTyping,
   resetAgentWorkingSignal,
   subscribeAgentWorkingSignal,
@@ -224,5 +226,48 @@ describe("subscription and caching", () => {
     reportChannelBotTyping("chan-1", [AGENT]);
     resetAgentWorkingSignal();
     assert.equal(getAgentWorkingState(AGENT, "chan-1").working, false);
+  });
+});
+
+describe("recordBotTypingActivity and clearBotTypingActivity", () => {
+  it("records bot typing and marks agent as working", () => {
+    recordBotTypingActivity("chan-1", AGENT);
+    const state = getAgentWorkingState(AGENT, "chan-1");
+    assert.equal(state.working, true);
+    assert.equal(state.source, "typing");
+    assert.equal(state.channels.length, 1);
+    assert.equal(state.channels[0].channelId, "chan-1");
+
+    const channels = getWorkingChannels();
+    assert.equal(channels.length, 1);
+    assert.equal(channels[0].channelId, "chan-1");
+    assert.equal(channels[0].source, "typing");
+    assert.deepEqual(channels[0].agentPubkeys, [AGENT]);
+  });
+
+  it("clears bot typing on clearBotTypingActivity for specific pubkey", () => {
+    recordBotTypingActivity("chan-1", AGENT);
+    recordBotTypingActivity("chan-1", AGENT_2);
+    clearBotTypingActivity("chan-1", AGENT);
+
+    const agent1State = getAgentWorkingState(AGENT, "chan-1");
+    assert.equal(agent1State.working, false);
+
+    const agent2State = getAgentWorkingState(AGENT_2, "chan-1");
+    assert.equal(agent2State.working, true);
+
+    const channels = getWorkingChannels();
+    assert.equal(channels.length, 1);
+    assert.deepEqual(channels[0].agentPubkeys, [AGENT_2]);
+  });
+
+  it("clears all bot typing on clearBotTypingActivity without pubkey", () => {
+    recordBotTypingActivity("chan-1", AGENT);
+    recordBotTypingActivity("chan-1", AGENT_2);
+    clearBotTypingActivity("chan-1");
+
+    assert.equal(getAgentWorkingState(AGENT, "chan-1").working, false);
+    assert.equal(getAgentWorkingState(AGENT_2, "chan-1").working, false);
+    assert.equal(getWorkingChannels().length, 0);
   });
 });
