@@ -8,24 +8,27 @@ import {
 import { useManagedAgentObserverBridge } from "@/features/agents/observerRelayStore";
 import { useUsersBatchQuery } from "@/features/profile/hooks";
 import { useIdentityQuery } from "@/shared/api/hooks";
-import type { ManagedAgent } from "@/shared/api/types";
+import type { ManagedAgent, RelayAgent } from "@/shared/api/types";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 
 type IngestionAgent = Pick<ManagedAgent, "pubkey" | "status">;
 
+export type IngestionRelayAgent =
+  | Pick<RelayAgent, "pubkey" | "respondTo" | "respondToAllowlist">
+  | string;
+
 /**
- * Combine locally managed agents with relay agents the current identity
- * declared-owns (NIP-OA `ownerPubkey == me`) into one ingestion list.
+ * Combine locally managed agents with relay agents that the current identity
+ * owns or is authorized to instruct (NIP-OA owner == me, respondTo == anyone,
+ * or respondTo == allowlist containing me) into one ingestion list.
  *
- * Managed agents keep their real status; owned relay agents that are not
+ * Managed agents keep their real status; authorized relay agents that are not
  * managed locally are treated as `deployed` so the observer subscription
- * starts and their frames decrypt. Registering non-owned agents would be
- * pointless — observer frames are `#p`-addressed to the owner, so frames for
- * agents we do not own never arrive on our subscription in the first place.
+ * starts and their frames decrypt.
  */
 export function combineObserverIngestionAgents(
   managedAgents: readonly IngestionAgent[],
-  relayAgentPubkeys: readonly string[],
+  relayAgents: readonly IngestionRelayAgent[],
   ownerByPubkey: ReadonlyMap<string, string>,
   currentPubkey: string | null | undefined,
 ): IngestionAgent[] {
@@ -41,18 +44,32 @@ export function combineObserverIngestionAgents(
     managed.map((agent) => normalizePubkey(agent.pubkey)),
   );
   const me = normalizePubkey(currentPubkey);
-  const owned: IngestionAgent[] = [];
-  for (const pubkey of relayAgentPubkeys) {
+  const authorized: IngestionAgent[] = [];
+  for (const item of relayAgents) {
+    const pubkey = typeof item === "string" ? item : item.pubkey;
     const key = normalizePubkey(pubkey);
     if (managedSet.has(key)) {
       continue;
     }
     const owner = ownerByPubkey.get(key);
-    if (owner && normalizePubkey(owner) === me) {
-      owned.push({ pubkey, status: "deployed" as const });
+    const isOwned = owner !== undefined && normalizePubkey(owner) === me;
+
+    let canInstruct = isOwned;
+    if (!canInstruct && typeof item !== "string") {
+      if (item.respondTo === "anyone") {
+        canInstruct = true;
+      } else if (item.respondTo === "allowlist" && item.respondToAllowlist) {
+        canInstruct = item.respondToAllowlist.some(
+          (p) => normalizePubkey(p) === me,
+        );
+      }
+    }
+
+    if (canInstruct) {
+      authorized.push({ pubkey, status: "deployed" as const });
     }
   }
-  return [...managed, ...owned];
+  return [...managed, ...authorized];
 }
 
 /**
@@ -81,9 +98,10 @@ export function useAgentObserverIngestion() {
   const managedAgents = managedAgentsQuery.data;
 
   const relayAgentsQuery = useRelayAgentsQuery();
+  const relayAgents = relayAgentsQuery.data ?? [];
   const relayAgentPubkeys = React.useMemo(
-    () => (relayAgentsQuery.data ?? []).map((agent) => agent.pubkey),
-    [relayAgentsQuery.data],
+    () => relayAgents.map((agent) => agent.pubkey),
+    [relayAgents],
   );
 
   const profilesQuery = useUsersBatchQuery(relayAgentPubkeys, {
@@ -105,11 +123,11 @@ export function useAgentObserverIngestion() {
     }
     return combineObserverIngestionAgents(
       managedAgents ?? [],
-      relayAgentPubkeys,
+      relayAgents,
       ownerByPubkey,
       currentPubkey,
     );
-  }, [currentPubkey, managedAgents, profiles, relayAgentPubkeys]);
+  }, [currentPubkey, managedAgents, profiles, relayAgents]);
 
   useManagedAgentObserverBridge(ingestionAgents);
   useActiveAgentTurnsBridge(ingestionAgents);

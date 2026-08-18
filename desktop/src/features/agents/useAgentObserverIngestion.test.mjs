@@ -76,6 +76,54 @@ describe("combineObserverIngestionAgents", () => {
     ]);
   });
 
+  it("adds allowlisted relay agents as deployed when current user is in allowlist", () => {
+    const result = combineObserverIngestionAgents(
+      [],
+      [
+        {
+          pubkey: AGENT_FOREIGN,
+          respondTo: "allowlist",
+          respondToAllowlist: [ME],
+        },
+      ],
+      new Map([[AGENT_FOREIGN, OTHER]]),
+      ME,
+    );
+    assert.deepEqual(result, [{ pubkey: AGENT_FOREIGN, status: "deployed" }]);
+  });
+
+  it("excludes allowlisted relay agents when current user is not in allowlist", () => {
+    const result = combineObserverIngestionAgents(
+      [],
+      [
+        {
+          pubkey: AGENT_FOREIGN,
+          respondTo: "allowlist",
+          respondToAllowlist: [OTHER],
+        },
+      ],
+      new Map([[AGENT_FOREIGN, OTHER]]),
+      ME,
+    );
+    assert.deepEqual(result, []);
+  });
+
+  it("adds relay agents with respondTo === 'anyone' as deployed", () => {
+    const result = combineObserverIngestionAgents(
+      [],
+      [
+        {
+          pubkey: AGENT_FOREIGN,
+          respondTo: "anyone",
+          respondToAllowlist: [],
+        },
+      ],
+      new Map([[AGENT_FOREIGN, OTHER]]),
+      ME,
+    );
+    assert.deepEqual(result, [{ pubkey: AGENT_FOREIGN, status: "deployed" }]);
+  });
+
   it("returns only managed agents when identity is not resolved yet", () => {
     const result = combineObserverIngestionAgents(
       [{ pubkey: AGENT_LOCAL, status: "running" }],

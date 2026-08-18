@@ -19,19 +19,19 @@ const AGENT_2 =
   "dcba4321dcba4321dcba4321dcba4321dcba4321dcba4321dcba4321dcba4321";
 
 describe("channelScopedBotTypingPubkeyKey", () => {
-  it("excludes thread-scoped typing entries", () => {
+  it("includes thread-scoped typing entries", () => {
     const key = channelScopedBotTypingPubkeyKey([
       { pubkey: AGENT, threadHeadId: "thread-1" },
     ]);
-    assert.equal(key, "");
+    assert.equal(key, AGENT);
   });
 
-  it("keeps channel-scoped entries and drops thread-scoped ones", () => {
+  it("unions channel-scoped entries and thread-scoped ones", () => {
     const key = channelScopedBotTypingPubkeyKey([
       { pubkey: AGENT, threadHeadId: "thread-1" },
       { pubkey: AGENT_2, threadHeadId: null },
     ]);
-    assert.equal(key, AGENT_2);
+    assert.equal(key, `${AGENT},${AGENT_2}`);
   });
 
   it("sorts and lowercases channel-scoped pubkeys", () => {
@@ -43,34 +43,35 @@ describe("channelScopedBotTypingPubkeyKey", () => {
   });
 });
 
-describe("thread-only bot typing regression", () => {
+describe("thread bot typing marks channel working", () => {
   beforeEach(() => {
     resetActiveAgentTurnsStore();
     resetAgentWorkingSignal();
   });
 
-  it("does not mark channel-level working", () => {
-    // The mirror effect reports only the channel-scoped key; thread-only
-    // typing produces an empty key, so nothing reaches the working signal.
+  it("marks channel-level working for thread-scoped bot typing", () => {
     const key = channelScopedBotTypingPubkeyKey([
       { pubkey: AGENT, threadHeadId: "thread-1" },
     ]);
     reportChannelBotTyping("chan-1", key ? key.split(",") : []);
 
-    assert.deepEqual(getWorkingAgentPubkeysForChannel("chan-1"), []);
+    assert.deepEqual(getWorkingAgentPubkeysForChannel("chan-1"), [AGENT]);
     const state = getAgentWorkingState(AGENT, "chan-1");
-    assert.equal(state.working, false);
-    assert.equal(state.source, "none");
+    assert.equal(state.working, true);
+    assert.equal(state.source, "typing");
   });
 
-  it("still marks channel-level working for channel-scoped typing", () => {
+  it("marks channel-level working for multiple typing bots", () => {
     const key = channelScopedBotTypingPubkeyKey([
       { pubkey: AGENT, threadHeadId: null },
       { pubkey: AGENT_2, threadHeadId: "thread-1" },
     ]);
     reportChannelBotTyping("chan-1", key ? key.split(",") : []);
 
-    assert.deepEqual(getWorkingAgentPubkeysForChannel("chan-1"), [AGENT]);
+    assert.deepEqual(getWorkingAgentPubkeysForChannel("chan-1"), [
+      AGENT,
+      AGENT_2,
+    ]);
     const state = getAgentWorkingState(AGENT, "chan-1");
     assert.equal(state.working, true);
     assert.equal(state.source, "typing");

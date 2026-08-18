@@ -16,19 +16,18 @@ import {
 } from "./useChannelAgentSessions";
 
 /**
- * Key of bot typing pubkeys that may mark the *channel* as working. Only
- * channel-scoped entries (`threadHeadId === null`) count — thread-only typing
- * must not light channel-level surfaces (composer bar, sidebar, profile);
- * thread surfaces apply their own `threadHeadId` filter.
+ * Key of bot typing pubkeys that mark the *channel* as working.
+ * Includes both channel-scoped and thread-scoped entries — an agent
+ * executing a turn in a thread is actively working in that channel.
  */
 export function channelScopedBotTypingPubkeyKey(
   entries: readonly Pick<TypingIndicatorEntry, "pubkey" | "threadHeadId">[],
 ): string {
-  return entries
-    .filter((entry) => entry.threadHeadId === null)
-    .map((entry) => entry.pubkey.toLowerCase())
-    .sort()
-    .join(",");
+  const pubkeys = new Set<string>();
+  for (const entry of entries) {
+    pubkeys.add(entry.pubkey.toLowerCase());
+  }
+  return [...pubkeys].sort().join(",");
 }
 
 export function useChannelActivityTyping({
