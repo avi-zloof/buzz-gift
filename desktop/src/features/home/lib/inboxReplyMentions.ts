@@ -18,18 +18,19 @@ export function buildInboxReplyMentionPubkeys({
   channel: Channel;
   senderPubkey: string;
   explicitMentionPubkeys?: string[];
-  parentEventId: string;
+  parentEventId?: string | null;
   channelMessages: RelayEvent[];
   threadEvents: RelayEvent[];
   isAgentPubkey: (pubkey: string) => boolean;
 }): string[] {
   const events = [...channelMessages, ...threadEvents];
-  const rootEventId = resolveReplyRootId(parentEventId, events);
-  const withThreadAgents = mentionPubkeysWithThreadAgents(
-    explicitMentionPubkeys,
-    events,
-    rootEventId,
-    isAgentPubkey,
-  );
+  const withThreadAgents = parentEventId
+    ? mentionPubkeysWithThreadAgents(
+        explicitMentionPubkeys,
+        events,
+        resolveReplyRootId(parentEventId, events),
+        isAgentPubkey,
+      )
+    : (explicitMentionPubkeys ?? []);
   return messageMentionPubkeys(channel, senderPubkey, withThreadAgents);
 }

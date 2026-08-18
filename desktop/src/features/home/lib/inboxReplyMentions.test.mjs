@@ -119,3 +119,17 @@ test("inbox reply keeps explicit @ mentions alongside thread agents", () => {
 
   assert.deepEqual(pubkeys.sort(), [AGENT, PEER].sort());
 });
+
+test("inbox DM reply without a parent still p-tags the peer", () => {
+  const pubkeys = buildInboxReplyMentionPubkeys({
+    channel: dmChannel(),
+    senderPubkey: SENDER,
+    explicitMentionPubkeys: [],
+    parentEventId: null,
+    channelMessages: [],
+    threadEvents: [],
+    isAgentPubkey,
+  });
+
+  assert.deepEqual(pubkeys, [PEER]);
+});
