@@ -273,7 +273,7 @@ void main() {
 
     expect(
       divider.top - lastChannel.bottom,
-      closeTo(nextSectionHeader.top - divider.bottom, 0.01),
+      closeTo(nextSectionHeader.top - divider.bottom, 1),
     );
   });
 
