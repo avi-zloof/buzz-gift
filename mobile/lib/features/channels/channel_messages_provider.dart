@@ -236,30 +236,13 @@ class ChannelMessagesNotifier extends Notifier<AsyncValue<List<NostrEvent>>> {
     final isTimelineRow = EventKind.channelTimelineContentKinds.contains(
       event.kind,
     );
-    final thread = isTimelineRow ? event.threadReference : null;
-    if (thread?.parentId != null) {
-      final rootId = thread?.rootId;
-      if (rootId != null) {
-        ref.invalidate(
-          threadRepliesProvider(
-            ThreadRepliesArgs(channelId: channelId, rootId: rootId),
-          ),
-        );
-      }
-      final parentId = thread?.parentId;
-      if (parentId != null && parentId != rootId) {
-        ref.invalidate(
-          threadRepliesProvider(
-            ThreadRepliesArgs(channelId: channelId, rootId: parentId),
-          ),
-        );
-      }
-      // Replies are kept in the store rather than dropped here, matching
-      // desktop: the main timeline filters them out at render
-      // (`buildMainTimelineEntries`), and their parent's "N replies" row needs
-      // them as the local half of the summary merge when the relay's
-      // best-effort recount is delayed, lost, or older than this reply.
-    }
+    // Replies are kept in the store rather than dropped here, matching
+    // desktop: the main timeline filters them out at render
+    // (`buildMainTimelineEntries`), and their parent's "N replies" row needs
+    // them as the local half of the summary merge when the relay's
+    // best-effort recount is delayed, lost, or older than this reply.
+    // Open threads receive live replies via [threadRepliesProvider]'s direct
+    // subscription — invalidating it here would dispose that listener mid-batch.
     // Thread summaries are neither a timeline row nor an aux event, but they are
     // how the root's "N replies" row learns a reply landed — a reply itself
     // never reaches the main timeline. Dropping them here meant the count only
