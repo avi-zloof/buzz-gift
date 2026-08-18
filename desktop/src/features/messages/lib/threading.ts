@@ -17,6 +17,10 @@ export function isBroadcastReply(tags: string[][]): boolean {
   return tags.some((tag) => tag[0] === "broadcast" && tag[1] === "1");
 }
 
+export function isAgentRelayEvent(event: RelayEvent): boolean {
+  return event.tags?.some((tag) => tag[0] === "auth") ?? false;
+}
+
 export function isThreadReply(tags: string[][]): boolean {
   const ref = getThreadReference(tags);
   return ref.parentId !== null && !isBroadcastReply(tags);
@@ -171,7 +175,8 @@ function eventBelongsToThread(event: RelayEvent, rootEventId: string): boolean {
 
 /**
  * Agent pubkeys that already participate in a thread — authors of thread
- * messages who are agents, and agent pubkeys already p-tagged in that thread.
+ * messages who are agents (via isAgentPubkey or an `auth` relay event tag),
+ * and agent pubkeys already p-tagged in that thread.
  *
  * Used so a reply without a visible `@` still p-tags those agents and wakes
  * mention-filtered subscriptions (ACP). Does not include humans.
@@ -185,10 +190,45 @@ export function collectParticipatingAgentPubkeys(
     return [];
   }
 
+  const threadEvents = events.filter((event) =>
+    eventBelongsToThread(event, rootEventId),
+  );
+
+  const knownAgentPubkeys = new Set<string>();
+
+  for (const event of threadEvents) {
+    if (isAgentRelayEvent(event)) {
+      const normalized = event.pubkey?.trim().toLowerCase();
+      if (normalized) {
+        knownAgentPubkeys.add(normalized);
+      }
+    } else if (event.pubkey) {
+      const normalized = event.pubkey.trim().toLowerCase();
+      if (
+        normalized &&
+        (isAgentPubkey(normalized) || isAgentPubkey(event.pubkey))
+      ) {
+        knownAgentPubkeys.add(normalized);
+      }
+    }
+
+    for (const tag of event.tags ?? []) {
+      if (tag[0] === "p" && tag[1]) {
+        const normalized = tag[1].trim().toLowerCase();
+        if (
+          normalized &&
+          (isAgentPubkey(normalized) || isAgentPubkey(tag[1]))
+        ) {
+          knownAgentPubkeys.add(normalized);
+        }
+      }
+    }
+  }
+
   const seen = new Set<string>();
   const result: string[] = [];
 
-  const addIfAgent = (pubkey: string | undefined) => {
+  const addIfAgent = (pubkey: string | undefined, isAuthAgent = false) => {
     if (!pubkey) {
       return;
     }
@@ -196,19 +236,21 @@ export function collectParticipatingAgentPubkeys(
     if (!normalized || seen.has(normalized)) {
       return;
     }
-    if (!isAgentPubkey(normalized) && !isAgentPubkey(pubkey)) {
+    if (
+      !isAuthAgent &&
+      !knownAgentPubkeys.has(normalized) &&
+      !isAgentPubkey(normalized) &&
+      !isAgentPubkey(pubkey)
+    ) {
       return;
     }
     seen.add(normalized);
     result.push(normalized);
   };
 
-  for (const event of events) {
-    if (!eventBelongsToThread(event, rootEventId)) {
-      continue;
-    }
-    addIfAgent(event.pubkey);
-    for (const tag of event.tags) {
+  for (const event of threadEvents) {
+    addIfAgent(event.pubkey, isAgentRelayEvent(event));
+    for (const tag of event.tags ?? []) {
       if (tag[0] === "p") {
         addIfAgent(tag[1]);
       }

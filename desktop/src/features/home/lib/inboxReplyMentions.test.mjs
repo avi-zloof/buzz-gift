@@ -28,8 +28,18 @@ function dmChannel() {
   };
 }
 
-function threadEvent({ id, pubkey, parentId, rootId, mentionPubkeys = [] }) {
+function threadEvent({
+  id,
+  pubkey,
+  parentId,
+  rootId,
+  mentionPubkeys = [],
+  authPubkey,
+}) {
   const tags = [["h", "channel-1"]];
+  if (authPubkey) {
+    tags.push(["auth", authPubkey]);
+  }
   if (parentId) {
     tags.push(["e", parentId, "", "reply"]);
   }
@@ -132,4 +142,37 @@ test("inbox DM reply without a parent still p-tags the peer", () => {
   });
 
   assert.deepEqual(pubkeys, [PEER]);
+});
+
+test("inbox reply tags unresolved remote agent using auth tag from thread event", () => {
+  const UNRESOLVED_AGENT = "ee".repeat(32);
+  const OWNER = "ff".repeat(32);
+
+  const root = threadEvent({
+    id: "root1",
+    pubkey: HUMAN,
+    parentId: null,
+    rootId: null,
+    mentionPubkeys: [UNRESOLVED_AGENT],
+  });
+  const reply = threadEvent({
+    id: "reply1",
+    pubkey: UNRESOLVED_AGENT,
+    parentId: "root1",
+    rootId: "root1",
+    authPubkey: OWNER,
+  });
+
+  // isAgentPubkey returns false for UNRESOLVED_AGENT
+  const pubkeys = buildInboxReplyMentionPubkeys({
+    channel: streamChannel(),
+    senderPubkey: HUMAN,
+    explicitMentionPubkeys: [],
+    parentEventId: "reply1",
+    channelMessages: [root],
+    threadEvents: [reply],
+    isAgentPubkey: (pk) => pk === AGENT,
+  });
+
+  assert.deepEqual(pubkeys, [UNRESOLVED_AGENT]);
 });
