@@ -109,3 +109,13 @@ String formatMessageTime(int unixSeconds) {
   ).toLocal();
   return _messageTimeFormat.format(date);
 }
+
+/// Formats elapsed seconds for live agent working timers, e.g. "12s" or "1m 24s".
+String formatElapsedTimer(int elapsedSeconds) {
+  if (elapsedSeconds < 60) {
+    return '${elapsedSeconds < 0 ? 0 : elapsedSeconds}s';
+  }
+  final minutes = elapsedSeconds ~/ 60;
+  final remainingSec = elapsedSeconds % 60;
+  return '${minutes}m ${remainingSec}s';
+}

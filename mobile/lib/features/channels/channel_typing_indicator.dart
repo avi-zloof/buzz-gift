@@ -2,32 +2,76 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../shared/mentions/agent_identity_provider.dart';
 import '../../shared/theme/theme.dart';
-import '../../shared/utils/string_utils.dart';
 import '../profile/user_cache_provider.dart';
 import 'channel_typing_provider.dart';
+import 'date_formatters.dart';
 import 'small_avatar.dart';
 
 /// Composer-adjacent status for people currently typing in a channel or thread.
-class ChannelTypingIndicator extends ConsumerWidget {
+class ChannelTypingIndicator extends HookConsumerWidget {
   final List<TypingEntry> entries;
 
   const ChannelTypingIndicator({super.key, required this.entries});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ticker = useAnimationController(duration: const Duration(seconds: 1));
+    useEffect(() {
+      ticker.repeat();
+      return ticker.stop;
+    }, [ticker]);
+
     final userCache = ref.watch(userCacheProvider);
-    final names = entries.map((entry) {
-      final profile =
-          userCache[entry.pubkey.toLowerCase()] ??
-          ref.read(userCacheProvider.notifier).get(entry.pubkey.toLowerCase());
-      return profile?.label ?? shortPubkey(entry.pubkey);
+    final knownAgents = ref.watch(knownAgentPubkeysProvider);
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    final botEntries = entries.where((e) {
+      final pk = e.pubkey.toLowerCase();
+      return knownAgents.contains(pk) || userCache[pk]?.isAgent == true;
     }).toList();
-    final text = switch (names.length) {
-      1 => '${names[0]} is typing…',
-      2 => '${names[0]} and ${names[1]} are typing…',
-      _ => '${names[0]} and ${names.length - 1} others are typing…',
-    };
+
+    String text;
+    if (botEntries.isNotEmpty) {
+      final names = botEntries.map((entry) {
+        final profile =
+            userCache[entry.pubkey.toLowerCase()] ??
+            ref
+                .read(userCacheProvider.notifier)
+                .get(entry.pubkey.toLowerCase());
+        return profile?.label ?? shortPubkey(entry.pubkey);
+      }).toList();
+
+      final earliest = botEntries
+          .map(
+            (e) => e.firstSeenAtMs > 0 ? e.firstSeenAtMs : e.expiresAtMs - 8000,
+          )
+          .reduce((a, b) => a < b ? a : b);
+      final elapsedSec = ((now - earliest) ~/ 1000).clamp(0, 86400);
+      final elapsedStr = formatElapsedTimer(elapsedSec);
+
+      text = switch (names.length) {
+        1 => '${names[0]} is working… ($elapsedStr)',
+        2 => '${names[0]} and ${names[1]} are working… ($elapsedStr)',
+        _ =>
+          '${names[0]} and ${names.length - 1} others are working… ($elapsedStr)',
+      };
+    } else {
+      final names = entries.map((entry) {
+        final profile =
+            userCache[entry.pubkey.toLowerCase()] ??
+            ref
+                .read(userCacheProvider.notifier)
+                .get(entry.pubkey.toLowerCase());
+        return profile?.label ?? shortPubkey(entry.pubkey);
+      }).toList();
+      text = switch (names.length) {
+        1 => '${names[0]} is typing…',
+        2 => '${names[0]} and ${names[1]} are typing…',
+        _ => '${names[0]} and ${names.length - 1} others are typing…',
+      };
+    }
     final visibleEntries = entries.take(3).toList();
     final avatarCount = visibleEntries.length;
 

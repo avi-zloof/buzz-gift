@@ -1,6 +1,5 @@
 import 'package:buzz/features/activity/feed_item.dart';
 import 'package:buzz/features/activity/inbox_notification_eligibility.dart';
-import 'package:buzz/features/activity/inbox_item.dart';
 import 'package:buzz/shared/deeplink/deep_link.dart';
 import 'package:flutter_test/flutter_test.dart';
 

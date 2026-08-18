@@ -11,11 +11,13 @@ class TypingEntry {
   final String pubkey;
   final String? threadHeadId;
   final int expiresAtMs;
+  final int firstSeenAtMs;
 
   const TypingEntry({
     required this.pubkey,
     this.threadHeadId,
     required this.expiresAtMs,
+    this.firstSeenAtMs = 0,
   });
 }
 
@@ -67,25 +69,50 @@ class ChannelTypingNotifier extends Notifier<List<TypingEntry>> {
 
   void _handleTypingEvent(NostrEvent event) {
     final now = DateTime.now().millisecondsSinceEpoch;
+    final threadHeadId = event.getTagValue('e');
+    final pubkey = event.pubkey;
+
+    final existingIndex = state.indexWhere(
+      (e) =>
+          e.pubkey.toLowerCase() == pubkey.toLowerCase() &&
+          e.threadHeadId == threadHeadId,
+    );
+    final firstSeenAtMs = existingIndex >= 0
+        ? state[existingIndex].firstSeenAtMs
+        : (event.createdAt * 1000 <= now &&
+                  event.createdAt * 1000 > now - _ttlMs
+              ? event.createdAt * 1000
+              : now);
+
     final entry = TypingEntry(
-      pubkey: event.pubkey,
-      threadHeadId: event.getTagValue('e'),
+      pubkey: pubkey,
+      threadHeadId: threadHeadId,
       expiresAtMs: now + _ttlMs,
+      firstSeenAtMs: firstSeenAtMs,
     );
 
-    // Upsert: replace existing entry for same pubkey+thread, or add.
-    final updated =
-        state
-            .where(
-              (e) =>
-                  !(e.pubkey == entry.pubkey &&
-                      e.threadHeadId == entry.threadHeadId),
-            )
-            .toList()
-          ..add(entry);
+    final updated = [
+      for (var i = 0; i < state.length; i++)
+        if (i != existingIndex) state[i],
+      entry,
+    ];
 
     state = updated;
     _ensurePruneTimer();
+  }
+
+  /// Clear typing entries for a specific pubkey or all entries.
+  void clear([String? pubkey]) {
+    if (pubkey == null) {
+      state = [];
+    } else {
+      final normalized = pubkey.toLowerCase();
+      state = state.where((e) => e.pubkey.toLowerCase() != normalized).toList();
+    }
+    if (state.isEmpty) {
+      _pruneTimer?.cancel();
+      _pruneTimer = null;
+    }
   }
 
   void _ensurePruneTimer() {
