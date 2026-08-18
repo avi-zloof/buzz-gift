@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { invokeTauri } from "@/shared/api/tauri";
+import { downloadMediaFile } from "@/shared/api/tauriMedia";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import {
   MediaContextMenu,
@@ -51,10 +51,10 @@ export function useVideoContextMenu(
         label: "Download video",
         onSelect: () => {
           close();
-          invokeTauri("download_file", {
-            url: downloadUrl,
-            filename: resolveVideoDownloadFilename(filename),
-          }).catch((err: unknown) => {
+          downloadMediaFile(
+            downloadUrl,
+            resolveVideoDownloadFilename(filename),
+          ).catch((err: unknown) => {
             toast.error(err instanceof Error ? err.message : "Download failed");
           });
         },

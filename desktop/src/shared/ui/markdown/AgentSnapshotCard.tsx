@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Bot, Download, Loader2, Users } from "lucide-react";
+import { toast } from "sonner";
 
-import { invokeTauri } from "@/shared/api/tauri";
-import { fetchSnapshotBytes } from "@/shared/api/tauriMedia";
+import { fetchSnapshotBytes, downloadMediaFile } from "@/shared/api/tauriMedia";
 import { cn } from "@/shared/lib/cn";
 import {
   Attachment,
@@ -100,8 +100,8 @@ export function AgentSnapshotCard({
   }
 
   function handleDownload() {
-    invokeTauri("download_file", { url: href, filename }).catch(() => {
-      /* download errors are surfaced by the Rust side via toast */
+    downloadMediaFile(href, filename).catch((err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Download failed");
     });
   }
 

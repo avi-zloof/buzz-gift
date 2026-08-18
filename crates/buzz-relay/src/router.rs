@@ -72,6 +72,14 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/events", post(api::bridge::submit_event))
         .route("/query", post(api::bridge::query_events))
         .route("/count", post(api::bridge::count_events))
+        .route(
+            "/link-preview",
+            post(api::link_preview::fetch_link_preview_html),
+        )
+        .route(
+            "/link-preview/asset",
+            post(api::link_preview::fetch_link_preview_asset),
+        )
         // Web SSO — server-owned; GET /connect still falls through to the SPA.
         .route("/connect/email", post(api::connect::connect_email))
         .route("/connect/verify", post(api::connect::connect_verify))
@@ -253,10 +261,11 @@ fn should_serve_spa(path: &str, serve_git_web_gui: bool, web_spa_full: bool) -> 
 
 /// Paths the relay answers itself, which must never fall back to the SPA shell.
 fn is_server_owned_path(path: &str) -> bool {
-    const PREFIXES: [&str; 7] = [
+    const PREFIXES: [&str; 8] = [
         "/api/",
         "/git/",
         "/hooks/",
+        "/link-preview",
         "/media/",
         "/upload/",
         "/.well-known/",

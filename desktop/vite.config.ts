@@ -43,6 +43,10 @@ const webRelayBridgeProxy = {
     target: webRelayHttpProxyTarget(),
     changeOrigin: true,
   },
+  "/link-preview": {
+    target: webRelayHttpProxyTarget(),
+    changeOrigin: true,
+  },
 };
 
 function rewriteConnectToAppIndex(url = "") {

@@ -27,6 +27,8 @@ import {
   webRemoveReaction,
   webSearchMessages,
   webSendChannelMessage,
+  webGetCanvas,
+  webSetCanvas,
 } from "@/shared/api/webRelayBridge";
 import { webGetHomeFeed } from "@/shared/api/webHomeFeed";
 import { webUploadMediaBytes } from "@/shared/api/webMediaUpload";
@@ -487,9 +489,12 @@ export async function leaveChannel(channelId: string): Promise<void> {
 
 export async function getCanvas(channelId: string): Promise<CanvasResponse> {
   if (isWebClient()) {
-    throw new Error(
-      "Channel canvas requires Buzz desktop. Web does not load or edit canvas content.",
-    );
+    const response = await webGetCanvas(channelId);
+    return {
+      content: response.content,
+      updatedAt: response.updated_at ?? null,
+      author: response.author ?? null,
+    };
   }
   const response = await invokeTauri<RawCanvasResponse>("get_canvas", {
     channelId,
@@ -508,9 +513,11 @@ export async function setCanvas(
   input: SetCanvasInput,
 ): Promise<SetCanvasResult> {
   if (isWebClient()) {
-    throw new Error(
-      "Channel canvas editing requires Buzz desktop. Web shows read-only canvas content when present.",
-    );
+    const response = await webSetCanvas(input);
+    return {
+      ok: response.ok,
+      eventId: response.event_id,
+    };
   }
   const response = await invokeTauri<RawSetCanvasResult>("set_canvas", {
     channelId: input.channelId,

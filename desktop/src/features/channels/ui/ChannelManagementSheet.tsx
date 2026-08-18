@@ -36,7 +36,6 @@ import {
   formatTtlDuration,
 } from "@/features/channels/lib/ephemeralChannel";
 import type { Channel } from "@/shared/api/types";
-import { isWebClient } from "@/shared/platform/runtime";
 import { cn } from "@/shared/lib/cn";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { Button } from "@/shared/ui/button";
@@ -118,10 +117,7 @@ export function ChannelManagementSheet({
   const channelId = channel?.id ?? null;
   const detailsQuery = useChannelDetailsQuery(channelId, open);
   const membersQuery = useChannelMembersQuery(channelId, open);
-  const canvasQuery = useCanvasQuery(
-    channelId,
-    channelId !== null && open && !isWebClient(),
-  );
+  const canvasQuery = useCanvasQuery(channelId, channelId !== null && open);
   const updateChannelDetailsMutation = useUpdateChannelMutation(channelId);
   const archiveChannelMutation = useArchiveChannelMutation(channelId);
   const unarchiveChannelMutation = useUnarchiveChannelMutation(channelId);
@@ -262,8 +258,7 @@ export function ChannelManagementSheet({
   const canvasPreview = hasCanvas
     ? getMarkdownPreviewText(canvasContent)
     : undefined;
-  const canOpenCanvas =
-    !isWebClient() && (hasCanvas || canEditNarrative);
+  const canOpenCanvas = hasCanvas || canEditNarrative;
 
   function handleEditDialogOpenChange(next: boolean) {
     if (!next) {
