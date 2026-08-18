@@ -217,3 +217,25 @@ export function collectParticipatingAgentPubkeys(
 
   return result;
 }
+
+/**
+ * Merge explicit `@` mentions with agent pubkeys already participating in a
+ * thread so replies wake mention-filtered agent subscriptions without a
+ * visible `@`.
+ */
+export function mentionPubkeysWithThreadAgents(
+  mentionPubkeys: string[] | undefined,
+  events: RelayEvent[],
+  rootEventId: string,
+  isAgentPubkey: (pubkey: string) => boolean,
+): string[] {
+  const participating = collectParticipatingAgentPubkeys(
+    events,
+    rootEventId,
+    isAgentPubkey,
+  );
+  if (participating.length === 0) {
+    return mentionPubkeys ?? [];
+  }
+  return [...(mentionPubkeys ?? []), ...participating];
+}
