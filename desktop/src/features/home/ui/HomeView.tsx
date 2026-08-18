@@ -41,6 +41,7 @@ import {
   INBOX_SINGLE_COLUMN_BREAKPOINT_PX,
   useResizableInboxListWidth,
 } from "@/features/home/useResizableInboxListWidth";
+import { buildInboxReplyMentionPubkeys } from "@/features/home/lib/inboxReplyMentions";
 import { getHomePaneLayout } from "@/features/home/lib/homePaneLayout";
 import { getHomeMessageCapabilities } from "@/features/home/lib/homeMessageCapabilities";
 import { HomeLoadingState } from "@/features/home/ui/HomeLoadingState";
@@ -364,6 +365,10 @@ export function HomeView({
 
     return pubkeys;
   }, [feedProfiles, communityAgentPubkeys]);
+  const inboxIsAgentPubkey = React.useCallback(
+    (pubkey: string) => inboxAgentPubkeys.has(normalizePubkey(pubkey)),
+    [inboxAgentPubkeys],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: readStateVersion invalidates the stable getChannelReadAt callback
   const inboxItems = React.useMemo(() => {
     const items = buildInboxItems({
@@ -844,17 +849,30 @@ export function HomeView({
                     emojiTags,
                     mentionTags,
                   } = splitOutgoingTags(mediaTags);
+                  const senderPubkey = currentPubkey ?? itemToReply.item.pubkey;
+                  const recipientPubkeys =
+                    selectedChannel && senderPubkey
+                      ? buildInboxReplyMentionPubkeys({
+                          channel: selectedChannel,
+                          senderPubkey,
+                          explicitMentionPubkeys: mentionPubkeys,
+                          parentEventId,
+                          channelMessages: channelMessages ?? [],
+                          threadEvents: threadContext.events,
+                          isAgentPubkey: inboxIsAgentPubkey,
+                        })
+                      : (mentionPubkeys ?? []);
                   const result = await sendChannelMessage(
                     channelId,
                     content,
                     parentEventId,
                     imetaTags,
-                    mentionPubkeys,
+                    recipientPubkeys,
                     undefined,
                     emojiTags,
                     mentionTags,
                   );
-                  const authorPubkey = currentPubkey ?? itemToReply.item.pubkey;
+                  const authorPubkey = senderPubkey;
                   const reply: InboxReply = {
                     authorLabel: currentPubkey
                       ? resolveUserLabel({

@@ -288,6 +288,101 @@ impl OwnerCache {
     }
 }
 
+/// Cache for NIP-43 relay membership roster lookups (kind:13534).
+///
+/// The roster is fetched once per process and reused for author-gate checks.
+/// On fetch failure or timeout the cache stays empty and checks fail closed.
+struct CommunityMemberCache {
+    roster: std::sync::Mutex<Option<HashSet<String>>>,
+}
+
+impl CommunityMemberCache {
+    fn new() -> Self {
+        Self {
+            roster: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// Seed the roster directly (unit tests).
+    #[cfg(test)]
+    fn seed_roster(&self, members: HashSet<String>) {
+        if let Ok(mut roster) = self.roster.lock() {
+            *roster = Some(members);
+        }
+    }
+}
+
+/// Parse a kind:13534 membership list query response into normalized pubkeys.
+fn parse_membership_roster(response: &serde_json::Value) -> HashSet<String> {
+    let events = match response.as_array() {
+        Some(arr) => arr,
+        None => return HashSet::new(),
+    };
+    let latest = events
+        .iter()
+        .max_by_key(|event| event.get("created_at").and_then(|v| v.as_u64()).unwrap_or(0));
+    let Some(event) = latest else {
+        return HashSet::new();
+    };
+    let tags = match event.get("tags").and_then(|t| t.as_array()) {
+        Some(t) => t,
+        None => return HashSet::new(),
+    };
+    tags.iter()
+        .filter_map(|tag| {
+            let parts = tag.as_array()?;
+            let name = parts.first()?.as_str()?;
+            if name != "member" && name != "p" {
+                return None;
+            }
+            let pubkey = parts.get(1)?.as_str()?.trim().to_ascii_lowercase();
+            if pubkey.is_empty() {
+                None
+            } else {
+                Some(pubkey)
+            }
+        })
+        .collect()
+}
+
+/// Check whether `author` is a direct NIP-43 relay member (kind:13534 roster).
+async fn is_community_member(
+    author: &str,
+    member_cache: &CommunityMemberCache,
+    rest_client: &relay::RestClient,
+) -> bool {
+    let normalized = author.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return false;
+    }
+
+    if let Ok(roster) = member_cache.roster.lock() {
+        if let Some(members) = roster.as_ref() {
+            return members.contains(&normalized);
+        }
+    }
+
+    let filter = nostr::Filter::new()
+        .kind(nostr::Kind::Custom(
+            buzz_core::kind::KIND_NIP43_MEMBERSHIP_LIST as u16,
+        ))
+        .limit(1);
+
+    let response = match tokio::time::timeout(Duration::from_millis(2000), rest_client.query(&[filter]))
+        .await
+    {
+        Ok(Ok(v)) => v,
+        _ => return false,
+    };
+
+    let members = parse_membership_roster(&response);
+    let is_member = members.contains(&normalized);
+    if let Ok(mut roster) = member_cache.roster.lock() {
+        *roster = Some(members);
+    }
+    is_member
+}
+
 /// Check if `author` is the owner OR a sibling (same owner via NIP-OA).
 ///
 /// For unknown authors, queries their kind:0 profile to extract the NIP-OA
@@ -331,8 +426,9 @@ async fn is_owner_or_sibling(
 /// agent-initiated DMs (the agent can be asked to DM a third party), that
 /// turns `anyone` mode into a transitive access grant: whoever lands in a
 /// DM with the agent can prompt it. To close that hole, `Anyone` inside a
-/// DM still only admits the owner and cryptographically verified same-owner
-/// siblings.
+/// DM admits the owner, cryptographically verified same-owner siblings, and
+/// direct NIP-43 relay members — but still drops strangers who are not on
+/// the community roster.
 ///
 /// `Allowlist` ("Selected people") is an explicit grant. Those pubkeys must
 /// be able to DM the agent — the settings UI does not say "channels only".
@@ -345,6 +441,7 @@ async fn author_allowed(
     author: &str,
     is_dm: bool,
     owner_cache: &OwnerCache,
+    member_cache: &CommunityMemberCache,
     rest_client: &relay::RestClient,
 ) -> bool {
     if is_dm {
@@ -354,7 +451,13 @@ async fn author_allowed(
                 allowlist.contains(author)
                     || is_owner_or_sibling(author, owner_cache, rest_client).await
             }
-            _ => is_owner_or_sibling(author, owner_cache, rest_client).await,
+            RespondTo::Anyone => {
+                is_owner_or_sibling(author, owner_cache, rest_client).await
+                    || is_community_member(author, member_cache, rest_client).await
+            }
+            RespondTo::OwnerOnly => {
+                is_owner_or_sibling(author, owner_cache, rest_client).await
+            }
         };
     }
     match respond_to {
@@ -1805,6 +1908,7 @@ async fn tokio_main() -> Result<()> {
         }
     }
     let owner_cache = OwnerCache::new(startup_owner.clone());
+    let member_cache = CommunityMemberCache::new();
 
     let mut relay_observer_control_rx = None;
     let mut relay_observer_publisher_task = None;
@@ -2632,6 +2736,7 @@ async fn tokio_main() -> Result<()> {
                                     &author,
                                     is_dm,
                                     &owner_cache,
+                                    &member_cache,
                                     &ctx.rest_client,
                                 )
                                 .await;
@@ -5023,6 +5128,7 @@ mod author_gate_tests {
     const SIBLING: &str = "11";
     const EXTERNAL: &str = "22";
     const STRANGER: &str = "33";
+    const COMMUNITY_MEMBER: &str = "44";
 
     /// Owner + a known sibling, none of them on the explicit allowlist.
     fn cache_with_sibling() -> OwnerCache {
@@ -5030,6 +5136,17 @@ mod author_gate_tests {
         cache.cache_sibling(SIBLING.into(), true);
         cache.cache_sibling(STRANGER.into(), false);
         cache.cache_sibling(EXTERNAL.into(), false);
+        cache.cache_sibling(COMMUNITY_MEMBER.into(), false);
+        cache
+    }
+
+    fn empty_member_cache() -> CommunityMemberCache {
+        CommunityMemberCache::new()
+    }
+
+    fn member_cache_with(members: &[&str]) -> CommunityMemberCache {
+        let cache = CommunityMemberCache::new();
+        cache.seed_roster(members.iter().map(|member| (*member).to_string()).collect());
         cache
     }
 
@@ -5044,6 +5161,7 @@ mod author_gate_tests {
                 SIBLING,
                 false,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5062,6 +5180,7 @@ mod author_gate_tests {
                 EXTERNAL,
                 false,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5080,6 +5199,7 @@ mod author_gate_tests {
                 STRANGER,
                 false,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5098,6 +5218,7 @@ mod author_gate_tests {
                 OWNER,
                 false,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5119,6 +5240,7 @@ mod author_gate_tests {
                 STRANGER,
                 false,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5137,6 +5259,7 @@ mod author_gate_tests {
                     who,
                     false,
                     &cache,
+                    &empty_member_cache(),
                     &dummy_rest_client()
                 )
                 .await,
@@ -5163,6 +5286,7 @@ mod author_gate_tests {
                 EXTERNAL,
                 true,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5181,6 +5305,7 @@ mod author_gate_tests {
                 STRANGER,
                 true,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5198,10 +5323,66 @@ mod author_gate_tests {
                 STRANGER,
                 true,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
-            "respond_to=anyone must still drop non-owner authors inside a DM"
+            "respond_to=anyone must still drop strangers who are not relay members inside a DM"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_dm_admits_community_member_under_anyone() {
+        let cache = cache_with_sibling();
+        let members = member_cache_with(&[COMMUNITY_MEMBER]);
+        assert!(
+            author_allowed(
+                &RespondTo::Anyone,
+                &HashSet::new(),
+                COMMUNITY_MEMBER,
+                true,
+                &cache,
+                &members,
+                &dummy_rest_client()
+            )
+            .await,
+            "a relay member who is not the owner must fire a turn inside a DM under anyone"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_anyone_admits_stranger_in_stream_channel() {
+        let cache = cache_with_sibling();
+        assert!(
+            author_allowed(
+                &RespondTo::Anyone,
+                &HashSet::new(),
+                STRANGER,
+                false,
+                &cache,
+                &empty_member_cache(),
+                &dummy_rest_client()
+            )
+            .await,
+            "respond_to=anyone must admit any author in a non-DM channel"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_dm_admits_owner_under_anyone() {
+        let cache = cache_with_sibling();
+        assert!(
+            author_allowed(
+                &RespondTo::Anyone,
+                &HashSet::new(),
+                OWNER,
+                true,
+                &cache,
+                &empty_member_cache(),
+                &dummy_rest_client()
+            )
+            .await,
+            "the owner must fire a turn inside a DM under anyone"
         );
     }
 
@@ -5221,6 +5402,7 @@ mod author_gate_tests {
                         who,
                         true,
                         &cache,
+                        &empty_member_cache(),
                         &dummy_rest_client()
                     )
                     .await,
@@ -5240,6 +5422,7 @@ mod author_gate_tests {
                 OWNER,
                 true,
                 &cache,
+                &empty_member_cache(),
                 &dummy_rest_client()
             )
             .await,
@@ -5374,13 +5557,14 @@ mod author_gate_tests {
             !author_allowed(
                 &RespondTo::Allowlist,
                 &allowlist,
-                EXTERNAL,
+                STRANGER,
                 is_dm,
                 &owner_cache,
+                &empty_member_cache(),
                 &dummy_rest_client(),
             )
             .await,
-            "an external author must not pass when startup discovery omitted metadata"
+            "a stranger must not pass when startup discovery omitted metadata (fail-closed as DM)"
         );
     }
 

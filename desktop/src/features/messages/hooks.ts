@@ -17,6 +17,7 @@ import {
   collectParticipatingAgentPubkeys,
   getThreadReference,
   isBroadcastReply,
+  mentionPubkeysWithThreadAgents,
   normalizeMentionPubkeys,
   resolveReplyRootId,
 } from "@/features/messages/lib/threading";
@@ -106,23 +107,6 @@ function cachedEventsForThreadReply(
         : channelMessages,
     rootEventId,
   };
-}
-
-function mentionPubkeysWithThreadAgents(
-  mentionPubkeys: string[] | undefined,
-  events: RelayEvent[],
-  rootEventId: string,
-  isAgentPubkey: (pubkey: string) => boolean,
-): string[] {
-  const participating = collectParticipatingAgentPubkeys(
-    events,
-    rootEventId,
-    isAgentPubkey,
-  );
-  if (participating.length === 0) {
-    return mentionPubkeys ?? [];
-  }
-  return [...(mentionPubkeys ?? []), ...participating];
 }
 
 export function createOptimisticMessage(

@@ -345,6 +345,7 @@ pub(crate) async fn run_setup_listener(config: Config, payload: SetupPayload) ->
     // Resolve owner for author-gate (same priority as normal mode).
     let startup_owner = crate::resolve_agent_owner(&config);
     let owner_cache = crate::OwnerCache::new(startup_owner);
+    let member_cache = crate::CommunityMemberCache::new();
 
     // Discover channels and subscribe (using a "mentions" rule so we get
     // notified when someone @-mentions the agent).
@@ -427,7 +428,7 @@ pub(crate) async fn run_setup_listener(config: Config, payload: SetupPayload) ->
 
         // Apply the same author gate as normal mode so the nudge only goes
         // to authors the real agent would have answered. Same DM hardening:
-        // in DMs only owner/siblings get a nudge (fail-closed on unknown type).
+        // in DMs only owner/siblings/community members get a nudge (fail-closed on unknown type).
         let author_hex = buzz_event.event.pubkey.to_hex();
         let is_dm = crate::is_dm_channel(buzz_event.channel_id, &channel_info).await;
         let allowed = author_allowed(
@@ -436,6 +437,7 @@ pub(crate) async fn run_setup_listener(config: Config, payload: SetupPayload) ->
             &author_hex,
             is_dm,
             &owner_cache,
+            &member_cache,
             &rest_client,
         )
         .await;
