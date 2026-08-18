@@ -1,6 +1,10 @@
 import { invoke as invokeTauriRaw, isTauri } from "@tauri-apps/api/core";
 import { type BlobDescriptor, invokeTauri } from "./tauri";
 import { isWebClient } from "@/shared/platform/runtime";
+import {
+  webDownloadMediaFile,
+  webFetchRelayMediaBytes,
+} from "@/shared/api/webDownload";
 import { webUploadMediaFile } from "@/shared/api/webMediaUpload";
 
 function encodeRawIpcHeader(value: string): string {
@@ -133,6 +137,23 @@ export async function fetchSnapshotBytes(args: {
   expectedSha256: string;
   expectedSize: number;
 }): Promise<number[]> {
+  if (isWebClient()) {
+    const bytes = await webFetchRelayMediaBytes(args.url);
+    if (args.expectedSize > 0 && bytes.length !== args.expectedSize) {
+      throw new Error("Snapshot size mismatch");
+    }
+    if (args.expectedSha256) {
+      const copy = new Uint8Array(bytes);
+      const digest = await crypto.subtle.digest("SHA-256", copy);
+      const sha256 = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+      if (sha256 !== args.expectedSha256.toLowerCase()) {
+        throw new Error("Snapshot hash mismatch");
+      }
+    }
+    return Array.from(bytes);
+  }
   const buffer = await invokeTauri<ArrayBuffer>("fetch_snapshot_bytes", {
     url: args.url,
     filename: args.filename,
@@ -140,4 +161,16 @@ export async function fetchSnapshotBytes(args: {
     expectedSize: args.expectedSize,
   });
   return Array.from(new Uint8Array(buffer));
+}
+
+/** Save relay-hosted media through native dialog or browser download. */
+export async function downloadMediaFile(
+  url: string,
+  filename: string,
+): Promise<void> {
+  if (isWebClient()) {
+    await webDownloadMediaFile(url, filename);
+    return;
+  }
+  await invokeTauri("download_file", { url, filename });
 }

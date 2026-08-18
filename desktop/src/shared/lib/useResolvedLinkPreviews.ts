@@ -1,7 +1,9 @@
 import * as React from "react";
 
 import { invokeTauri } from "@/shared/api/tauri";
+import { webFetchLinkPreviewMetadata } from "@/shared/api/webLinkPreview";
 import { relayClient } from "@/shared/api/relayClient";
+import { isWebClient } from "@/shared/platform/runtime";
 import {
   KIND_GIT_ISSUE,
   KIND_GIT_PULL_REQUEST,
@@ -189,6 +191,9 @@ function createMetadataLoader({
 function fetchLinkPreviewMetadata(
   href: string,
 ): Promise<LinkPreviewMetadata | null> {
+  if (isWebClient()) {
+    return webFetchLinkPreviewMetadata(href);
+  }
   return invokeTauri<LinkPreviewMetadata | null>(
     "fetch_link_preview_metadata",
     {
