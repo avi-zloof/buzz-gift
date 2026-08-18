@@ -83,12 +83,15 @@ class SendMessage {
     }
 
     final channel = _resolveChannel?.call(channelId);
-    final isDm = channel?.isDm ?? false;
+    var isDm = channel?.isDm ?? false;
     var memberPubkeys = const <String>[];
-    if (isDm) {
+    if (isDm || channel == null) {
       try {
         final members = await _fetchMembers(channelId);
         memberPubkeys = [for (final member in members) member.pubkey];
+        if (!isDm && memberPubkeys.isNotEmpty && channel == null) {
+          isDm = true;
+        }
       } catch (_) {
         // Non-fatal — fall back to participant pubkeys only.
       }

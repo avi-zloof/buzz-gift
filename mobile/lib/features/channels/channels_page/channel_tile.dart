@@ -83,6 +83,8 @@ class _ChannelTile extends ConsumerWidget {
               const SizedBox(width: Grid.xxs),
               _EphemeralBadge(channel: channel),
             ],
+            if (ref.watch(workingBotPubkeysProvider(channel.id)).isNotEmpty)
+              _ChannelWorkingBadge(channelId: channel.id),
             if (isMuted) ...[
               const SizedBox(width: Grid.xxs),
               Icon(
@@ -237,5 +239,74 @@ class _DmAvatar extends ConsumerWidget {
       'away' => context.appColors.warning,
       _ => context.colors.outline,
     };
+  }
+}
+
+class _ChannelWorkingBadge extends HookConsumerWidget {
+  final String channelId;
+
+  const _ChannelWorkingBadge({required this.channelId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final workingBotPubkeys = ref.watch(workingBotPubkeysProvider(channelId));
+    if (workingBotPubkeys.isEmpty) return const SizedBox.shrink();
+
+    final ticker = useAnimationController(duration: const Duration(seconds: 1));
+    useEffect(() {
+      ticker.repeat();
+      return ticker.stop;
+    }, [ticker]);
+
+    final typingEntries = ref.watch(channelTypingProvider(channelId));
+    final botEntries = typingEntries.where((e) {
+      return workingBotPubkeys.contains(e.pubkey.toLowerCase());
+    }).toList();
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final earliest = botEntries.isNotEmpty
+        ? botEntries
+              .map(
+                (e) => e.firstSeenAtMs > 0
+                    ? e.firstSeenAtMs
+                    : e.expiresAtMs - 8000,
+              )
+              .reduce((a, b) => a < b ? a : b)
+        : now;
+    final elapsedSec = ((now - earliest) ~/ 1000).clamp(0, 86400);
+    final elapsedStr = formatElapsedTimer(elapsedSec);
+
+    return Padding(
+      padding: const EdgeInsets.only(left: Grid.xxs),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: context.appColors.success.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(Radii.full),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: context.appColors.success,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              elapsedStr,
+              style: context.textTheme.labelSmall?.copyWith(
+                color: context.appColors.success,
+                fontWeight: FontWeight.w600,
+                fontSize: 10,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
