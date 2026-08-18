@@ -170,6 +170,12 @@ export function useFeedDesktopNotifications(
           {
             mentions: settings.slotAlertsEnabled.mention,
             needsAction: settings.slotAlertsEnabled.needs_action,
+            agentActivity:
+              settings.slotAlertsEnabled.job_result ||
+              settings.slotAlertsEnabled.job_accepted ||
+              settings.slotAlertsEnabled.job_error ||
+              settings.slotAlertsEnabled.job_progress,
+            activity: settings.slotAlertsEnabled.thread_reply,
           },
           channels,
         )
@@ -229,5 +235,10 @@ export function useFeedDesktopNotifications(
     settings.desktopEnabled,
     settings.slotAlertsEnabled.mention,
     settings.slotAlertsEnabled.needs_action,
+    settings.slotAlertsEnabled.job_result,
+    settings.slotAlertsEnabled.job_accepted,
+    settings.slotAlertsEnabled.job_error,
+    settings.slotAlertsEnabled.job_progress,
+    settings.slotAlertsEnabled.thread_reply,
   ]);
 }

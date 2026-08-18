@@ -7,7 +7,7 @@ import 'inbox_item.dart';
 const inboxNotificationBodyMaxLength = 140;
 
 /// Items that should surface as an OS inbox notification.
-enum InboxNotificationKind { mention, needsAction, dm, agentActivity }
+enum InboxNotificationKind { mention, needsAction, dm, agentActivity, activity }
 
 /// Whether [item] belongs in the Activity inbox notification surface.
 InboxNotificationKind? inboxNotificationKindFor(
@@ -28,6 +28,7 @@ InboxNotificationKind? inboxNotificationKindFor(
     if (channelId != null && dmChannelIds.contains(channelId)) {
       return InboxNotificationKind.dm;
     }
+    return InboxNotificationKind.activity;
   }
   return null;
 }
@@ -41,10 +42,7 @@ List<FeedItem> eligibleInboxNotificationItems(
     ...feed.mentions,
     ...feed.needsAction,
     ...feed.agentActivity,
-    for (final item in feed.activity)
-      if (inboxNotificationKindFor(item, dmChannelIds: dmChannelIds) ==
-          InboxNotificationKind.dm)
-        item,
+    ...feed.activity,
   ];
   items.sort((left, right) => left.createdAt.compareTo(right.createdAt));
   return items;
@@ -144,65 +142,151 @@ String inboxNotificationTitle(
   required String? channelLabel,
   String? senderName,
 }) {
+  final name = senderName?.trim();
   if (isDm) {
-    return senderName?.trim().isNotEmpty == true
-        ? senderName!.trim()
-        : 'Direct message';
+    return name != null && name.isNotEmpty ? name : 'Direct message';
+  }
+
+  // Check specific event kinds first
+  switch (item.kind) {
+    case 46010:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name requested approval'
+            : 'Approval requested',
+        channelLabel: channelLabel,
+      );
+    case 40007:
+    case 30300:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? 'Reminder from $name'
+            : 'Reminder due',
+        channelLabel: channelLabel,
+      );
+    case 43004:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name finished a job'
+            : 'Job completed',
+        channelLabel: channelLabel,
+      );
+    case 43006:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name: job failed'
+            : 'Job failed',
+        channelLabel: channelLabel,
+      );
+    case 43002:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name accepted a job'
+            : 'Job accepted',
+        channelLabel: channelLabel,
+      );
+    case 43003:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name: progress update'
+            : 'Job progress',
+        channelLabel: channelLabel,
+      );
+    case 43001:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name requested a job'
+            : 'Job requested',
+        channelLabel: channelLabel,
+      );
+    case 1618:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name opened a pull request'
+            : 'Pull request',
+        channelLabel: channelLabel,
+      );
+    case 1621:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name opened an issue'
+            : 'Issue',
+        channelLabel: channelLabel,
+      );
+    case 45001:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name posted a topic'
+            : 'Forum topic',
+        channelLabel: channelLabel,
+      );
+    case 45003:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty
+            ? '$name replied to topic'
+            : 'Forum reply',
+        channelLabel: channelLabel,
+      );
   }
 
   final kind = inboxNotificationKindFor(item, dmChannelIds: const {});
   switch (kind) {
     case InboxNotificationKind.mention:
       return formatNotificationTitle(
-        prefix: senderName?.trim().isNotEmpty == true
-            ? '$senderName mentioned you'
+        prefix: name != null && name.isNotEmpty
+            ? '$name mentioned you'
             : '@Mention',
         channelLabel: channelLabel,
       );
     case InboxNotificationKind.needsAction:
-      if (item.kind == 46010) {
-        return formatNotificationTitle(
-          prefix: senderName?.trim().isNotEmpty == true
-              ? '$senderName requested approval'
-              : 'Approval Requested',
-          channelLabel: channelLabel,
-        );
-      }
       return formatNotificationTitle(
-        prefix: senderName?.trim().isNotEmpty == true
-            ? senderName!.trim()
+        prefix: name != null && name.isNotEmpty
+            ? '$name requested action'
             : 'Needs Action',
         channelLabel: channelLabel,
       );
     case InboxNotificationKind.agentActivity:
-      if (item.kind == 43004) {
-        return formatNotificationTitle(
-          prefix: senderName?.trim().isNotEmpty == true
-              ? '$senderName finished a job'
-              : 'Agent finished a job',
-          channelLabel: channelLabel,
-        );
-      }
       return formatNotificationTitle(
-        prefix: senderName?.trim().isNotEmpty == true
-            ? senderName!.trim()
-            : item.headline,
+        prefix: name != null && name.isNotEmpty
+            ? '$name updated'
+            : (item.headline.isNotEmpty ? item.headline : 'Agent update'),
+        channelLabel: channelLabel,
+      );
+    case InboxNotificationKind.activity:
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty ? '$name replied' : 'New reply',
         channelLabel: channelLabel,
       );
     case InboxNotificationKind.dm:
-      return senderName?.trim().isNotEmpty == true
-          ? senderName!.trim()
-          : 'Direct message';
+      return name != null && name.isNotEmpty ? name : 'Direct message';
     case null:
-      return 'Buzz';
+      return formatNotificationTitle(
+        prefix: name != null && name.isNotEmpty ? name : 'New inbox message',
+        channelLabel: channelLabel,
+      );
   }
 }
 
 String inboxNotificationBody(FeedItem item) {
   final fallback = switch (item.kind) {
     46010 => 'A workflow is waiting for your approval.',
+    40007 || 30300 => 'A reminder is waiting for you.',
     43004 => 'An agent finished a job.',
-    _ => 'Something in Buzz needs your attention.',
+    43006 => 'An agent job failed.',
+    43002 => 'An agent accepted a job.',
+    43003 => 'An agent job is in progress.',
+    43001 => 'A new agent job was requested.',
+    1618 => 'A pull request is waiting for your review.',
+    1621 => 'An issue is waiting for your review.',
+    45001 => 'A new forum topic was posted.',
+    45003 => 'A new reply was posted to a forum topic.',
+    _ => switch (item.category) {
+      'mention' => 'You were mentioned in a conversation.',
+      'needs_action' => 'An item is waiting for your action.',
+      'agent_activity' => 'An agent posted an update.',
+      'activity' => 'New activity in your conversation.',
+      _ => 'New inbox message waiting for your review.',
+    },
   };
   return truncateNotificationBody(item.content, fallback);
 }

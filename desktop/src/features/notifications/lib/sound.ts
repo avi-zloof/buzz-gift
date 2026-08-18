@@ -124,7 +124,11 @@ export function slotForFeedKind(
   if (kind === KIND_JOB_PROGRESS) return "job_progress";
   if (kind === KIND_JOB_RESULT) return "job_result";
   if (kind === KIND_JOB_ERROR) return "job_error";
-  if (kind === KIND_APPROVAL_REQUEST) return "needs_action";
+  if (category === "agent_activity") return "job_result";
+  if (category === "activity") return "thread_reply";
+  if (kind === KIND_APPROVAL_REQUEST || category === "needs_action") {
+    return "needs_action";
+  }
   return "needs_action";
 }
 

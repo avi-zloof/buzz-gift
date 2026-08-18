@@ -1,5 +1,10 @@
 import * as React from "react";
 
+import { truncatePubkey } from "@/shared/lib/pubkey";
+import {
+  resolveUserLabel,
+  type UserProfileLookup,
+} from "@/features/profile/lib/identity";
 import {
   shouldBounceForChannelNotification,
   toSearchHit,
@@ -32,6 +37,7 @@ export function useAppShellDesktopNotifications({
   goHome,
   notificationSettings,
   openSearchHit,
+  profiles,
   pubkey,
   silentChannelIds,
 }: {
@@ -43,6 +49,7 @@ export function useAppShellDesktopNotifications({
   openSearchHit: (
     hit: import("@/shared/api/types").SearchHit,
   ) => Promise<unknown>;
+  profiles?: UserProfileLookup;
   pubkey?: string;
   silentChannelIds?: ReadonlySet<string>;
 }) {
@@ -72,12 +79,23 @@ export function useAppShellDesktopNotifications({
         return;
       }
 
+      const resolvedLabel = profiles
+        ? resolveUserLabel({
+            pubkey: event.pubkey,
+            profiles,
+            preferResolvedSelfLabel: true,
+          })
+        : undefined;
+      const senderName =
+        resolvedLabel && resolvedLabel !== truncatePubkey(event.pubkey)
+          ? resolvedLabel
+          : channel.name?.trim() || "Direct message";
       const channelName = channel.name?.trim() || "Direct message";
       const body = truncateNotificationBody(event.content, "New message");
       const threadRootId = getThreadReference(event.tags).rootId ?? null;
 
       void sendDesktopNotification({
-        title: channelName,
+        title: senderName,
         body,
         target: {
           channelId: channel.id,
@@ -116,6 +134,18 @@ export function useAppShellDesktopNotifications({
         return;
       }
 
+      const resolvedLabel = profiles
+        ? resolveUserLabel({
+            pubkey: event.pubkey,
+            profiles,
+            preferResolvedSelfLabel: true,
+          })
+        : undefined;
+      const senderName =
+        resolvedLabel && resolvedLabel !== truncatePubkey(event.pubkey)
+          ? resolvedLabel
+          : undefined;
+
       const resolvedChannel = channels.find((c) => c.id === channelId);
       const channelName = resolvedChannel?.name?.trim() ?? null;
       // channelLabel is "#name" for the toast title; channelName is the raw
@@ -123,9 +153,10 @@ export function useAppShellDesktopNotifications({
       const channelLabel = channelName ? `#${channelName}` : null;
       const body = truncateNotificationBody(event.content, "New reply");
       const threadRootId = getThreadReference(event.tags).rootId ?? null;
+      const prefix = senderName ? `${senderName} replied` : "Reply";
 
       void sendDesktopNotification({
-        title: formatNotificationTitle({ prefix: "Reply", channelLabel }),
+        title: formatNotificationTitle({ prefix, channelLabel }),
         body,
         target: {
           channelId,

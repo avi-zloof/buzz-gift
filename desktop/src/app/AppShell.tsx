@@ -334,6 +334,7 @@ export function AppShell() {
     goHome,
     notificationSettings: notificationSettings.settings,
     openSearchHit,
+    profiles: feedProfilesQuery.data?.profiles,
     pubkey: identityQuery.data?.pubkey,
     silentChannelIds: huddleBackingChannelIds,
   });

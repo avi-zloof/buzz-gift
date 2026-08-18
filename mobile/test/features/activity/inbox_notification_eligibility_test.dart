@@ -81,13 +81,13 @@ void main() {
       );
     });
 
-    test('ignores non-dm activity', () {
+    test('maps non-dm activity to activity kind', () {
       expect(
         inboxNotificationKindFor(
           feedItem(id: 'x', category: 'activity', channelId: 'stream-1'),
           dmChannelIds: dmChannelIds,
         ),
-        isNull,
+        InboxNotificationKind.activity,
       );
     });
   });
@@ -259,6 +259,85 @@ void main() {
         'Sprig finished a job in #agents',
       );
       expect(inboxNotificationBody(item), 'Done: shipped the fix');
+    });
+
+    test('actionable titles and fallbacks for diverse inbox events', () {
+      final approval = feedItem(
+        id: 'appr',
+        category: 'needs_action',
+        kind: 46010,
+        content: '',
+      );
+      expect(
+        inboxNotificationTitle(
+          approval,
+          isDm: false,
+          channelLabel: '#general',
+          senderName: 'Alice',
+        ),
+        'Alice requested approval in #general',
+      );
+      expect(
+        inboxNotificationBody(approval),
+        'A workflow is waiting for your approval.',
+      );
+
+      final reminder = feedItem(
+        id: 'rem',
+        category: 'needs_action',
+        kind: 40007,
+        content: '',
+      );
+      expect(
+        inboxNotificationTitle(
+          reminder,
+          isDm: false,
+          channelLabel: null,
+          senderName: 'Bob',
+        ),
+        'Reminder from Bob',
+      );
+      expect(inboxNotificationBody(reminder), 'A reminder is waiting for you.');
+
+      final pr = feedItem(
+        id: 'pr',
+        category: 'needs_action',
+        kind: 1618,
+        content: '',
+      );
+      expect(
+        inboxNotificationTitle(
+          pr,
+          isDm: false,
+          channelLabel: '#dev',
+          senderName: 'Charlie',
+        ),
+        'Charlie opened a pull request in #dev',
+      );
+      expect(
+        inboxNotificationBody(pr),
+        'A pull request is waiting for your review.',
+      );
+
+      final activity = feedItem(
+        id: 'act',
+        category: 'activity',
+        kind: 9,
+        content: '',
+      );
+      expect(
+        inboxNotificationTitle(
+          activity,
+          isDm: false,
+          channelLabel: '#random',
+          senderName: 'David',
+        ),
+        'David replied in #random',
+      );
+      expect(
+        inboxNotificationBody(activity),
+        'New activity in your conversation.',
+      );
     });
   });
 
