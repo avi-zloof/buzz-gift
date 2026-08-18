@@ -14,7 +14,6 @@ import {
 } from "@/features/messages/lib/messageQueryKeys";
 import {
   buildReplyTags,
-  collectParticipatingAgentPubkeys,
   getThreadReference,
   isBroadcastReply,
   mentionPubkeysWithThreadAgents,
