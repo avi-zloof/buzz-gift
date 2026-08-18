@@ -71,22 +71,21 @@ class ThreadDetailPage extends HookConsumerWidget {
         ThreadRepliesArgs(channelId: channelId, rootId: queryRootId),
       ),
     );
-    // The thread query is one-shot and asks only for content kinds, so a
-    // reaction, edit, or deletion that lands while the thread is open never
-    // reaches it — a new pill (and its burst) only showed up after leaving and
-    // re-entering, which refetched. The channel socket already receives those
-    // events, so union the two sources and format once.
+    // Live thread replies come from [threadRepliesWithLocalProvider]'s
+    // subscribe-first notifier. Reactions, edits, and deletions still arrive
+    // on the channel socket only, so union that feed before formatting once.
     final liveChannelEvents =
         ref.watch(channelMessagesProvider(channelId)).value ??
         const <NostrEvent>[];
-    final replyMessages = repliesState.whenData((events) {
-      return formatTimeline(
-        mergeThreadEvents(events, liveChannelEvents),
-        currentPubkey: currentPubkey,
-      );
-    });
+    final mergedThreadEvents = mergeThreadEvents(
+      repliesState.value ?? const <NostrEvent>[],
+      liveChannelEvents,
+    );
+    final replyMessages = repliesState.hasValue
+        ? formatTimeline(mergedThreadEvents, currentPubkey: currentPubkey)
+        : null;
 
-    final fetchedReplies = replyMessages.value;
+    final fetchedReplies = replyMessages;
     final liveDeletionHidesHead = _isDeletedBy(
       liveChannelEvents,
       threadHead.id,
@@ -259,9 +258,7 @@ class ThreadDetailPage extends HookConsumerWidget {
     // The root of the entire thread chain. If the current thread head is
     // itself a root message its rootId is null, so fall back to its own id.
     final effectiveRootId = threadHead.rootId ?? threadHead.id;
-    final threadEventsForSend = repliesState.whenData((events) {
-      return mergeThreadEvents(events, liveChannelEvents);
-    }).value;
+    final threadEventsForSend = mergedThreadEvents;
 
     void updateComposerDockHeight(double height) {
       final previousHeight = composerDockHeight.value;
