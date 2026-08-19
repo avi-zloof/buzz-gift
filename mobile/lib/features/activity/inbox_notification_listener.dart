@@ -1,10 +1,8 @@
-import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/notifications/inbox_notification_seen.dart';
 import '../../shared/notifications/local_notifications_service.dart';
-import '../../shared/notifications/visible_conversation.dart';
 import '../../shared/relay/relay.dart';
 import '../../shared/theme/theme_provider.dart';
 import '../channels/channel.dart';
@@ -41,8 +39,6 @@ final inboxNotificationListenerProvider = Provider<void>((ref) {
     final mutedRootIds = readMutedThreadRootIds(
       prefs.getString(mutedThreadRootIdsPrefsKey(myPk)),
     );
-    final lifecycle = ref.read(appLifecycleProvider);
-    final visible = currentVisibleConversation;
     final profiles = ref.read(userCacheProvider);
 
     coordinator.processFeed(
@@ -52,14 +48,6 @@ final inboxNotificationListenerProvider = Provider<void>((ref) {
       mutedChannelIds: mutedChannelIds,
       mutedRootIds: mutedRootIds,
       channelById: channelById,
-      appIsResumed: lifecycle == AppLifecycleState.resumed,
-      visible: visible == null
-          ? null
-          : VisibleConversationSnapshot(
-              channelId: visible.channelId,
-              messageId: visible.messageId,
-              threadRootId: visible.threadRootId,
-            ),
       resolveSenderName: (pubkey) {
         final profile = profiles[pubkey.toLowerCase()];
         final display = profile?.displayName?.trim();
@@ -94,8 +82,6 @@ class _InboxNotificationCoordinator {
     required Set<String> mutedChannelIds,
     required Set<String> mutedRootIds,
     required Map<String, Channel> channelById,
-    required bool appIsResumed,
-    required VisibleConversationSnapshot? visible,
     required String? Function(String pubkey) resolveSenderName,
   }) async {
     final allEligible = collectInboxNotificationItemIds(
@@ -117,19 +103,12 @@ class _InboxNotificationCoordinator {
           item,
         ) {
           if (_seenIds.contains(item.id)) return false;
-          if (!shouldNotifyForInboxItem(
+          return shouldNotifyForInboxItem(
             item,
             myPubkey: myPubkey,
             dmChannelIds: dmChannelIds,
             mutedChannelIds: mutedChannelIds,
             mutedRootIds: mutedRootIds,
-          )) {
-            return false;
-          }
-          return !shouldSkipInboxNotificationBecauseVisible(
-            item: item,
-            visible: visible,
-            appIsResumed: appIsResumed,
           );
         }).toList();
 

@@ -306,38 +306,6 @@ String inboxNotificationPayload(FeedItem item) {
   );
 }
 
-bool shouldSkipInboxNotificationBecauseVisible({
-  required FeedItem item,
-  required VisibleConversationSnapshot? visible,
-  required bool appIsResumed,
-}) {
-  if (!appIsResumed || visible == null) return false;
-  if (visible.channelId != item.channelId) return false;
-
-  final thread = threadReferenceOf(item.tags);
-  final itemThreadRoot = isBroadcastReply(item.tags)
-      ? null
-      : (thread.rootId ?? thread.parentId);
-
-  if (itemThreadRoot != null) {
-    return visible.threadRootId == itemThreadRoot;
-  }
-  return visible.threadRootId == null;
-}
-
-/// Minimal projection of [VisibleConversation] for pure eligibility tests.
-class VisibleConversationSnapshot {
-  final String channelId;
-  final String? messageId;
-  final String? threadRootId;
-
-  const VisibleConversationSnapshot({
-    required this.channelId,
-    this.messageId,
-    this.threadRootId,
-  });
-}
-
 Set<String> readMutedThreadRootIds(String? rawJson) {
   if (rawJson == null || rawJson.isEmpty) return {};
   try {

@@ -341,24 +341,4 @@ void main() {
     });
   });
 
-  group('shouldSkipInboxNotificationBecauseVisible', () {
-    test('skips when resumed and same channel is visible', () {
-      expect(
-        shouldSkipInboxNotificationBecauseVisible(
-          item: feedItem(id: 'x', channelId: 'ch-1'),
-          visible: const VisibleConversationSnapshot(channelId: 'ch-1'),
-          appIsResumed: true,
-        ),
-        isTrue,
-      );
-      expect(
-        shouldSkipInboxNotificationBecauseVisible(
-          item: feedItem(id: 'x', channelId: 'ch-1'),
-          visible: const VisibleConversationSnapshot(channelId: 'ch-1'),
-          appIsResumed: false,
-        ),
-        isFalse,
-      );
-    });
-  });
 }
