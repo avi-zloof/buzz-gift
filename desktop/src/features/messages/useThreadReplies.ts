@@ -75,6 +75,48 @@ async function withThreadAux(
   return sortMessages([...replies, ...structuralAux, ...reactions]);
 }
 
+/** Overlay edits/reactions onto content replies. Production uses WebSocket aux. */
+export type ThreadAuxHydrator = (
+  channelId: string,
+  threadRootId: string,
+  replies: RelayEvent[],
+) => Promise<RelayEvent[]>;
+
+/**
+ * Publish content-kind replies into the thread cache immediately so the panel
+ * can drop its skeleton, then overlay edits/reactions when aux returns.
+ * The server thread-subtree query omits kind:40003 edits; until aux lands an
+ * edited reply may briefly show its original text.
+ */
+export async function publishThreadRepliesThenHydrateAux(input: {
+  queryClient: QueryClient;
+  queryKey: readonly unknown[];
+  channelId: string;
+  threadRootId: string;
+  replies: RelayEvent[];
+  idsAtStart: ReadonlySet<string>;
+  hydrateAux?: ThreadAuxHydrator;
+}): Promise<RelayEvent[]> {
+  const mergeInFlight = (base: RelayEvent[]) => {
+    const current =
+      input.queryClient.getQueryData<RelayEvent[]>(input.queryKey) ?? [];
+    const receivedInFlight = current.filter(
+      (event) => !input.idsAtStart.has(event.id),
+    );
+    return sortMessages([...base, ...receivedInFlight]);
+  };
+
+  input.queryClient.setQueryData(input.queryKey, mergeInFlight(input.replies));
+
+  const hydrate = input.hydrateAux ?? withThreadAux;
+  const fetched = await hydrate(
+    input.channelId,
+    input.threadRootId,
+    input.replies,
+  );
+  return mergeInFlight(fetched);
+}
+
 async function loadThreadReplies(
   queryClient: QueryClient,
   channelId: string,
@@ -92,12 +134,14 @@ async function loadThreadReplies(
     });
     replies.push(...response.events);
     if (!response.nextCursor) {
-      const fetched = await withThreadAux(channelId, rootId, replies);
-      const current = queryClient.getQueryData<RelayEvent[]>(queryKey) ?? [];
-      const receivedInFlight = current.filter(
-        (event) => !idsAtStart.has(event.id),
-      );
-      return sortMessages([...fetched, ...receivedInFlight]);
+      return publishThreadRepliesThenHydrateAux({
+        queryClient,
+        queryKey,
+        channelId,
+        threadRootId: rootId,
+        replies,
+        idsAtStart,
+      });
     }
     cursor = response.nextCursor;
   }

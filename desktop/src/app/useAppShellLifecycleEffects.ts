@@ -41,32 +41,17 @@ export function useAppShellLifecycleEffects({
   React.useEffect(() => {
     let isCancelled = false;
 
-    const startPreconnect = () => {
-      if (isCancelled) {
-        return;
+    // Start immediately so a cold web deep-link does not wait up to 1.5s of
+    // requestIdleCallback before NIP-42 AUTH. Thread aux and live REQs need
+    // the socket; overlapping handshake with the channel directory is the
+    // point. Unmount still suppresses a late error log.
+    void relayClient.preconnect().catch((error) => {
+      if (!isCancelled) {
+        console.error("Failed to preconnect to relay", error);
       }
-
-      void relayClient.preconnect().catch((error) => {
-        if (!isCancelled) {
-          console.error("Failed to preconnect to relay", error);
-        }
-      });
-    };
-
-    if ("requestIdleCallback" in window) {
-      const idleId = window.requestIdleCallback(startPreconnect, {
-        timeout: 1_500,
-      });
-      return () => {
-        isCancelled = true;
-        window.cancelIdleCallback(idleId);
-      };
-    }
-
-    const timeoutId = globalThis.setTimeout(startPreconnect, 250);
+    });
     return () => {
       isCancelled = true;
-      globalThis.clearTimeout(timeoutId);
     };
   }, []);
 
