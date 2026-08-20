@@ -21,6 +21,7 @@ import {
 import { UserProfilePopover } from "@/features/profile/ui/UserProfilePopover";
 import { invokeTauri } from "@/shared/api/tauri";
 import { useChannelNavigation } from "@/shared/context/ChannelNavigationContext";
+import { useWebAuthedMediaSrc } from "@/shared/hooks/useWebAuthedMediaSrc";
 import { cn } from "@/shared/lib/cn";
 import { parseSupportedLinkPreview } from "@/shared/lib/linkPreview";
 import { parseLinkPreviewSnapshots } from "@/shared/lib/linkPreviewSnapshot";
@@ -1004,6 +1005,8 @@ export const LinkPreviewImageLightbox =
  * React state avoids that repaint.
  */
 function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
+  const displaySrc = useWebAuthedMediaSrc(resolvedSrc);
+  const displayThumb = useWebAuthedMediaSrc(thumbSrc);
   const [lightboxState, setLightboxState] = React.useState<{
     galleryIndex: number;
     galleryItems?: ImageGalleryItem[];
@@ -1053,9 +1056,16 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
         image.naturalWidth,
         image.naturalHeight,
       );
+      if (displaySrc && displaySrc !== resolvedSrc) {
+        rememberDecodedImageDimensions(
+          displaySrc,
+          image.naturalWidth,
+          image.naturalHeight,
+        );
+      }
       updateSpoilerMediaSize(image);
     },
-    [resolvedSrc, updateSpoilerMediaSize],
+    [displaySrc, resolvedSrc, updateSpoilerMediaSize],
   );
 
   const { intrinsicDimensions, useFixedReserveBox } = useFrozenImageReserve(
@@ -1110,7 +1120,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
 
   const openLightbox = React.useCallback(
     (image: HTMLImageElement) => {
-      if (!resolvedSrc || isInsideHiddenSpoiler(image)) {
+      if (!displaySrc || isInsideHiddenSpoiler(image)) {
         return;
       }
 
@@ -1131,7 +1141,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
             {
               alt,
               dim,
-              resolvedSrc,
+              resolvedSrc: displaySrc,
               src,
               thumbnailBox: sourceBox,
               thumbnailCornerRadii: sourceCornerRadii,
@@ -1147,7 +1157,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
         sourceScope,
       });
     },
-    [alt, dim, resolvedSrc, src],
+    [alt, dim, displaySrc, src],
   );
 
   const handleImageTriggerClick = () => {
@@ -1192,7 +1202,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
           "mt-1 inline-block min-w-0 max-w-full cursor-zoom-in overflow-hidden rounded-2xl border-0 bg-transparent p-0 text-left align-top focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/50",
           lightboxState && "opacity-0",
         )}
-        data-image-lightbox-resolved-src={resolvedSrc}
+        data-image-lightbox-resolved-src={displaySrc}
         data-image-lightbox-alt={alt}
         data-image-lightbox-dim={dim}
         data-image-lightbox-src={src}
@@ -1210,11 +1220,11 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
           height={intrinsicDimensions.height}
           onFullLoad={handleImageLoad}
           onThumbnailLoad={updateSpoilerMediaSize}
-          resolvedSrc={resolvedSrc}
+          resolvedSrc={displaySrc}
           showSpoilerSize={Boolean(hiddenSpoilerMediaSize)}
           style={spoilerMediaStyle}
           thumbnailRef={thumbnailImageRef}
-          thumbSrc={thumbSrc}
+          thumbSrc={displayThumb}
           width={intrinsicDimensions.width}
         />
       </button>
@@ -1228,7 +1238,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
           position={menu}
         />
       ) : null}
-      {lightboxState && resolvedSrc ? (
+      {lightboxState && displaySrc ? (
         <ImageZoomOverlay
           alt={alt}
           galleryIndex={lightboxState.galleryIndex}
@@ -1236,7 +1246,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
           onCopy={handleCopyImage}
           onDownload={handleDownload}
           onClose={() => setLightboxState(null)}
-          resolvedSrc={resolvedSrc}
+          resolvedSrc={displaySrc}
           sourceBox={lightboxState.sourceBox}
           sourceCornerRadii={lightboxState.sourceCornerRadii}
           sourceScope={lightboxState.sourceScope}

@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { useWebAuthedMediaSrc } from "@/shared/hooks/useWebAuthedMediaSrc";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 export function InlineEmojiPopover({
@@ -9,6 +10,7 @@ export function InlineEmojiPopover({
   alt: string | undefined;
   resolvedSrc: string;
 }) {
+  const displaySrc = useWebAuthedMediaSrc(resolvedSrc);
   const [open, setOpen] = React.useState(false);
   const openTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -57,7 +59,7 @@ export function InlineEmojiPopover({
           <img
             alt={alt}
             title={label}
-            src={resolvedSrc}
+            src={displaySrc}
             data-custom-emoji=""
             className="mx-px inline-block h-[1.25em] w-auto max-w-none align-middle"
             draggable={false}
@@ -79,7 +81,7 @@ export function InlineEmojiPopover({
           <div className="mb-2 flex h-14 w-14 items-center justify-center">
             <img
               alt={alt}
-              src={resolvedSrc}
+              src={displaySrc}
               className="inline-block h-12 w-12 object-contain"
               draggable={false}
             />
