@@ -3,6 +3,7 @@ mod agent_env;
 pub(crate) mod agent_events;
 pub(crate) mod agent_snapshot;
 pub(crate) mod agent_snapshot_envelope;
+mod autostart;
 pub(crate) mod team_snapshot;
 pub(crate) use access_policy::{owner_only, owner_only_access_build, projected_access_with_policy};
 pub(crate) use agent_env::{
@@ -50,6 +51,9 @@ pub(crate) fn lock_path_mutex() -> std::sync::MutexGuard<'static, ()> {
     PATH_MUTEX.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(crate) use autostart::{
+    protect_store_owned_process, store_owned_pubkeys, untracked_autostart_pubkeys,
+};
 pub use backend::*;
 pub use discovery::*;
 pub use env_vars::*;

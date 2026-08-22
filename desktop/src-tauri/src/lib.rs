@@ -560,12 +560,18 @@ pub fn run() {
                         .lock()
                         .map(|runtimes| runtimes.values().map(|rt| rt.child.id()).collect())
                         .unwrap_or_default();
+                    let store_owned = managed_agents::load_managed_agents(&sweep_handle)
+                        .map(|records| managed_agents::store_owned_pubkeys(&records))
+                        .unwrap_or_default();
                     let prev = prev_orphans.clone();
                     let inst = instance_id.clone();
                     // Run the blocking syscall work off the async executor.
                     let new_orphans = tauri::async_runtime::spawn_blocking(move || {
                         let orphans = managed_agents::sweep_system_agent_processes_with_grace(
-                            &inst, &skip_pids, &prev,
+                            &inst,
+                            &skip_pids,
+                            &prev,
+                            &store_owned,
                         );
                         managed_agents::reap_dead_instance_agents(&inst, &skip_pids);
                         orphans
@@ -573,6 +579,24 @@ pub fn run() {
                     .await
                     .unwrap_or_default();
                     prev_orphans = new_orphans;
+                }
+            });
+
+            // After-launch autostart: launch restore runs once. Agents created
+            // from iOS/web/Android (or desktop after the DMG is already open)
+            // must still get a harness without a quit/reopen.
+            let autostart_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use std::time::Duration;
+                loop {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    let handle = autostart_handle.clone();
+                    let _ = tauri::async_runtime::spawn_blocking(move || {
+                        if let Err(error) = managed_agents::start_missing_autostart_agents(handle) {
+                            eprintln!("buzz-desktop: after-launch autostart: {error}");
+                        }
+                    })
+                    .await;
                 }
             });
 
