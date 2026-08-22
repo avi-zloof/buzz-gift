@@ -222,7 +222,7 @@ pub fn list_managed_agent_runtimes(
 
 /// Start local auto-start agents that appeared after launch restore.
 ///
-/// Safe to call on a timer: live pairs are skipped, restore/shutdown no-op.
+/// Safe after a store write: live pairs are skipped, restore/shutdown no-op.
 pub(crate) fn start_missing_autostart_agents(app: AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     if state.managed_agent_restore_pending.load(Ordering::Acquire)
@@ -258,6 +258,26 @@ pub(crate) fn start_missing_autostart_agents(app: AppHandle) -> Result<(), Strin
         }
     }
     Ok(())
+}
+
+/// After a store write, start any new auto-start agents without holding the
+/// store lock. `save_managed_agents` can run inside `start_pair`; calling
+/// start synchronously there would deadlock.
+pub(crate) fn schedule_start_missing_autostart_agents(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match tauri::async_runtime::spawn_blocking(move || start_missing_autostart_agents(app))
+            .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                eprintln!("buzz-desktop: after-store autostart: {error}");
+            }
+            Err(error) => {
+                eprintln!("buzz-desktop: after-store autostart join: {error}");
+            }
+        }
+    });
 }
 
 pub(crate) fn start_managed_agent_runtime_pair_lazy(

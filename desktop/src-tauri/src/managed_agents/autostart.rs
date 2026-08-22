@@ -2,8 +2,8 @@
 //!
 //! Launch restore only runs once. A new local agent written to the store while
 //! the app is already running used to stay untracked; the periodic sweep then
-//! killed its process mid-thread. These helpers decide which store records the
-//! running app still needs to start.
+//! killed its process mid-thread. Start those agents when the store changes,
+//! and never sweep a harness whose pubkey is still in the store.
 
 use std::collections::HashSet;
 

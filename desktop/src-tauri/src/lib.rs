@@ -582,24 +582,6 @@ pub fn run() {
                 }
             });
 
-            // After-launch autostart: launch restore runs once. Agents created
-            // from iOS/web/Android (or desktop after the DMG is already open)
-            // must still get a harness without a quit/reopen.
-            let autostart_handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                use std::time::Duration;
-                loop {
-                    tokio::time::sleep(Duration::from_secs(10)).await;
-                    let handle = autostart_handle.clone();
-                    let _ = tauri::async_runtime::spawn_blocking(move || {
-                        if let Err(error) = managed_agents::start_missing_autostart_agents(handle) {
-                            eprintln!("buzz-desktop: after-launch autostart: {error}");
-                        }
-                    })
-                    .await;
-                }
-            });
-
             // Drain events the retention store flagged `pending_sync` (UI
             // create/edit, delete tombstones, launch reconcile) to the relay.
             // One loop is the sole publisher for persona, team, and managed-

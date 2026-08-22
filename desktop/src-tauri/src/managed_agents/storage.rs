@@ -378,7 +378,11 @@ pub fn save_managed_agents(app: &AppHandle, records: &[ManagedAgentRecord]) -> R
     // keyring is unreachable, the key stays inline.
     persist_agent_keys(&mut sorted);
 
-    write_agent_store(app, definitions, sorted)
+    write_agent_store(app, definitions, sorted)?;
+    // Create/import/toggle can happen while the DMG is already open. Launch
+    // restore will not run again — start any new auto-start agents now.
+    super::schedule_start_missing_autostart_agents(app);
+    Ok(())
 }
 
 /// Save the key-less agent *definitions*, preserving the keyed instances —
