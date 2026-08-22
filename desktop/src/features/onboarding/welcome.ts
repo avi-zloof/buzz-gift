@@ -181,6 +181,50 @@ export function findPrivateWelcomeChannel(
   );
 }
 
+/**
+ * One private Welcome per person. Prefer a solo/guide-only room, then the
+ * most recently active membership. Creating a second "Welcome" is how the
+ * sidebar grew duplicate lock-Welcome rows.
+ */
+export function pickCanonicalPrivateWelcomeChannel(
+  channels: Channel[],
+  options: WelcomeChannelOptions = {},
+): Channel | null {
+  const mine = channels.filter(isPrivateWelcomeChannelCandidate);
+  if (mine.length === 0) {
+    return null;
+  }
+  return (
+    [...mine].sort((left, right) => {
+      const leftSolo = isPrivateWelcomeChannel(left, options) ? 1 : 0;
+      const rightSolo = isPrivateWelcomeChannel(right, options) ? 1 : 0;
+      if (leftSolo !== rightSolo) {
+        return rightSolo - leftSolo;
+      }
+      const leftAt = left.lastMessageAt ?? "";
+      const rightAt = right.lastMessageAt ?? "";
+      if (leftAt !== rightAt) {
+        return rightAt.localeCompare(leftAt);
+      }
+      return right.id.localeCompare(left.id);
+    })[0] ?? null
+  );
+}
+
+/** Keep a single private Welcome in list UIs. Extra memberships stay on the relay. */
+export function collapseDuplicatePrivateWelcomeChannels(
+  channels: Channel[],
+): Channel[] {
+  const canonical = pickCanonicalPrivateWelcomeChannel(channels);
+  if (!canonical) {
+    return channels;
+  }
+  return channels.filter(
+    (channel) =>
+      !isPrivateWelcomeChannelCandidate(channel) || channel.id === canonical.id,
+  );
+}
+
 async function hasOnlyCurrentHumanMember(
   client: WelcomeChannelClient,
   channel: Channel,
@@ -229,12 +273,19 @@ export async function ensureWelcomeChannel(
   options: WelcomeChannelOptions = {},
 ) {
   const channels = await client.getChannels();
-  const existingWelcome = findPrivateWelcomeChannel(channels, options);
+  const existingWelcome = pickCanonicalPrivateWelcomeChannel(channels, options);
   if (options.replaceExisting && existingWelcome) {
     if (!client.deleteChannel) {
       throw new Error("Replacing Welcome requires deleteChannel.");
     }
-    await client.deleteChannel(existingWelcome.id);
+    // Only replace rooms that are still this user's personal Welcome. A
+    // shared leftover must not be deleted out from under someone else.
+    const deletable = channels.filter((channel) =>
+      isPrivateWelcomeChannel(channel, options),
+    );
+    for (const channel of deletable) {
+      await client.deleteChannel(channel.id);
+    }
     return client.createChannel(welcomeChannelInput);
   }
   if (existingWelcome) {
