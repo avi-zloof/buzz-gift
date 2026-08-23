@@ -192,6 +192,20 @@ fn connect_src_allows_ipc_and_cleartext_relays() {
 }
 
 #[test]
+fn frame_src_allows_embedded_agent_apps() {
+    // Channel agent app tabs embed remote https/http pages in an <iframe>.
+    // Without an explicit frame-src, default-src 'self' blocks them in the
+    // packaged Tauri webview.
+    let allowed = sources("frame-src");
+    for source in ["https:", "http:"] {
+        assert!(
+            allowed.contains(&source.to_owned()),
+            "frame-src must allow {source}"
+        );
+    }
+}
+
+#[test]
 fn script_src_stays_free_of_unsafe_inline_and_eval() {
     let allowed = sources("script-src");
     // The inline boot script in index.html is covered by Tauri's build-time

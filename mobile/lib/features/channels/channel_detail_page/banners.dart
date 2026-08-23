@@ -56,10 +56,12 @@ class _HeaderEphemeralBadge extends StatelessWidget {
 
 class _MessageTimelineSkeleton extends StatelessWidget {
   final double appBarTitleContentHeight;
+  final double appBarBottomHeight;
   final SessionStatus status;
 
   const _MessageTimelineSkeleton({
     required this.appBarTitleContentHeight,
+    this.appBarBottomHeight = 0,
     required this.status,
   });
 
@@ -82,6 +84,7 @@ class _MessageTimelineSkeleton extends StatelessWidget {
             frostedAppBarHeight(
                   context,
                   titleContentHeight: appBarTitleContentHeight,
+                  bottomHeight: appBarBottomHeight,
                 ) +
                 Grid.xs,
             Grid.gutter,
