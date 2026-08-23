@@ -26,7 +26,6 @@ import {
   isConnectSsoPath,
   isSsoCompleted,
   isSsoLoggedOut,
-  readSsoDisplayName,
   readSsoUnlockSecret,
   shouldShowDesktopConnectSso,
 } from "@/features/onboarding/connectSso";
@@ -200,9 +199,10 @@ async function resolveDesktopConnectSsoScreen(): Promise<"sso" | "app"> {
     __BUZZ_E2E__?: { showConnectSso?: boolean };
   };
   const e2e = e2eWindow.__BUZZ_E2E__;
-  const hasSsoSession = Boolean(
-    isSsoCompleted() || readSsoUnlockSecret() || readSsoDisplayName(),
-  );
+  // Only buzz-sso-completed.v1. A leftover display name or unlock secret
+  // is not a login — those can survive in WebKit after Application Support
+  // is new or cleared, and would skip Connect under a minted identity.key.
+  const hasSsoSession = isSsoCompleted();
   const session = {
     isWebClient: isWebClient(),
     isE2e: Boolean(e2e),

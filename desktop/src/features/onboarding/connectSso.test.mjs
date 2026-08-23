@@ -309,6 +309,16 @@ test("only_completed_sso_skips_desktop_connect", () => {
   assert.equal(hasCompletedDesktopSsoSession({}), false);
   assert.equal(hasCompletedDesktopSsoSession({ hasSsoSession: false }), false);
   assert.equal(hasCompletedDesktopSsoSession({ hasSsoSession: true }), true);
+  // Leftover display-name / unlock must not be passed as hasSsoSession.
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "local-file",
+      hasSsoSession: false,
+    }),
+    true,
+  );
 });
 
 test("sso_display_name_wins_over_npub_truncation", () => {
