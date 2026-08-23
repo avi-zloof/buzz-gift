@@ -277,6 +277,8 @@ export type RelayAgent = {
   status: "online" | "away" | "offline";
   respondTo: RespondToMode | null;
   respondToAllowlist: string[];
+  /** Public https App URL from kind:10100 (`app_url`). */
+  appUrl: string | null;
 };
 
 export type ManagedAgentRuntimeLifecycle =
