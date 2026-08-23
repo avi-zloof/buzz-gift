@@ -283,7 +283,25 @@ test("desktop_sso_is_required_until_work_email_session", () => {
       identityLocked: true,
       hasSsoSession: true,
     }),
-    false,
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLost: true,
+      hasSsoSession: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityResetFailed: true,
+      hasSsoSession: true,
+    }),
+    true,
   );
 });
 

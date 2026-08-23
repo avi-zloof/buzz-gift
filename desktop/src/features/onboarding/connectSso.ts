@@ -161,9 +161,10 @@ export function hasCompletedDesktopSsoSession(input: {
 /**
  * Desktop login gate. Web keeps the `/connect` pathname gate.
  *
- * Work-email SSO is the default for every desktop launch. The only skip is a
- * completed SSO session. Key storage, communities, and keyring locked/lost
- * must not open create-key or unlock-keyring instead of email/code.
+ * Work-email SSO is the default for every desktop launch. Skip Connect only
+ * when a completed SSO session is still usable. Lost/locked/reset-failed
+ * identity must recover through email/code even if a WebKit SSO marker
+ * survived — otherwise users land on nsec import or unlock-keyring.
  */
 export function shouldShowDesktopConnectSso(
   input: DesktopConnectSsoGateInput,
@@ -176,6 +177,9 @@ export function shouldShowDesktopConnectSso(
   }
   if (input.isE2e) {
     return false;
+  }
+  if (input.identityLost || input.identityLocked || input.identityResetFailed) {
+    return true;
   }
   if (hasCompletedDesktopSsoSession(input)) {
     return false;
