@@ -16,6 +16,7 @@ import {
   connectSsoWebAppVersion,
   DEFAULT_CONNECT_SSO_RELAY_WS_URL,
   formatConnectCodeExpiry,
+  hasExistingDesktopConnectSession,
   isCompleteConnectCode,
   isConnectSsoPath,
   isConnectSsoWebviewFetchFailure,
@@ -188,11 +189,39 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
     }),
     true,
   );
+  // Boot always persists a key before UI. A keyring identity alone must
+  // still show work-email SSO on a clean employee install.
   assert.equal(
     shouldShowDesktopConnectSso({
       isWebClient: false,
       isE2e: false,
       identityStorage: "system-keyring",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "local-file",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "system-keyring",
+      hasCommunities: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "system-keyring",
+      hasSsoSession: true,
     }),
     false,
   );
@@ -239,6 +268,19 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
     }),
     false,
   );
+});
+
+test("boot_persisted_key_is_not_an_existing_desktop_session", () => {
+  assert.equal(hasExistingDesktopConnectSession({}), false);
+  assert.equal(
+    hasExistingDesktopConnectSession({ hasCommunities: false }),
+    false,
+  );
+  assert.equal(
+    hasExistingDesktopConnectSession({ hasCommunities: true }),
+    true,
+  );
+  assert.equal(hasExistingDesktopConnectSession({ hasSsoSession: true }), true);
 });
 
 test("sso_display_name_wins_over_npub_truncation", () => {

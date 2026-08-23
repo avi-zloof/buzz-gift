@@ -8,6 +8,7 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "@/shared/styles/globals.css";
 import { UpdaterProvider } from "@/features/settings/hooks/UpdaterProvider";
+import { loadCommunities } from "@/features/communities/communityStorage";
 import { migrateLegacyCommunityStorageBeforeRender } from "@/features/communities/legacyCommunityStorage";
 import { CommunitiesProvider } from "@/features/communities/useCommunities";
 import { huddleWindowChannelId } from "@/features/huddle/lib/huddleWindow";
@@ -25,6 +26,7 @@ import {
   connectSsoDocumentTitle,
   isConnectSsoPath,
   isSsoLoggedOut,
+  readSsoDisplayName,
   readSsoUnlockSecret,
   shouldShowDesktopConnectSso,
 } from "@/features/onboarding/connectSso";
@@ -198,13 +200,20 @@ async function resolveDesktopConnectSsoScreen(): Promise<"sso" | "app"> {
     __BUZZ_E2E__?: { showConnectSso?: boolean };
   };
   const e2e = e2eWindow.__BUZZ_E2E__;
+  const hasCommunities = loadCommunities().length > 0;
+  const hasSsoSession = Boolean(readSsoUnlockSecret() || readSsoDisplayName());
+  const session = {
+    isWebClient: isWebClient(),
+    isE2e: Boolean(e2e),
+    e2eForceSso: e2e?.showConnectSso === true,
+    loggedOut: isSsoLoggedOut(),
+    hasCommunities,
+    hasSsoSession,
+  };
   try {
     const identity = await getIdentity();
     return shouldShowDesktopConnectSso({
-      isWebClient: isWebClient(),
-      isE2e: Boolean(e2e),
-      e2eForceSso: e2e?.showConnectSso === true,
-      loggedOut: isSsoLoggedOut(),
+      ...session,
       identityStorage: identity.storage,
       identityLost: identity.lost === true,
       identityLocked: identity.locked === true,
@@ -213,14 +222,7 @@ async function resolveDesktopConnectSsoScreen(): Promise<"sso" | "app"> {
       ? "sso"
       : "app";
   } catch {
-    return shouldShowDesktopConnectSso({
-      isWebClient: isWebClient(),
-      isE2e: Boolean(e2e),
-      e2eForceSso: e2e?.showConnectSso === true,
-      loggedOut: isSsoLoggedOut(),
-    })
-      ? "sso"
-      : "app";
+    return shouldShowDesktopConnectSso(session) ? "sso" : "app";
   }
 }
 

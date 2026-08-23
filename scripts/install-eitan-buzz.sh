@@ -6,7 +6,9 @@
 #   curl -fsSL .../install-eitan-buzz.sh | bash -s -- --no-open
 #
 # --reset clears WebKit community/session state only. It does not wipe the
-# OS keychain identity or Application Support identity.key.
+# OS keychain identity or Application Support identity.key. Use --reset when
+# re-offering work-email SSO after a machine that already created a private
+# key (first launch persists a key before the SSO screen).
 # --no-open installs without launching (use for rebuilds; keeps SSO session).
 set -euo pipefail
 

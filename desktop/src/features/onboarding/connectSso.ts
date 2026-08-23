@@ -139,11 +139,30 @@ export type DesktopConnectSsoGateInput = {
   identityLost?: boolean;
   identityLocked?: boolean;
   identityResetFailed?: boolean;
+  /** True when localStorage already has a community (returning user). */
+  hasCommunities?: boolean;
+  /** True when an SSO unlock/display-name session is already stored. */
+  hasSsoSession?: boolean;
 };
+
+/**
+ * A boot-generated keyring/file key is not a finished first-run.
+ * Returning users are those with a community or an SSO session.
+ */
+export function hasExistingDesktopConnectSession(input: {
+  hasCommunities?: boolean;
+  hasSsoSession?: boolean;
+}): boolean {
+  return Boolean(input.hasCommunities || input.hasSsoSession);
+}
 
 /**
  * Desktop first-run / session-end gate. Web keeps the `/connect` pathname
  * gate — this helper must stay false for `MODE=web`.
+ *
+ * First launch always persists a private key before the UI mounts, so
+ * `identityStorage === "ephemeral"` is never true on a clean employee
+ * install. Gate on session (communities / SSO), not on key storage.
  */
 export function shouldShowDesktopConnectSso(
   input: DesktopConnectSsoGateInput,
@@ -163,7 +182,10 @@ export function shouldShowDesktopConnectSso(
   if (input.identityLost) {
     return true;
   }
-  return input.identityStorage === "ephemeral";
+  if (hasExistingDesktopConnectSession(input)) {
+    return false;
+  }
+  return true;
 }
 
 /** Fold `ws(s)://` to `http(s)://` so `/connect/*` hits the relay HTTP surface. */
