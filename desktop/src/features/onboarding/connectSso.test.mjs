@@ -266,6 +266,43 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
       identityLocked: true,
       identityStorage: "ephemeral",
     }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLocked: true,
+      identityStorage: "system-keyring",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLocked: true,
+      identityStorage: "system-keyring",
+      hasCommunities: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityResetFailed: true,
+      identityStorage: "system-keyring",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityResetFailed: true,
+      hasCommunities: true,
+    }),
     false,
   );
 });

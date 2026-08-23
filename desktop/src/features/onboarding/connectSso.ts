@@ -170,9 +170,6 @@ export function shouldShowDesktopConnectSso(
   if (input.isWebClient) {
     return false;
   }
-  if (input.identityResetFailed || input.identityLocked) {
-    return false;
-  }
   if (input.e2eForceSso || input.loggedOut) {
     return true;
   }
@@ -185,6 +182,9 @@ export function shouldShowDesktopConnectSso(
   if (hasExistingDesktopConnectSession(input)) {
     return false;
   }
+  // No community / SSO session yet: first-run email/code, even when boot
+  // persisted a key that the OS keyring cannot unlock this session.
+  // Returning users with a locked keyring keep the unlock screen above.
   return true;
 }
 
