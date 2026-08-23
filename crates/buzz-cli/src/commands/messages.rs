@@ -275,6 +275,27 @@ fn missing_members(mentions: &[String], members: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Keep only mentions that are channel members. Returns `(kept, dropped)`.
+///
+/// Agent ACP shims always pass `--mention <sender>`. Luf/cloud identities can
+/// write in a channel without kind:39002 membership, so aborting the send
+/// swallowed the whole reply and made the agent look unresponsive.
+fn drop_non_member_mentions(
+    mentions: Vec<String>,
+    members: &[String],
+) -> (Vec<String>, Vec<String>) {
+    let missing = missing_members(&mentions, members);
+    if missing.is_empty() {
+        return (mentions, missing);
+    }
+    let dropped: std::collections::HashSet<&str> = missing.iter().map(String::as_str).collect();
+    let kept = mentions
+        .into_iter()
+        .filter(|pk| !dropped.contains(pk.as_str()))
+        .collect();
+    (kept, missing)
+}
+
 fn event_mention_pubkeys(event: &nostr::Event) -> Vec<String> {
     event
         .tags
@@ -598,16 +619,16 @@ pub async fn cmd_send_message(
         resolve_content_mentions(client, &p.channel_id, &p.content, has_explicit_mentions).await?;
     let mention_pubkeys = merge_message_mentions(&explicit_mentions, &uri_pubkeys, &auto_resolved)?;
 
-    let missing = missing_members(&mention_pubkeys, &member_pubkeys);
+    let (mention_pubkeys, missing) = drop_non_member_mentions(mention_pubkeys, &member_pubkeys);
     if !missing.is_empty() {
-        return Err(CliError::Usage(
+        eprintln!(
+            "{}",
             serde_json::json!({
-                "message": "mentioned pubkeys are not channel members; add them explicitly before retrying",
+                "warning": "dropping mentions that are not channel members; sending the message anyway",
                 "missing_member_pubkeys": missing,
                 "add_member_command": format!("buzz channels add-member --channel {} --pubkey <pubkey> --role <member|bot>", p.channel_id),
             })
-            .to_string(),
-        ));
+        );
     }
 
     // Upload files and build imeta tags
@@ -993,9 +1014,9 @@ pub async fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::{
-        event_mention_pubkeys, find_root_from_tags, match_profiles_by_name, merge_message_mentions,
-        missing_members, normalize_explicit_mentions, parse_member_pubkeys,
-        resolve_names_to_pubkeys,
+        drop_non_member_mentions, event_mention_pubkeys, find_root_from_tags,
+        match_profiles_by_name, merge_message_mentions, missing_members,
+        normalize_explicit_mentions, parse_member_pubkeys, resolve_names_to_pubkeys,
     };
     use buzz_sdk::mentions::{
         extract_at_mentions_with_known, extract_at_names, match_names_to_profiles, MentionProfile,
@@ -1299,6 +1320,16 @@ mod tests {
             ),
             vec![PK_VALID_B]
         );
+    }
+
+    #[test]
+    fn send_keeps_member_mentions_and_drops_the_rest() {
+        let (kept, dropped) = drop_non_member_mentions(
+            vec![PK_VALID_A.into(), PK_VALID_B.into()],
+            &[PK_VALID_A.into()],
+        );
+        assert_eq!(kept, vec![PK_VALID_A]);
+        assert_eq!(dropped, vec![PK_VALID_B]);
     }
 
     #[test]
