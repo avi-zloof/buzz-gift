@@ -436,12 +436,9 @@ impl IdentityKeyStore for crate::secret_store::SecretStore {
 }
 
 /// True when this binary must never touch the OS login keychain for the
-/// human identity. OSS keyringless builds always take this path. Eitan
-/// unsigned employee builds bake `BUZZ_DESKTOP_IDENTITY_FILE_ONLY` so a
-/// new `.app` does not prompt for the login keychain password to read a
-/// `buzz-desktop` item ACL-bound to a previous binary.
+/// human identity. Delegates to [`crate::secret_store::keychain_disabled`].
 pub(crate) fn identity_file_only() -> bool {
-    !cfg!(feature = "system-keyring") || option_env!("BUZZ_DESKTOP_IDENTITY_FILE_ONLY").is_some()
+    crate::secret_store::keychain_disabled()
 }
 
 /// Load `identity.key` without probing the OS keyring.
@@ -512,6 +509,10 @@ fn load_or_create_identity(data_dir: &std::path::Path) -> Result<ResolvedIdentit
     // "Eitan-Buzz wants to use your confidential information stored in
     // 'buzz-desktop'" on a new unsigned binary.
     if identity_file_only() {
+        eprintln!(
+            "buzz-desktop: identity store is Application Support identity.key \
+             (login keychain disabled)"
+        );
         return resolve_identity_from_file(&legacy_path, data_dir);
     }
 

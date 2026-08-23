@@ -51,6 +51,14 @@ if ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$TMP/latest.jso
   echo "error: latest.json is not JSON (updates host may be serving the chat SPA)" >&2
   exit 1
 fi
+EXPECTED_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version") or "")' "$TMP/latest.json")"
+echo "==> latest.json version ${EXPECTED_VERSION:-unknown}"
+
+echo "==> Quitting any running Eitan-Buzz (old binary still shows the Keychain dialog)"
+osascript -e 'tell application "Eitan-Buzz" to quit' >/dev/null 2>&1 || true
+killall "Eitan-Buzz" >/dev/null 2>&1 || true
+killall buzz-desktop >/dev/null 2>&1 || true
+sleep 1
 
 ARCHIVE_URL="$(python3 - "$TMP/latest.json" <<'PY'
 import json, sys
@@ -78,10 +86,15 @@ if [[ -z "$EXTRACTED" ]]; then
 fi
 /usr/bin/ditto "$EXTRACTED" "$INSTALL_DIR/$APP_NAME"
 /usr/bin/xattr -dr com.apple.quarantine "$INSTALL_DIR/$APP_NAME" 2>/dev/null || true
-if [[ "$NO_OPEN" != "1" ]]; then
-  open "$INSTALL_DIR/$APP_NAME"
+INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INSTALL_DIR/$APP_NAME/Contents/Info.plist" 2>/dev/null || true)"
+echo "==> Installed ${INSTALL_DIR}/${APP_NAME} (${INSTALLED_VERSION:-unknown})"
+if [[ -n "$EXPECTED_VERSION" && "$INSTALLED_VERSION" != "$EXPECTED_VERSION" ]]; then
+  echo "error: installed version ${INSTALLED_VERSION} does not match latest.json ${EXPECTED_VERSION}" >&2
+  exit 1
 fi
-echo "==> Installed ${INSTALL_DIR}/${APP_NAME}"
+if [[ "$NO_OPEN" != "1" ]]; then
+  open -n "$INSTALL_DIR/$APP_NAME"
+fi
 if [[ "$NO_OPEN" == "1" ]]; then
   echo "    Open it yourself so the existing SSO session is kept."
 fi

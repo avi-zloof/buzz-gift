@@ -1531,4 +1531,8 @@ fn identity_file_only_matches_bake_or_missing_keyring_feature() {
     let baked = option_env!("BUZZ_DESKTOP_IDENTITY_FILE_ONLY").is_some();
     let expected = !cfg!(feature = "system-keyring") || baked;
     assert_eq!(identity_file_only(), expected);
+    assert_eq!(
+        identity_file_only(),
+        crate::secret_store::keychain_disabled()
+    );
 }

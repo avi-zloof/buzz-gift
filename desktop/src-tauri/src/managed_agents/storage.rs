@@ -25,6 +25,9 @@ fn agent_keyring_name(pubkey: &str) -> String {
 /// and therefore one in-memory cache and one mutex — preventing last-writer-wins
 /// races on concurrent blob writes.
 fn agent_secret_store() -> Option<&'static SecretStore> {
+    if crate::secret_store::keychain_disabled() {
+        return None;
+    }
     if cfg!(feature = "system-keyring") {
         Some(SecretStore::shared(keyring_service()))
     } else {
