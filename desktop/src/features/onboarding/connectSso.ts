@@ -162,14 +162,18 @@ export function hasCompletedDesktopSsoSession(input: {
  * Desktop login gate. Web keeps the `/connect` pathname gate.
  *
  * Work-email SSO is the default for every desktop launch. Skip Connect only
- * when a completed SSO session is still usable. Lost/locked/reset-failed
- * identity must recover through email/code even if a WebKit SSO marker
- * survived — otherwise users land on nsec import or unlock-keyring.
+ * when a completed SSO session is still usable. Lost or locked identity
+ * recovers through email/code even if a WebKit SSO marker survived.
+ * Reset-failed is a pending wipe sentinel — do not SSO there, or verify
+ * would import a key the next boot then deletes.
  */
 export function shouldShowDesktopConnectSso(
   input: DesktopConnectSsoGateInput,
 ): boolean {
   if (input.isWebClient) {
+    return false;
+  }
+  if (input.identityResetFailed) {
     return false;
   }
   if (input.e2eForceSso || input.loggedOut) {
@@ -178,7 +182,7 @@ export function shouldShowDesktopConnectSso(
   if (input.isE2e) {
     return false;
   }
-  if (input.identityLost || input.identityLocked || input.identityResetFailed) {
+  if (input.identityLost || input.identityLocked) {
     return true;
   }
   if (hasCompletedDesktopSsoSession(input)) {

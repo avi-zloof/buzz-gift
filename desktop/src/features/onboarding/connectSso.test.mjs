@@ -274,7 +274,7 @@ test("desktop_sso_is_required_until_work_email_session", () => {
       identityResetFailed: true,
       identityStorage: "system-keyring",
     }),
-    true,
+    false,
   );
   assert.equal(
     shouldShowDesktopConnectSso({
@@ -301,7 +301,7 @@ test("desktop_sso_is_required_until_work_email_session", () => {
       identityResetFailed: true,
       hasSsoSession: true,
     }),
-    true,
+    false,
   );
 });
 
