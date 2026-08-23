@@ -1450,6 +1450,66 @@ fn resolve_identity_from_file_generates_when_absent() {
 }
 
 #[test]
+fn resolve_identity_from_file_marker_without_file_is_lost() {
+    // Upgrade from a keychain-migrated install: marker present, identity.key
+    // deleted. Generating a durable file here would rotate the pubkey and
+    // skip Connect when a leftover WebKit SSO session exists.
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    write_migration_marker(&migration_marker_path(dir.path())).unwrap();
+    assert!(!legacy_path.exists());
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    assert_eq!(resolved.recovery, RecoveryState::Lost);
+    assert_eq!(resolved.storage, IdentityStorage::Ephemeral);
+    assert!(
+        !legacy_path.exists(),
+        "Lost recovery must not persist a replacement identity.key"
+    );
+}
+
+#[test]
+fn resolve_identity_from_file_valid_file_wins_over_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    let file_keys = Keys::generate();
+    save_key_file(&legacy_path, &file_keys).unwrap();
+    write_migration_marker(&migration_marker_path(dir.path())).unwrap();
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    assert_key_eq(&file_keys, &resolved.keys);
+    assert_eq!(resolved.recovery, RecoveryState::None);
+    assert_eq!(resolved.storage, IdentityStorage::LocalFile);
+}
+
+#[test]
+fn resolve_identity_from_file_corrupt_file_with_marker_is_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    std::fs::write(&legacy_path, "not-a-valid-nsec").unwrap();
+    write_migration_marker(&migration_marker_path(dir.path())).unwrap();
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    assert_eq!(resolved.recovery, RecoveryState::Lost);
+    assert_eq!(resolved.storage, IdentityStorage::Ephemeral);
+    assert!(
+        !legacy_path.exists(),
+        "corrupt identity.key must be quarantined, not replaced"
+    );
+    assert!(
+        std::fs::read_dir(dir.path()).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains(".bad.")),
+        "corrupt file should be quarantined to identity.key.bad.*"
+    );
+}
+
+#[test]
 fn persist_imported_identity_to_file_skips_keyring_and_marker() {
     // SSO verify on a file-only build must write identity.key only. Writing
     // the login keychain would prompt for the login password on a new

@@ -444,11 +444,49 @@ pub(crate) fn identity_file_only() -> bool {
     !cfg!(feature = "system-keyring") || option_env!("BUZZ_DESKTOP_IDENTITY_FILE_ONLY").is_some()
 }
 
-/// Load or generate `identity.key` without probing the OS keyring.
+/// Load `identity.key` without probing the OS keyring.
+///
+/// A missing (or corrupt) file plus a migration marker means the real
+/// identity already lived in the login keychain. File-only builds cannot
+/// read that item without the Keychain password, so we must not mint a
+/// durable replacement — that would skip Connect when a leftover WebKit
+/// SSO marker exists and boot as a different user. Surface Lost so
+/// work-email SSO re-imports.
 fn resolve_identity_from_file(
     legacy_path: &std::path::Path,
     data_dir: &std::path::Path,
 ) -> Result<ResolvedIdentity, String> {
+    if legacy_path.exists() {
+        match load_key_file(legacy_path) {
+            Ok(keys) => {
+                eprintln!(
+                    "buzz-desktop: persisted identity pubkey {}",
+                    keys.public_key().to_hex()
+                );
+                return Ok(ResolvedIdentity {
+                    keys,
+                    recovery: RecoveryState::None,
+                    storage: IdentityStorage::LocalFile,
+                });
+            }
+            Err(error) => quarantine_corrupt_key(legacy_path, data_dir, &error),
+        }
+    }
+    if migration_marker_path(data_dir).exists() {
+        let ephemeral = Keys::generate();
+        eprintln!(
+            "buzz-desktop: identity lost — file-only build has a keychain \
+             migration marker but no valid identity.key; prior identity is \
+             unreachable without the login keychain; using ephemeral key {}, \
+             awaiting user re-import",
+            ephemeral.public_key().to_hex()
+        );
+        return Ok(ResolvedIdentity {
+            keys: ephemeral,
+            recovery: RecoveryState::Lost,
+            storage: IdentityStorage::Ephemeral,
+        });
+    }
     let keys = load_file_or_generate(legacy_path, data_dir)?;
     Ok(ResolvedIdentity {
         keys,
