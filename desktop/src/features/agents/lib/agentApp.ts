@@ -119,17 +119,15 @@ function sanitizePublishedAppUrl(url: string | null | undefined): string | null 
   return url && isSafeAgentAppUrl(url) ? url : null;
 }
 
-function isChannelMemberAgent(
+/** Channel membership alone — agent identity comes from kind:10100 / managed agent records. */
+function isChannelMember(
   pubkey: string,
   members: readonly ChannelMember[] | undefined,
   memberPubkeys: readonly string[] | undefined,
 ): boolean {
   const key = normalizePubkey(pubkey);
   if (
-    members?.some((member) => {
-      if (normalizePubkey(member.pubkey) !== key) return false;
-      return member.role === "bot" || member.isAgent;
-    })
+    members?.some((member) => normalizePubkey(member.pubkey) === key)
   ) {
     return true;
   }
@@ -168,7 +166,7 @@ export function listChannelAgentAppsFromRelayProfiles({
 }): ChannelAgentApp[] {
   const apps: ChannelAgentApp[] = [];
   for (const agent of relayAgents) {
-    if (!isChannelMemberAgent(agent.pubkey, members, memberPubkeys)) continue;
+    if (!isChannelMember(agent.pubkey, members, memberPubkeys)) continue;
     const app = channelAgentAppFromRelayProfile(agent);
     if (app) apps.push(app);
   }
@@ -203,7 +201,7 @@ export function listChannelAgentApps({
   }
   for (const agent of managedAgents) {
     if (agent.backend.type !== "local") continue;
-    if (!isChannelMemberAgent(agent.pubkey, members, memberPubkeys)) continue;
+    if (!isChannelMember(agent.pubkey, members, memberPubkeys)) continue;
     const parsed = parseAgentAppEnv(agent.envVars);
     const key = normalizePubkey(agent.pubkey);
     const existing = byPubkey.get(key);

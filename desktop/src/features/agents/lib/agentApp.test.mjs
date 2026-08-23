@@ -36,14 +36,14 @@ test("parseAgentAppEnv reads the optional App env keys", () => {
   assert.equal(parsed.tunnelUrl, "https://example.trycloudflare.com");
 });
 
-test("lists a local managed agent that is a channel bot", () => {
+test("lists a local managed agent that is a channel member", () => {
   const apps = listChannelAgentApps({
     managedAgents: [agent()],
     members: [
       {
         pubkey: LUF,
-        role: "bot",
-        isAgent: true,
+        role: "member",
+        isAgent: false,
         joinedAt: "",
         displayName: "Luf-Probe-828",
       },
@@ -117,7 +117,7 @@ test("agentAppEnvVars writes optional local URL", () => {
   });
 });
 
-test("lists relay agent profiles with app_url for channel bots", () => {
+test("lists relay agent profiles with app_url for any channel member role", () => {
   const apps = listChannelAgentApps({
     relayAgents: [
       {
@@ -129,8 +129,8 @@ test("lists relay agent profiles with app_url for channel bots", () => {
     members: [
       {
         pubkey: LUF,
-        role: "bot",
-        isAgent: true,
+        role: "member",
+        isAgent: false,
         joinedAt: "",
         displayName: "Luf-Probe-828",
       },
