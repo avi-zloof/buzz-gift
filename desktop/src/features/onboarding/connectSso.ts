@@ -1,14 +1,19 @@
 import {
+  CONNECT_SSO_COMPLETED_KEY,
   CONNECT_SSO_DISPLAY_NAME_KEY,
   CONNECT_SSO_UNLOCK_STORAGE_KEY,
 } from "@/shared/platform/ssoSessionStorage";
 
 export {
+  CONNECT_SSO_COMPLETED_KEY,
   CONNECT_SSO_DISPLAY_NAME_KEY,
   CONNECT_SSO_LOGGED_OUT_KEY,
   CONNECT_SSO_UNLOCK_STORAGE_KEY,
+  clearSsoCompleted,
   clearSsoLoggedOut,
+  isSsoCompleted,
   isSsoLoggedOut,
+  markSsoCompleted,
   markSsoLoggedOut,
   readSsoDisplayName,
   resolveSsoDisplayName,
@@ -139,30 +144,26 @@ export type DesktopConnectSsoGateInput = {
   identityLost?: boolean;
   identityLocked?: boolean;
   identityResetFailed?: boolean;
-  /** True when localStorage already has a community (returning user). */
-  hasCommunities?: boolean;
-  /** True when an SSO unlock/display-name session is already stored. */
+  /**
+   * True only after work-email / code verify wrote an SSO session.
+   * A boot-generated key, community list, or locked keyring is not this.
+   */
   hasSsoSession?: boolean;
 };
 
-/**
- * A boot-generated keyring/file key is not a finished first-run.
- * Returning users are those with a community or an SSO session.
- */
-export function hasExistingDesktopConnectSession(input: {
-  hasCommunities?: boolean;
+/** Completed work-email SSO is the only desktop session that skips Connect. */
+export function hasCompletedDesktopSsoSession(input: {
   hasSsoSession?: boolean;
 }): boolean {
-  return Boolean(input.hasCommunities || input.hasSsoSession);
+  return Boolean(input.hasSsoSession);
 }
 
 /**
- * Desktop first-run / session-end gate. Web keeps the `/connect` pathname
- * gate — this helper must stay false for `MODE=web`.
+ * Desktop login gate. Web keeps the `/connect` pathname gate.
  *
- * First launch always persists a private key before the UI mounts, so
- * `identityStorage === "ephemeral"` is never true on a clean employee
- * install. Gate on session (communities / SSO), not on key storage.
+ * Work-email SSO is the default for every desktop launch. The only skip is a
+ * completed SSO session. Key storage, communities, and keyring locked/lost
+ * must not open create-key or unlock-keyring instead of email/code.
  */
 export function shouldShowDesktopConnectSso(
   input: DesktopConnectSsoGateInput,
@@ -176,15 +177,9 @@ export function shouldShowDesktopConnectSso(
   if (input.isE2e) {
     return false;
   }
-  if (input.identityLost) {
-    return true;
-  }
-  if (hasExistingDesktopConnectSession(input)) {
+  if (hasCompletedDesktopSsoSession(input)) {
     return false;
   }
-  // No community / SSO session yet: first-run email/code, even when boot
-  // persisted a key that the OS keyring cannot unlock this session.
-  // Returning users with a locked keyring keep the unlock screen above.
   return true;
 }
 
@@ -298,5 +293,6 @@ export function persistSsoDisplayName(displayName: string): void {
 export function clearSsoSession(): void {
   window.localStorage.removeItem(CONNECT_SSO_UNLOCK_STORAGE_KEY);
   window.localStorage.removeItem(CONNECT_SSO_DISPLAY_NAME_KEY);
+  window.localStorage.removeItem(CONNECT_SSO_COMPLETED_KEY);
   window.sessionStorage.removeItem(CONNECT_SSO_UNLOCK_STORAGE_KEY);
 }

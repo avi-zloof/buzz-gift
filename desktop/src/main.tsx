@@ -8,7 +8,6 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "@/shared/styles/globals.css";
 import { UpdaterProvider } from "@/features/settings/hooks/UpdaterProvider";
-import { loadCommunities } from "@/features/communities/communityStorage";
 import { migrateLegacyCommunityStorageBeforeRender } from "@/features/communities/legacyCommunityStorage";
 import { CommunitiesProvider } from "@/features/communities/useCommunities";
 import { huddleWindowChannelId } from "@/features/huddle/lib/huddleWindow";
@@ -25,6 +24,7 @@ import {
   clearSsoLoggedOut,
   connectSsoDocumentTitle,
   isConnectSsoPath,
+  isSsoCompleted,
   isSsoLoggedOut,
   readSsoDisplayName,
   readSsoUnlockSecret,
@@ -200,14 +200,14 @@ async function resolveDesktopConnectSsoScreen(): Promise<"sso" | "app"> {
     __BUZZ_E2E__?: { showConnectSso?: boolean };
   };
   const e2e = e2eWindow.__BUZZ_E2E__;
-  const hasCommunities = loadCommunities().length > 0;
-  const hasSsoSession = Boolean(readSsoUnlockSecret() || readSsoDisplayName());
+  const hasSsoSession = Boolean(
+    isSsoCompleted() || readSsoUnlockSecret() || readSsoDisplayName(),
+  );
   const session = {
     isWebClient: isWebClient(),
     isE2e: Boolean(e2e),
     e2eForceSso: e2e?.showConnectSso === true,
     loggedOut: isSsoLoggedOut(),
-    hasCommunities,
     hasSsoSession,
   };
   try {

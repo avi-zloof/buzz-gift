@@ -16,7 +16,7 @@ import {
   connectSsoWebAppVersion,
   DEFAULT_CONNECT_SSO_RELAY_WS_URL,
   formatConnectCodeExpiry,
-  hasExistingDesktopConnectSession,
+  hasCompletedDesktopSsoSession,
   isCompleteConnectCode,
   isConnectSsoPath,
   isConnectSsoWebviewFetchFailure,
@@ -172,7 +172,7 @@ test("sso_footer_shows_version_and_egress_ip", () => {
   assert.equal(parseConnectSsoPublicIp("not-an-ip"), null);
 });
 
-test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
+test("desktop_sso_is_required_until_work_email_session", () => {
   assert.equal(
     shouldShowDesktopConnectSso({
       isWebClient: true,
@@ -189,8 +189,6 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
     }),
     true,
   );
-  // Boot always persists a key before UI. A keyring identity alone must
-  // still show work-email SSO on a clean employee install.
   assert.equal(
     shouldShowDesktopConnectSso({
       isWebClient: false,
@@ -207,14 +205,14 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
     }),
     true,
   );
+  // A leftover community from nsec onboarding is not work-email SSO.
   assert.equal(
     shouldShowDesktopConnectSso({
       isWebClient: false,
       isE2e: false,
       identityStorage: "system-keyring",
-      hasCommunities: true,
     }),
-    false,
+    true,
   );
   assert.equal(
     shouldShowDesktopConnectSso({
@@ -230,6 +228,7 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
       isWebClient: false,
       isE2e: false,
       identityStorage: "system-keyring",
+      hasSsoSession: true,
       loggedOut: true,
     }),
     true,
@@ -264,34 +263,6 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
       isWebClient: false,
       isE2e: false,
       identityLocked: true,
-      identityStorage: "ephemeral",
-    }),
-    true,
-  );
-  assert.equal(
-    shouldShowDesktopConnectSso({
-      isWebClient: false,
-      isE2e: false,
-      identityLocked: true,
-      identityStorage: "system-keyring",
-    }),
-    true,
-  );
-  assert.equal(
-    shouldShowDesktopConnectSso({
-      isWebClient: false,
-      isE2e: false,
-      identityLocked: true,
-      identityStorage: "system-keyring",
-      hasCommunities: true,
-    }),
-    false,
-  );
-  assert.equal(
-    shouldShowDesktopConnectSso({
-      isWebClient: false,
-      isE2e: false,
-      identityResetFailed: true,
       identityStorage: "system-keyring",
     }),
     true,
@@ -301,23 +272,25 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
       isWebClient: false,
       isE2e: false,
       identityResetFailed: true,
-      hasCommunities: true,
+      identityStorage: "system-keyring",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLocked: true,
+      hasSsoSession: true,
     }),
     false,
   );
 });
 
-test("boot_persisted_key_is_not_an_existing_desktop_session", () => {
-  assert.equal(hasExistingDesktopConnectSession({}), false);
-  assert.equal(
-    hasExistingDesktopConnectSession({ hasCommunities: false }),
-    false,
-  );
-  assert.equal(
-    hasExistingDesktopConnectSession({ hasCommunities: true }),
-    true,
-  );
-  assert.equal(hasExistingDesktopConnectSession({ hasSsoSession: true }), true);
+test("only_completed_sso_skips_desktop_connect", () => {
+  assert.equal(hasCompletedDesktopSsoSession({}), false);
+  assert.equal(hasCompletedDesktopSsoSession({ hasSsoSession: false }), false);
+  assert.equal(hasCompletedDesktopSsoSession({ hasSsoSession: true }), true);
 });
 
 test("sso_display_name_wins_over_npub_truncation", () => {
