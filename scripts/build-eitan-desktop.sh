@@ -152,6 +152,12 @@ echo "==> Signing updater archive"
   pnpm tauri signer sign -f "$EITAN_UPDATER_KEY" "$ARCHIVE"
 )
 
+SIG="${ARCHIVE}.sig"
+if [[ ! -f "$SIG" ]]; then
+  echo "error: updater signature not found: $SIG" >&2
+  exit 1
+fi
+
 PUBLIC_ARCHIVE_URL="${EITAN_UPDATER_ENDPOINT%/latest.json}/${ARCHIVE_BASE}"
 LATEST_JSON="$MACOS_DIR/latest.json"
 bash "$ROOT/desktop/scripts/generate-oss-latest-json.sh" "$VERSION" \
