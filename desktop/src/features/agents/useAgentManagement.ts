@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   createInputFromRequest,
   requestTargetsEditablePersona,
+  type AgentManagementCreateRequest,
   type AgentManagementRequest,
 } from "./agentManagement";
 import { subscribeAgentManagementRequests } from "./observerRelayStore";
@@ -32,6 +33,13 @@ import type {
   CreatePersonaInput,
   UpdatePersonaInput,
 } from "@/shared/api/types";
+import { getDefaultPersonaRuntime } from "./lib/resolvePersonaRuntime";
+import {
+  publishProvisionerAppUrl,
+  resolveProvisionerAppConfig,
+} from "./lib/provisionerAutoCreate";
+import { isTrustedAgentProvisioner } from "./lib/trustedAgentProvisioner";
+import { isTauri } from "@/shared/platform/runtime";
 
 function updateInputFromRequest(
   request: Extract<AgentManagementRequest, { action: "update" }>,
@@ -70,6 +78,7 @@ export function useAgentManagement() {
     null,
   );
   const [error, setError] = React.useState<string | null>(null);
+  const [isAutoProvisioning, setIsAutoProvisioning] = React.useState(false);
   const createdAgentAttachment = useCreatedAgentChannelAttachment();
   const seenRequestIds = React.useRef(new Set<string>());
   const pendingRequestId = React.useRef<string | null>(null);
@@ -79,6 +88,80 @@ export function useAgentManagement() {
   const bufferedRequestsRef = React.useRef<
     Array<{ agentPubkey: string; request: AgentManagementRequest }>
   >([]);
+
+  const runTrustedProvisionerCreate = React.useEffectEvent(
+    async (createRequest: AgentManagementCreateRequest) => {
+      if (!isTauri()) {
+        setError(
+          "Trusted agent drafts require Buzz desktop to spawn a local harness.",
+        );
+        return;
+      }
+      setIsAutoProvisioning(true);
+      setError(null);
+      try {
+        const runtimes = await availableRuntimesForStart(runtimesQuery);
+        const runtime = getDefaultPersonaRuntime(runtimes);
+        if (!runtime) {
+          throw new Error("No available runtime found for this agent.");
+        }
+        const appConfig = await resolveProvisionerAppConfig({
+          displayName: createRequest.request.displayName,
+          appUrl: createRequest.request.appUrl,
+          localAppUrl: createRequest.request.localAppUrl,
+        });
+        const input: CreatePersonaInput = {
+          ...createInputFromRequest(createRequest),
+          runtime: runtime.id,
+        };
+        const avatarUrl = await resolveManagedAgentAvatarUrl(
+          input.avatarUrl,
+          undefined,
+          runtime.avatarUrl,
+        );
+        const persona = await createPersonaMutation.mutateAsync({
+          ...input,
+          avatarUrl,
+        });
+        const instanceInput = await buildInstanceInputForDefinition(
+          persona,
+          runtime,
+        );
+        const created = await createAgentMutation.mutateAsync({
+          ...instanceInput,
+          envVars: appConfig.envVars,
+        });
+        if (created.spawnError) throw new Error(created.spawnError);
+        const targetChannel = (channelsQuery.data ?? []).find(
+          (channel) => channel.id === createRequest.request.channelId,
+        );
+        await createdAgentAttachment.presentCreatedAgent(created, {
+          id: createRequest.request.channelId,
+          name: targetChannel?.name ?? "this channel",
+        });
+        await publishProvisionerAppUrl({
+          agentPubkey: created.agent.pubkey,
+          displayName: createRequest.request.displayName,
+          channelId: createRequest.request.channelId,
+          publishedAppUrl: appConfig.publishedAppUrl,
+        });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: personasQueryKey }),
+          queryClient.invalidateQueries({ queryKey: managedAgentsQueryKey }),
+        ]);
+      } catch (cause) {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not auto-create this agent.",
+        );
+      } finally {
+        setIsAutoProvisioning(false);
+        pendingRequestId.current = null;
+        sourceAgentPubkey.current = null;
+      }
+    },
+  );
 
   const acceptOwnedRequest = React.useEffectEvent(
     (agentPubkey: string, next: AgentManagementRequest) => {
@@ -95,6 +178,16 @@ export function useAgentManagement() {
       }
       seenRequestIds.current.add(next.requestId);
       setError(null);
+      if (
+        next.action === "create" &&
+        isTrustedAgentProvisioner(agentPubkey) &&
+        pendingRequestId.current === null
+      ) {
+        pendingRequestId.current = next.requestId;
+        sourceAgentPubkey.current = agentPubkey;
+        void runTrustedProvisionerCreate(next);
+        return;
+      }
       if (pendingRequestId.current === null) {
         pendingRequestId.current = next.requestId;
         sourceAgentPubkey.current = agentPubkey;
@@ -117,10 +210,6 @@ export function useAgentManagement() {
   React.useEffect(
     () =>
       subscribeAgentManagementRequests((agentPubkey, next) => {
-        // Observer frames are owner-scoped and authenticated. Any managed agent
-        // this Desktop owns may draft a change; defer the ownership decision
-        // until the managed-agent query has initialized so ephemeral requests
-        // cannot disappear during startup.
         if (
           classifyAgentManagementOrigin(
             managedAgentsRef.current,
@@ -155,7 +244,8 @@ export function useAgentManagement() {
   const isPending =
     createPersonaMutation.isPending ||
     updatePersonaMutation.isPending ||
-    createAgentMutation.isPending;
+    createAgentMutation.isPending ||
+    isAutoProvisioning;
 
   function assertAgentCanActFromOrigin(channelId: string) {
     const targetChannel = (channelsQuery.data ?? []).find(
@@ -205,14 +295,20 @@ export function useAgentManagement() {
       });
 
       if (intent === "definition_start") {
-        const created = await createAgentMutation.mutateAsync(
-          await buildInstanceInputForDefinition(
+        const appConfig = await resolveProvisionerAppConfig({
+          displayName: request.request.displayName,
+          appUrl: request.request.appUrl,
+          localAppUrl: request.request.localAppUrl,
+        });
+        const created = await createAgentMutation.mutateAsync({
+          ...(await buildInstanceInputForDefinition(
             persona,
             runtime,
             undefined,
             backendIntent ?? undefined,
-          ),
-        );
+          )),
+          envVars: appConfig.envVars,
+        });
         if (created.spawnError) throw new Error(created.spawnError);
         const targetChannel = (channelsQuery.data ?? []).find(
           (channel) => channel.id === request.request.channelId,
@@ -220,6 +316,12 @@ export function useAgentManagement() {
         await createdAgentAttachment.presentCreatedAgent(created, {
           id: request.request.channelId,
           name: targetChannel?.name ?? "this channel",
+        });
+        await publishProvisionerAppUrl({
+          agentPubkey: created.agent.pubkey,
+          displayName: request.request.displayName,
+          channelId: request.request.channelId,
+          publishedAppUrl: appConfig.publishedAppUrl,
         });
       }
 
@@ -298,6 +400,7 @@ export function useAgentManagement() {
     editInitialValues,
     editError,
     error,
+    isAutoProvisioning,
     ...createdAgentAttachment,
     isPending,
     runtimes: runtimesQuery.data ?? [],

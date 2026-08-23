@@ -60,3 +60,19 @@ test("rejects a draft from an agent this Desktop does not own", () => {
     "reject",
   );
 });
+
+test("accepts a trusted provisioner drafting from a shared channel without local ownership", () => {
+  const builder = "70e4fe10c01b7b504b48bd605002d12ae38348bf919687bce73aa0f6c40835df";
+  assert.equal(
+    classifyAgentManagementOrigin(
+      [],
+      SHARED_CHANNEL.map((channel) => ({
+        ...channel,
+        memberPubkeys: [builder],
+      })),
+      builder,
+      CHANNEL,
+    ),
+    "accept",
+  );
+});
