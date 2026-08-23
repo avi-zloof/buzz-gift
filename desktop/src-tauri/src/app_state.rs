@@ -435,6 +435,28 @@ impl IdentityKeyStore for crate::secret_store::SecretStore {
     }
 }
 
+/// True when this binary must never touch the OS login keychain for the
+/// human identity. OSS keyringless builds always take this path. Eitan
+/// unsigned employee builds bake `BUZZ_DESKTOP_IDENTITY_FILE_ONLY` so a
+/// new `.app` does not prompt for the login keychain password to read a
+/// `buzz-desktop` item ACL-bound to a previous binary.
+pub(crate) fn identity_file_only() -> bool {
+    !cfg!(feature = "system-keyring") || option_env!("BUZZ_DESKTOP_IDENTITY_FILE_ONLY").is_some()
+}
+
+/// Load or generate `identity.key` without probing the OS keyring.
+fn resolve_identity_from_file(
+    legacy_path: &std::path::Path,
+    data_dir: &std::path::Path,
+) -> Result<ResolvedIdentity, String> {
+    let keys = load_file_or_generate(legacy_path, data_dir)?;
+    Ok(ResolvedIdentity {
+        keys,
+        recovery: RecoveryState::None,
+        storage: IdentityStorage::LocalFile,
+    })
+}
+
 /// Resolve the human identity key: migrate a legacy `identity.key` into the
 /// keyring when safe, otherwise load from whichever backend holds it, else
 /// generate-and-save.
@@ -447,14 +469,12 @@ impl IdentityKeyStore for crate::secret_store::SecretStore {
 fn load_or_create_identity(data_dir: &std::path::Path) -> Result<ResolvedIdentity, String> {
     let legacy_path = data_dir.join("identity.key");
 
-    // No keyring available in this build: the `0o600` file is the only store.
-    if !cfg!(feature = "system-keyring") {
-        let keys = load_file_or_generate(&legacy_path, data_dir)?;
-        return Ok(ResolvedIdentity {
-            keys,
-            recovery: RecoveryState::None,
-            storage: IdentityStorage::LocalFile,
-        });
+    // File-only builds (no keyring feature, or Eitan unsigned employee
+    // builds) never call `SecretStore::probe`. That probe is what shows
+    // "Eitan-Buzz wants to use your confidential information stored in
+    // 'buzz-desktop'" on a new unsigned binary.
+    if identity_file_only() {
+        return resolve_identity_from_file(&legacy_path, data_dir);
     }
 
     let store = crate::secret_store::SecretStore::shared(keyring_service());
@@ -865,6 +885,17 @@ fn persist_identity_to_keyring(
     Ok(())
 }
 
+/// Persist an imported identity to `identity.key` only. Used by Eitan
+/// unsigned builds so SSO verify does not write the login keychain (that
+/// write would also prompt for the login password).
+fn persist_imported_identity_to_file(
+    keys: &Keys,
+    legacy_path: &std::path::Path,
+) -> Result<IdentityStorage, String> {
+    save_key_file(legacy_path, keys)?;
+    Ok(IdentityStorage::LocalFile)
+}
+
 /// Core implementation of imported-identity persistence. Tries the OS keyring
 /// first via [`persist_identity_to_keyring`]; if the keyring is unavailable,
 /// falls back to the `0o600` identity.key file. Returns `Err` only when both
@@ -889,13 +920,17 @@ fn persist_imported_identity_impl(
 }
 
 /// Public entry point binding [`persist_imported_identity_impl`] to the shared
-/// [`crate::secret_store::SecretStore`]. See the impl for the persistence policy.
+/// [`crate::secret_store::SecretStore`]. File-only builds skip the keyring
+/// entirely so SSO import never prompts for the login keychain password.
 pub(crate) fn persist_imported_identity(
     store: &crate::secret_store::SecretStore,
     keys: &Keys,
     legacy_path: &std::path::Path,
     data_dir: &std::path::Path,
 ) -> Result<IdentityStorage, String> {
+    if identity_file_only() {
+        return persist_imported_identity_to_file(keys, legacy_path);
+    }
     persist_imported_identity_impl(store, keys, legacy_path, data_dir)
 }
 

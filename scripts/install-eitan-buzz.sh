@@ -8,9 +8,12 @@
 # Desktop always opens work-email SSO until a completed SSO session exists
 # (buzz-sso-completed.v1). A boot-generated key or leftover community does not
 # skip that screen.
-# --reset clears WebKit community/session state only. It does not wipe the
-# OS keychain identity or Application Support identity.key. Use --reset to
-# clear a completed SSO session and re-offer email/code.
+# Eitan builds keep the human identity in Application Support identity.key.
+# They never read the login keychain `buzz-desktop` item, so install does not
+# ask for the Keychain / password-manager password.
+# --reset clears WebKit community/session state only. It does not wipe
+# Application Support identity.key. Use --reset to clear a completed SSO
+# session and re-offer email/code.
 # --no-open installs without launching (use for rebuilds; keeps SSO session).
 set -euo pipefail
 

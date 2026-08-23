@@ -51,6 +51,11 @@ export BUZZ_UPDATER_ENDPOINT="$EITAN_UPDATER_ENDPOINT"
 export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-wss://buzz2.aviz.co.il}"
 export VITE_DEFAULT_RELAY_URL="${VITE_DEFAULT_RELAY_URL:-$BUZZ_RELAY_URL}"
 export BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1
+# Unsigned employee builds must not read/write the login keychain identity.
+# A new binary cannot use a previous `buzz-desktop` ACL without the login
+# password (the macOS "password manager" dialog). Identity lives in
+# Application Support `identity.key` instead.
+export BUZZ_BUILD_IDENTITY_FILE_ONLY=1
 
 VERSION="$(node -p "JSON.parse(require('fs').readFileSync('desktop/src-tauri/tauri.conf.json','utf8')).version")"
 
@@ -58,6 +63,7 @@ echo "==> Eitan desktop build"
 echo "    version: $VERSION"
 echo "    relay: $BUZZ_RELAY_URL"
 echo "    auto-connect default relay: yes"
+echo "    identity store: Application Support identity.key (no login keychain)"
 echo "    updater endpoint: $BUZZ_UPDATER_ENDPOINT"
 
 echo "==> Building sidecars (release)"
