@@ -14,9 +14,14 @@
 #   EITAN_UPDATER_KEY             private key path (default: ~/.atrium/eitan-buzz-tauri-updater.key)
 #   EITAN_UPDATER_ENDPOINT        public latest.json URL (default: updates.aviz.co.il/assets/desktop-updates/latest.json)
 #   EITAN_PUBLISH_UPDATES=0       skip publish (default is 1: copy into BUZZ_WEB_DIR)
+#   EITAN_PUBLISH_ALLOW_DIVERGED=1  emergency: publish even if HEAD is not medical tip
 #   EITAN_BUNDLE_DMG=1            also emit a DMG (mounts Finder; rare)
 #   EITAN_INSTALL_LOCAL=0         skip ~/Applications replace (default 0 in CI, 1 locally)
 #   BUZZ_WEB_DIR                  live relay web root (default: from ~/.buzz/relay.env)
+#
+# Publish rule: EITAN_PUBLISH_UPDATES=1 is refused unless HEAD is eitan/medical
+# or a descendant of origin/eitan/medical that is not missing the medical tip.
+# See scripts/require-eitan-medical-publish.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +30,10 @@ cd "$ROOT"
 if [[ -f "$ROOT/bin/activate-hermit" ]]; then
   # shellcheck disable=SC1091
   . "$ROOT/bin/activate-hermit"
+fi
+
+if [[ "${EITAN_PUBLISH_UPDATES:-1}" == "1" ]]; then
+  "$ROOT/scripts/require-eitan-medical-publish.sh"
 fi
 
 EITAN_UPDATER_KEY="${EITAN_UPDATER_KEY:-$HOME/.atrium/eitan-buzz-tauri-updater.key}"

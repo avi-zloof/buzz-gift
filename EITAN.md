@@ -166,6 +166,17 @@ The build script reads `~/.atrium/eitan-buzz-tauri-updater.key` and sets
 `https://updates.aviz.co.il/assets/desktop-updates/latest.json`), and
 `TAURI_SIGNING_PRIVATE_KEY_PATH`.
 
+**Publish only from `origin/eitan/medical` after the feature PR is merged.**
+`EITAN_PUBLISH_UPDATES=1` (the default) and `publish-eitan-desktop-updates.sh`
+refuse to run unless HEAD is `eitan/medical` or a descendant of
+`origin/eitan/medical` that is not missing the medical tip (`git merge-base
+--is-ancestor origin/eitan/medical HEAD` and `git rev-list origin/eitan/medical
+^HEAD` is empty). Never publish from `cursor/sso-first-run` or any feature
+branch that is not medical plus all prior ships — that is how 0.7.11 shipped
+tunnels without Keychain-removal (#68 was not on medical yet). After #68 is on
+medical, 0.7.12 from that tip has both. Local rebuilds on a feature branch:
+`EITAN_PUBLISH_UPDATES=0`. Emergency only: `EITAN_PUBLISH_ALLOW_DIVERGED=1`.
+
 **Publish updater artifacts** to the live relay web tree (served from `BUZZ_WEB_DIR` in
 `~/.buzz/relay.env` — no GitHub token in the app; private release assets are for humans only):
 
