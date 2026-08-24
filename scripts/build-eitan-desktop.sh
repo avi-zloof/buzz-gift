@@ -50,6 +50,7 @@ export BUZZ_UPDATER_ENDPOINT="$EITAN_UPDATER_ENDPOINT"
 
 export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-wss://buzz2.aviz.co.il}"
 export VITE_DEFAULT_RELAY_URL="${VITE_DEFAULT_RELAY_URL:-$BUZZ_RELAY_URL}"
+export VITE_AGENT_APP_TUNNEL_REGISTER_URL="${VITE_AGENT_APP_TUNNEL_REGISTER_URL:-https://atlas.aviz.co.il/api/tunnel/register}"
 export BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1
 
 VERSION="$(node -p "JSON.parse(require('fs').readFileSync('desktop/src-tauri/tauri.conf.json','utf8')).version")"
