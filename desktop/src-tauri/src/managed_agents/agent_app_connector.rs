@@ -151,11 +151,13 @@ fn resolve_cloudflared_path() -> Option<PathBuf> {
     resolve_command("cloudflared")
 }
 
-/// Token search order: Buzz-specific path, then legacy Atrium path.
+/// Token search order: Buzz path first, then connect-local-aviz (`cloudflare-tunnel.token`).
+/// Do NOT use `cloudflare-tunnel-aviz.token` — that is tunnel `96223510…` (aviz-tunnel),
+/// not `connect-local-aviz` (`904ca030…`) where buzz-app ingress lives.
 fn resolve_connector_token_path() -> Option<PathBuf> {
     let candidates = [
         dirs::home_dir().map(|h| h.join(".buzz/agent-app-tunnel.token")),
-        dirs::home_dir().map(|h| h.join(".atrium/cloudflare-tunnel-aviz.token")),
+        dirs::home_dir().map(|h| h.join(".atrium/cloudflare-tunnel.token")),
     ];
     for candidate in candidates.into_iter().flatten() {
         if candidate.is_file() {
