@@ -5,7 +5,10 @@ import {
   useManagedAgentsQuery,
   useRelayAgentsQuery,
 } from "@/features/agents/hooks";
-import { useManagedAgentObserverBridge } from "@/features/agents/observerRelayStore";
+import {
+  ensureTrustedProvisionerObserverCoverage,
+  useManagedAgentObserverBridge,
+} from "@/features/agents/observerRelayStore";
 import { useUsersBatchQuery } from "@/features/profile/hooks";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import type { ManagedAgent, RelayAgent } from "@/shared/api/types";
@@ -131,4 +134,8 @@ export function useAgentObserverIngestion() {
 
   useManagedAgentObserverBridge(ingestionAgents);
   useActiveAgentTurnsBridge(ingestionAgents);
+
+  React.useEffect(() => {
+    ensureTrustedProvisionerObserverCoverage();
+  }, []);
 }

@@ -16,6 +16,10 @@ pub struct CreateAgentDraft {
     pub channel_id: String,
     pub display_name: String,
     pub system_prompt: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_app_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -137,6 +141,8 @@ pub fn build_create(
         channel_id: channel_id.clone(),
         display_name: required(draft.display_name, "display name", MAX_NAME_CHARS)?,
         system_prompt: required(draft.system_prompt, "system prompt", MAX_PROMPT_CHARS)?,
+        app_url: optional(draft.app_url, "app url")?,
+        local_app_url: optional(draft.local_app_url, "local app url")?,
     };
     build(keys, owner, channel_id, "create", request)
 }
@@ -203,6 +209,8 @@ mod tests {
                 channel_id: CHANNEL.into(),
                 display_name: "Research helper".into(),
                 system_prompt: "Find sources.".into(),
+                app_url: None,
+                local_app_url: None,
             },
         )
         .unwrap();
@@ -269,6 +277,8 @@ mod tests {
                 channel_id: "general".into(),
                 display_name: "Scout".into(),
                 system_prompt: "Help".into(),
+                app_url: None,
+                local_app_url: None,
             },
         )
         .unwrap_err();
