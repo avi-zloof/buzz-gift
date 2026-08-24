@@ -1,8 +1,8 @@
 # Agent App intranet tunnel topology
 
-**Status:** Approved — per-owner tunnels (INT-1370, Aug 2026)  
+**Status:** Approved — tunnel name prefix `buzz-app-owner-{owner8}` (Avi, 2026-08-24)  
 **Audience:** Avi, Builder/Atlas, Desktop engineers  
-**Related:** `desktop/src/features/agents/lib/atlasTunnelClient.ts`, `docs/atlas/tunnel-api.md`, PR #75
+**Related:** `desktop/src/features/agents/lib/atlasTunnelClient.ts`, `docs/atlas/tunnel-api.md`, PR #75 / #76 / #79
 
 ---
 
@@ -102,6 +102,9 @@ Desktop (0.7.10+) independently **polls the tunnel URL** and compares SHA-256 wi
 - NIP-98 auth on all Atlas POSTs (`atlasTunnelClient.ts`, `agent_app_tunnel_api.rs`).
 - Connector token only at `~/.buzz/agent-app-tunnel.token` (no shared org token fallback).
 - Connector supervisor (`agent_app_connector.rs`) unchanged — `--protocol http2 --token-file`.
+- Stop assuming `connect-local-aviz` in `AGENT_APP_TUNNEL_POLICY`.
+
+**Prefix locked:** Cloudflare tunnel name is always `buzz-app-owner-{owner8}`. Public tab URL is `https://buzz-app-{slug}-{owner8}.aviz.co.il`. `{owner8}` is the first 8 hex chars of the Desktop owner's pubkey (same value in both names).
 
 ---
 
@@ -196,10 +199,12 @@ Then mutate local content and re-fetch. Matching static files on two machines ca
 
 ---
 
-## Decision (Avi, Aug 2026)
+## Decision (Avi, 2026-08-24)
 
-1. **Per-owner tunnel** is the org model for agent App intranet tabs — **approved**.  
-2. Hostname pattern **`buzz-app-{slug}-{owner8}.aviz.co.il`** on kind:10100 — **approved**.  
-3. Migration: re-register existing demos on Avi's owner tunnel; strip buzz-app from shared `connect-local-aviz`.
+1. **Per-owner tunnel** is the org model for agent App intranet tabs — **approved**.
+2. Cloudflare tunnel name prefix **`buzz-app-owner-{owner8}`** — **approved**.
+3. Hostname **`buzz-app-{slug}-{owner8}.aviz.co.il`** on kind:10100 — **approved**.
 
-Atlas implements `/provision` + honest `/register` per `docs/atlas/tunnel-api.md`. Desktop client shipped on branch `fix/honest-tunnel-registrar`.
+Example: pubkey `70e4fe10…` → tunnel `buzz-app-owner-70e4fe10`, tab `https://buzz-app-luf-app-1542-70e4fe10.aviz.co.il`.
+
+Atlas `/provision` + NIP-98 `/register` are live. Desktop client ships in 0.7.11. Re-register existing demo hostnames after install, then drop buzz-app routes from shared `connect-local-aviz`.
