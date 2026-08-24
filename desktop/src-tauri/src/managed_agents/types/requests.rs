@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::{
-    default_start_on_app_launch, validate_respond_to_allowlist, AgentDefinition, BackendKind,
-    CatalogSource, RelayMeshConfig, RespondTo,
+    default_start_on_app_launch, validate_respond_to_allowlist, AgentAppConfig, AgentDefinition,
+    BackendKind, CatalogSource, RelayMeshConfig, RespondTo,
 };
 
 /// The NIP-AP behavioral group as one grouped request field.
@@ -188,6 +188,9 @@ pub struct CreateManagedAgentRequest {
     pub respond_to_allowlist: Vec<String>,
     #[serde(default)]
     pub relay_mesh: Option<RelayMeshConfig>,
+    /// Durable agent App surface for restore/self-heal on the owner's machine.
+    #[serde(default)]
+    pub agent_app: Option<AgentAppConfig>,
 }
 
 /// Patch request for updating a managed agent's mutable fields.

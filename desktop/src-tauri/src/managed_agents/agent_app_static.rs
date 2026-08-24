@@ -30,9 +30,16 @@ struct PendingStaticServer {
     local_url: String,
 }
 
+struct BoundStaticServer {
+    child: Child,
+    local_url: String,
+    local_path: Option<String>,
+    local_port: u16,
+}
+
 pub struct AgentAppStaticServers {
     pending: Mutex<HashMap<String, PendingStaticServer>>,
-    by_pubkey: Mutex<HashMap<String, Child>>,
+    by_pubkey: Mutex<HashMap<String, BoundStaticServer>>,
 }
 
 impl AgentAppStaticServers {
@@ -50,10 +57,45 @@ impl AgentAppStaticServers {
             }
         }
         if let Ok(mut by_pubkey) = self.by_pubkey.lock() {
-            for (_, child) in by_pubkey.drain() {
-                stop_child(child);
+            for (_, server) in by_pubkey.drain() {
+                stop_child(server.child);
             }
         }
+    }
+
+    pub fn is_running_for_pubkey(&self, pubkey: &str) -> bool {
+        let key = pubkey.trim().to_lowercase();
+        let Ok(mut by_pubkey) = self.by_pubkey.lock() else {
+            return false;
+        };
+        let Some(server) = by_pubkey.get_mut(&key) else {
+            return false;
+        };
+        if server.child.try_wait().ok().flatten().is_some() {
+            by_pubkey.remove(&key);
+            return false;
+        }
+        true
+    }
+
+    pub fn bind_to_pubkey(&self, agent_pubkey: &str, child: Child) -> Result<(), String> {
+        let pubkey = agent_pubkey.trim().to_lowercase();
+        if pubkey.len() != 64 || !pubkey.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("invalid agent pubkey".to_string());
+        }
+        self.by_pubkey
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(
+                pubkey,
+                BoundStaticServer {
+                    child,
+                    local_url: String::new(),
+                    local_path: None,
+                    local_port: 0,
+                },
+            );
+        Ok(())
     }
 }
 
@@ -98,12 +140,90 @@ fn validate_app_static_path(path: &str) -> Result<(PathBuf, bool), String> {
 }
 
 fn find_loopback_port() -> Result<u16, String> {
-    for port in 49152..=49251 {
+    find_loopback_port_from(49_152)
+}
+
+fn find_loopback_port_from(start: u16) -> Result<u16, String> {
+    let end = start.saturating_add(100).min(49_252);
+    for port in start..=end {
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return Ok(port);
+        }
+    }
+    for port in 49_152..start {
         if TcpListener::bind(("127.0.0.1", port)).is_ok() {
             return Ok(port);
         }
     }
     Err("No free loopback port is available for the agent App server.".to_string())
+}
+
+fn spawn_static_server_child(
+    app: &AppHandle,
+    port: u16,
+    canonical: &std::path::Path,
+) -> Result<Child, String> {
+    let script_path = serve_script_path(app)?;
+    let node = resolve_node_executable()?;
+    let mut child = Command::new(&node)
+        .arg(&script_path)
+        .arg(port.to_string())
+        .arg(canonical.as_os_str())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("could not start agent App static server: {e}"))?;
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    if let Ok(Some(status)) = child.try_wait() {
+        return Err(format!(
+            "agent App static server exited immediately (status {:?})",
+            status.code()
+        ));
+    }
+    Ok(child)
+}
+
+pub struct StartedAgentAppStaticServer {
+    pub child: Child,
+    pub local_url: String,
+    pub local_port: u16,
+}
+
+pub fn start_agent_app_static_server_on_port(
+    app: &AppHandle,
+    state: &AppState,
+    path: &str,
+    preferred_port: u16,
+) -> Result<StartedAgentAppStaticServer, String> {
+    let (canonical, _) = validate_app_static_path(path)?;
+    let port = if TcpListener::bind(("127.0.0.1", preferred_port)).is_ok() {
+        preferred_port
+    } else {
+        find_loopback_port_from(preferred_port)?
+    };
+    let child = spawn_static_server_child(app, port, &canonical)?;
+    let local_url = format!("http://127.0.0.1:{port}/");
+    Ok(StartedAgentAppStaticServer {
+        child,
+        local_url,
+        local_port: port,
+    })
+}
+
+pub async fn probe_loopback_url(url: &str) -> bool {
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(2))
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => return false,
+    };
+    client
+        .get(url)
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
 }
 
 fn serve_script_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -148,29 +268,8 @@ pub fn start_agent_app_static_server(
     state: &AppState,
     path: String,
 ) -> Result<StartAgentAppStaticServerResult, String> {
-    let (canonical, _) = validate_app_static_path(&path)?;
-    let port = find_loopback_port()?;
-    let script_path = serve_script_path(app)?;
-    let node = resolve_node_executable()?;
-    let mut child = Command::new(&node)
-        .arg(&script_path)
-        .arg(port.to_string())
-        .arg(canonical.as_os_str())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("could not start agent App static server: {e}"))?;
-
-    std::thread::sleep(std::time::Duration::from_millis(80));
-    if let Ok(Some(status)) = child.try_wait() {
-        return Err(format!(
-            "agent App static server exited immediately (status {:?})",
-            status.code()
-        ));
-    }
-
+    let started = start_agent_app_static_server_on_port(app, state, &path, 49_152)?;
     let server_id = uuid::Uuid::new_v4().to_string();
-    let local_url = format!("http://127.0.0.1:{port}/");
     state
         .agent_app_static_servers
         .pending
@@ -179,13 +278,13 @@ pub fn start_agent_app_static_server(
         .insert(
             server_id.clone(),
             PendingStaticServer {
-                child,
-                local_url: local_url.clone(),
+                child: started.child,
+                local_url: started.local_url.clone(),
             },
         );
     Ok(StartAgentAppStaticServerResult {
         server_id,
-        local_url,
+        local_url: started.local_url,
     })
 }
 
@@ -210,7 +309,15 @@ pub fn bind_agent_app_static_server(
         .by_pubkey
         .lock()
         .map_err(|e| e.to_string())?
-        .insert(pubkey, server.child);
+        .insert(
+            pubkey,
+            BoundStaticServer {
+                child: server.child,
+                local_url: server.local_url,
+                local_path: None,
+                local_port: 0,
+            },
+        );
     Ok(())
 }
 
@@ -233,14 +340,14 @@ pub fn stop_agent_app_static_server(
     }
     if let Some(pubkey) = agent_pubkey {
         let key = pubkey.trim().to_lowercase();
-        let child = state
+        let server = state
             .agent_app_static_servers
             .by_pubkey
             .lock()
             .map_err(|e| e.to_string())?
             .remove(&key);
-        if let Some(child) = child {
-            stop_child(child);
+        if let Some(server) = server {
+            stop_child(server.child);
             return Ok(());
         }
     }

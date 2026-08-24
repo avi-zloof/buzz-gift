@@ -408,6 +408,16 @@ export type RelayMeshConfig = {
   modelRef: string;
 };
 
+export type PersistedAgentAppConfig = {
+  title: string;
+  mode: "none" | "public_url" | "localhost" | "local_path";
+  localUrl?: string | null;
+  localPath?: string | null;
+  localPort?: number | null;
+  tunnelUrl?: string | null;
+  tunnelHostname?: string | null;
+};
+
 export type CreateManagedAgentInput = {
   name: string;
   personaId?: string;
@@ -445,6 +455,7 @@ export type CreateManagedAgentInput = {
    */
   respondToAllowlist?: string[];
   relayMesh?: RelayMeshConfig;
+  agentApp?: PersistedAgentAppConfig | null;
 };
 
 export type CreateManagedAgentResponse = {

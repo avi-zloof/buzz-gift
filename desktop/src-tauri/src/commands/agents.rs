@@ -829,7 +829,7 @@ pub async fn create_managed_agent(
             linked_persona.as_ref(),
         )?;
 
-        let record = crate::managed_agents::ManagedAgentRecord {
+        let mut record = crate::managed_agents::ManagedAgentRecord {
             pubkey: pubkey.clone(),
             name: name.clone(),
             persona_id: requested_persona_id.clone(),
@@ -913,7 +913,12 @@ pub async fn create_managed_agent(
             } else {
                 relay_mesh.clone()
             },
+            agent_app: input.agent_app.clone(),
         };
+
+        if let Some(ref app_cfg) = record.agent_app {
+            app_cfg.apply_env_vars(&mut record.env_vars);
+        }
 
         records.push(record);
 

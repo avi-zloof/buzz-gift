@@ -1010,6 +1010,7 @@ export async function createManagedAgent(input: CreateManagedAgentInput) {
         respondTo: input.respondTo,
         respondToAllowlist: input.respondToAllowlist,
         relayMesh: input.relayMesh,
+        agentApp: input.agentApp ?? null,
       },
     },
   );

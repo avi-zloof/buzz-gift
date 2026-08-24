@@ -20,5 +20,6 @@ test("resolveProvisionerAppConfig returns empty config without app inputs", asyn
   assert.deepEqual(result, {
     envVars: {},
     publishedAppUrl: null,
+    agentApp: null,
   });
 });

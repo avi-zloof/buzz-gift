@@ -137,6 +137,7 @@ export function useAgentManagement() {
         const created = await createAgentMutation.mutateAsync({
           ...instanceInput,
           envVars: appConfig.envVars,
+          agentApp: appConfig.agentApp,
         });
         if (created.spawnError) throw new Error(created.spawnError);
         const targetChannel = (channelsQuery.data ?? []).find(
@@ -329,6 +330,7 @@ export function useAgentManagement() {
             backendIntent ?? undefined,
           )),
           envVars: appConfig.envVars,
+          agentApp: appConfig.agentApp,
         });
         if (created.spawnError) throw new Error(created.spawnError);
         const targetChannel = (channelsQuery.data ?? []).find(
