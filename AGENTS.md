@@ -504,6 +504,8 @@ reconnects preserve pending avatar verification work):
 - `resetAvatarPresentations()` — avatar probes, previews, and Retry toasts
 - `resetSidebarRelayConnectionCardState()` — sidebar relay card dismiss state
 - `resetMediaCaches()` — proxy port and relay origin caches
+- `resetWebMediaBlobCache()` — web Blossom GET token + authenticated `blob:` image URLs
+- `resetWebMediaBlobCache()` — web Blossom GET token + authenticated `blob:` image URLs
 - `resetVideoPlayerState()` — video player singleton
 - `resetRenderScopedReactionHydration()` — reaction hydration cache
 - `clearSearchHitEventCache()` — search result event cache

@@ -4,6 +4,7 @@ import * as React from "react";
 import { EmojiPicker } from "@/features/custom-emoji/ui/EmojiPicker";
 import type { TimelineReaction } from "@/features/messages/types";
 import { recordQuickReactionEmoji } from "@/features/messages/ui/useQuickReactionEmojis";
+import { useWebAuthedMediaSrc } from "@/shared/hooks/useWebAuthedMediaSrc";
 import { cn } from "@/shared/lib/cn";
 import { emojiDisplayName } from "@/shared/lib/emojiName";
 import { rewriteRelayUrl } from "@/shared/lib/mediaUrl";
@@ -72,17 +73,27 @@ function EmojiGlyph({
   className?: string;
 }) {
   const displayName = emojiDisplayName(reaction.emoji);
+  const proxied = reaction.emojiUrl
+    ? rewriteRelayUrl(reaction.emojiUrl)
+    : undefined;
+  const src = useWebAuthedMediaSrc(proxied);
   if (reaction.emojiUrl) {
-    return (
+    return src ? (
       <img
         alt={reaction.emoji}
         title={displayName}
-        src={rewriteRelayUrl(reaction.emojiUrl)}
+        src={src}
         className={cn(
           "inline-block object-contain align-text-bottom",
           className,
         )}
         draggable={false}
+      />
+    ) : (
+      <span
+        aria-hidden="true"
+        className={cn("inline-block", className)}
+        title={displayName}
       />
     );
   }

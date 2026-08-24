@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { useWebAuthedMediaSrc } from "@/shared/hooks/useWebAuthedMediaSrc";
 import { parseAnimatedAvatarUrl } from "@/shared/lib/animatedAvatar";
 import { cn } from "@/shared/lib/cn";
 import { getInitials } from "@/shared/lib/initials";
@@ -38,11 +39,12 @@ export function UserAvatar({
   // the animation.
   const animated = parseAnimatedAvatarUrl(avatarUrl);
   const [isHovered, setIsHovered] = React.useState(false);
-  const src = animated
+  const proxied = animated
     ? rewriteRelayUrl(isHovered ? animated.animationUrl : animated.posterUrl)
     : avatarUrl
       ? rewriteRelayUrl(avatarUrl)
-      : null;
+      : undefined;
+  const src = useWebAuthedMediaSrc(proxied) ?? null;
 
   return (
     <Avatar
