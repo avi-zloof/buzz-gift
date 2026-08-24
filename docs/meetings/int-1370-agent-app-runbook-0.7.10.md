@@ -11,6 +11,8 @@ Web client (tabs read kind:10100): `https://buzz2.aviz.co.il/app/`
 
 ## Prerequisite: local connector (0.7.10+)
 
+> **Architecture note:** A single shared org tunnel cannot work for many owners — see [`docs/architecture/agent-app-tunnel-topology.md`](../../architecture/agent-app-tunnel-topology.md). Today's demo uses a temporary single-connector workaround on `connect-local-aviz`.
+
 Agent App tunnels use named tunnel **`connect-local-aviz`** (Cloudflare tunnel UUID `904ca030-6e33-48df-852a-6f1007baf246`). Ingress rules point at **`127.0.0.1:PORT` on whichever machine runs the connector** — not at Luf over LAN.
 
 0.7.10 Desktop supervises `cloudflared tunnel run --token …` on launch using:
