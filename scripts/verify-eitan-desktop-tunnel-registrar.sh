@@ -23,7 +23,12 @@ search_tree() {
 
 search_binary() {
   local bin="$1"
-  strings "$bin" 2>/dev/null | grep -Fq "$FRAGMENT"
+  if command -v rg >/dev/null 2>&1; then
+    rg -Fq "$FRAGMENT" "$bin" >/dev/null 2>&1
+    return
+  fi
+  # grep -q closes the pipe early (SIGPIPE → 141 under pipefail); match on first hit.
+  strings "$bin" 2>/dev/null | grep -F "$FRAGMENT" | head -1 | grep -q .
 }
 
 verify_app_bundle() {
