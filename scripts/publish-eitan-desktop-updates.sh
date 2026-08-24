@@ -11,9 +11,15 @@
 #
 # Environment:
 #   BUZZ_WEB_DIR   relay static web root (default: parsed from ~/.buzz/relay.env)
+#   EITAN_PUBLISH_ALLOW_DIVERGED=1  emergency: publish even if HEAD is not medical tip
+#
+# Refuses to copy latest.json unless HEAD is eitan/medical or a descendant of
+# origin/eitan/medical that includes the current medical tip. See
+# scripts/require-eitan-medical-publish.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+"$ROOT/scripts/require-eitan-medical-publish.sh"
 
 resolve_buzz_web_dir() {
   if [[ -n "${BUZZ_WEB_DIR:-}" ]]; then
