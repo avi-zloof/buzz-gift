@@ -29,6 +29,10 @@ curl -s http://127.0.0.1:18780/ | shasum -a 256
 curl -s https://buzz-app-luf-app-1542.aviz.co.il/ | shasum -a 256
 ```
 
+Or run `scripts/verify-agent-app-tunnel-origin.sh 18780 buzz-app-luf-app-1542.aviz.co.il` (exit 0 = pass).
+
+**Falsifiable check:** edit the local demo HTML (e.g. add a unique HTML comment), re-fetch both URLs — tunnel hash must change with local. Matching hashes on unchanged static files is not enough if a foreign machine happens to serve the same bytes.
+
 Atlas board (ingress truth): `https://atlas.aviz.co.il/` → Project **buzz-app** rows show hostname → `127.0.0.1:PORT`.
 
 ---

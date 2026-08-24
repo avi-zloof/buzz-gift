@@ -98,8 +98,9 @@ impl AgentAppTunnelConnector {
             return self.status();
         };
         let cloudflared = resolve_cloudflared_path().expect("checked above");
+        // QUIC/UDP is often blocked; HTTP/2 matches insights-tunnel and registers on Luf.
         let mut child = match Command::new(&cloudflared)
-            .args(["tunnel", "run", "--token", &token])
+            .args(["tunnel", "run", "--protocol", "http2", "--token", &token])
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
