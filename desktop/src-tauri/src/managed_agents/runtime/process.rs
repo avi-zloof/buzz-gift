@@ -142,20 +142,12 @@ pub(super) fn buzz_marker_entry(instance_id: &str) -> Vec<u8> {
     format!("BUZZ_MANAGED_AGENT={instance_id}").into_bytes()
 }
 
-/// Check if a running process is one of *our* managed agents: it must carry
-/// `BUZZ_MANAGED_AGENT=<instance_id>` in its environment, where `instance_id`
-/// is this desktop instance's id. A process stamped with a *different* instance
-/// id belongs to another live Buzz app and must never be reaped here.
+/// Remaining null-delimited environment bytes from a KERN_PROCARGS2 buffer.
 #[cfg(target_os = "macos")]
-pub(crate) fn process_has_buzz_marker(pid: u32, instance_id: &str) -> bool {
-    let marker = buzz_marker_entry(instance_id);
-    let Some(buf) = sweep::procargs2_buffer(pid) else {
-        return false;
-    };
-
+fn procargs2_environ(buf: &[u8]) -> Option<&[u8]> {
     // Buffer layout: [i32 argc][exec_path\0][null padding][argv\0...][env\0...]
     if buf.len() < std::mem::size_of::<libc::c_int>() {
-        return false;
+        return None;
     }
     let mut n_args: libc::c_int = 0;
     unsafe {
@@ -186,22 +178,74 @@ pub(crate) fn process_has_buzz_marker(pid: u32, instance_id: &str) -> bool {
         }
         args_remaining -= 1;
     }
-    // Remaining bytes are null-delimited environment strings.
-    buf[pos..].split(|&b| b == 0).any(|entry| entry == marker)
+    Some(&buf[pos..])
+}
+
+#[cfg(target_os = "macos")]
+fn process_environ_blob(pid: u32) -> Option<Vec<u8>> {
+    let buf = sweep::procargs2_buffer(pid)?;
+    Some(procargs2_environ(&buf)?.to_vec())
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-pub(crate) fn process_has_buzz_marker(pid: u32, instance_id: &str) -> bool {
-    let marker = buzz_marker_entry(instance_id);
-    let Ok(data) = std::fs::read(format!("/proc/{pid}/environ")) else {
-        return false;
-    };
-    data.split(|&b| b == 0).any(|entry| entry == marker)
+fn process_environ_blob(pid: u32) -> Option<Vec<u8>> {
+    std::fs::read(format!("/proc/{pid}/environ")).ok()
 }
 
 #[cfg(not(unix))]
-pub(crate) fn process_has_buzz_marker(_pid: u32, _instance_id: &str) -> bool {
-    false
+fn process_environ_blob(_pid: u32) -> Option<Vec<u8>> {
+    None
+}
+
+fn env_entry_value(entry: &[u8], prefix: &[u8]) -> Option<String> {
+    entry
+        .strip_prefix(prefix)
+        .and_then(|rest| String::from_utf8(rest.to_vec()).ok())
+}
+
+fn is_hex64_pubkey(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Derive the agent hex pubkey from a process environment blob.
+///
+/// Prefers `BUZZ_AGENT_PUBKEY`. Falls back to deriving from `BUZZ_PRIVATE_KEY`
+/// in memory only — the secret is never logged or returned.
+pub(crate) fn pubkey_from_environ_blob(data: &[u8]) -> Option<String> {
+    let mut secret: Option<String> = None;
+    for entry in data.split(|&b| b == 0) {
+        if let Some(value) = env_entry_value(entry, b"BUZZ_AGENT_PUBKEY=") {
+            let pubkey = value.to_ascii_lowercase();
+            if is_hex64_pubkey(&pubkey) {
+                return Some(pubkey);
+            }
+        }
+        if secret.is_none() {
+            if let Some(value) = env_entry_value(entry, b"BUZZ_PRIVATE_KEY=") {
+                secret = Some(value);
+            }
+        }
+    }
+    let secret = secret?;
+    let keys = nostr::Keys::parse(secret.trim()).ok()?;
+    Some(keys.public_key().to_hex().to_ascii_lowercase())
+}
+
+/// Public hex pubkey of a live harness, if its environment names one.
+pub(crate) fn process_agent_pubkey(pid: u32) -> Option<String> {
+    pubkey_from_environ_blob(&process_environ_blob(pid)?)
+}
+
+/// Check if a running process is one of *our* managed agents: it must carry
+/// `BUZZ_MANAGED_AGENT=<instance_id>` in its environment, where `instance_id`
+/// is this desktop instance's id. A process stamped with a *different* instance
+/// id belongs to another live Buzz app and must never be reaped here.
+pub(crate) fn process_has_buzz_marker(pid: u32, instance_id: &str) -> bool {
+    let Some(data) = process_environ_blob(pid) else {
+        return false;
+    };
+    let marker = buzz_marker_entry(instance_id);
+    data.split(|&b| b == 0).any(|entry| entry == marker)
 }
 
 #[cfg(unix)]
@@ -466,4 +510,48 @@ pub(crate) fn terminate_untracked_pair_runtime(
         process_is_running,
         super::super::remove_agent_runtime_receipt_path,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pubkey_from_environ_blob;
+
+    fn env_blob(pairs: &[(&str, &str)]) -> Vec<u8> {
+        let mut data = Vec::new();
+        for (key, value) in pairs {
+            data.extend_from_slice(key.as_bytes());
+            data.push(b'=');
+            data.extend_from_slice(value.as_bytes());
+            data.push(0);
+        }
+        data
+    }
+
+    #[test]
+    fn prefers_stamped_pubkey_over_secret() {
+        let pubkey = "ab".repeat(32);
+        let blob = env_blob(&[
+            ("BUZZ_AGENT_PUBKEY", &pubkey),
+            ("BUZZ_PRIVATE_KEY", "nsec1notused"),
+        ]);
+        assert_eq!(pubkey_from_environ_blob(&blob), Some(pubkey));
+    }
+
+    #[test]
+    fn derives_pubkey_from_secret_without_echoing_it() {
+        let keys = nostr::Keys::generate();
+        let nsec = nostr::ToBech32::to_bech32(keys.secret_key()).expect("nsec");
+        let expected = keys.public_key().to_hex();
+        let blob = env_blob(&[("BUZZ_PRIVATE_KEY", &nsec)]);
+        let derived = pubkey_from_environ_blob(&blob).expect("derived");
+        assert_eq!(derived, expected);
+        assert!(!derived.contains("nsec"));
+        assert!(!derived.contains(&nsec));
+    }
+
+    #[test]
+    fn missing_identity_env_is_none() {
+        let blob = env_blob(&[("BUZZ_RELAY_URL", "wss://example.invalid")]);
+        assert_eq!(pubkey_from_environ_blob(&blob), None);
+    }
 }

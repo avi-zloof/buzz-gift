@@ -560,12 +560,18 @@ pub fn run() {
                         .lock()
                         .map(|runtimes| runtimes.values().map(|rt| rt.child.id()).collect())
                         .unwrap_or_default();
+                    let store_owned = managed_agents::load_managed_agents(&sweep_handle)
+                        .map(|records| managed_agents::store_owned_pubkeys(&records))
+                        .unwrap_or_default();
                     let prev = prev_orphans.clone();
                     let inst = instance_id.clone();
                     // Run the blocking syscall work off the async executor.
                     let new_orphans = tauri::async_runtime::spawn_blocking(move || {
                         let orphans = managed_agents::sweep_system_agent_processes_with_grace(
-                            &inst, &skip_pids, &prev,
+                            &inst,
+                            &skip_pids,
+                            &prev,
+                            &store_owned,
                         );
                         managed_agents::reap_dead_instance_agents(&inst, &skip_pids);
                         orphans

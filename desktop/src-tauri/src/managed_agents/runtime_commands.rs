@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -5,11 +6,11 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::{
     agent_readiness, append_log_marker, current_instance_id, find_managed_agent_mut,
     load_global_agent_config, load_managed_agents, load_personas, managed_agent_runtime_log_path,
-    process_is_running, record_agent_command, resolve_effective_agent_env, save_managed_agents,
-    spawn_agent_child, terminate_process, terminate_untracked_pair_runtime,
-    write_agent_runtime_receipt, AgentReadiness, BackendKind, ManagedAgentPairRuntime,
-    ManagedAgentRuntimeKey, ManagedAgentRuntimeLifecycle, ManagedAgentRuntimeReceipt,
-    ManagedAgentRuntimeStatus,
+    process_is_running, record_agent_command, resolve_effective_agent_env,
+    running_same_instance_pubkeys, save_managed_agents, spawn_agent_child, terminate_process,
+    terminate_untracked_pair_runtime, untracked_autostart_pubkeys, write_agent_runtime_receipt,
+    AgentReadiness, BackendKind, ManagedAgentPairRuntime, ManagedAgentRuntimeKey,
+    ManagedAgentRuntimeLifecycle, ManagedAgentRuntimeReceipt, ManagedAgentRuntimeStatus,
 };
 use crate::app_state::AppState;
 
@@ -217,6 +218,66 @@ pub fn list_managed_agent_runtimes(
         save_managed_agents(&app, &records)?;
     }
     Ok(statuses)
+}
+
+/// Start local auto-start agents that appeared after launch restore.
+///
+/// Safe after a store write: live pairs are skipped, restore/shutdown no-op.
+pub(crate) fn start_missing_autostart_agents(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if state.managed_agent_restore_pending.load(Ordering::Acquire)
+        || state.shutdown_started.load(Ordering::Acquire)
+    {
+        return Ok(());
+    }
+    let records = load_managed_agents(&app)?;
+    let live_pubkeys = state
+        .managed_agent_processes
+        .lock()
+        .map_err(|e| e.to_string())?
+        .keys()
+        .map(|key| key.pubkey.clone())
+        .collect::<HashSet<_>>();
+    let missing = untracked_autostart_pubkeys(&records, &live_pubkeys);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let already_running = running_same_instance_pubkeys(&current_instance_id(&app));
+    let relay_url = crate::relay::relay_ws_url_with_override(&state);
+    for pubkey in missing {
+        if already_running.contains(&pubkey) {
+            eprintln!(
+                "buzz-desktop: after-launch autostart {pubkey}: live harness already running, not spawning a second"
+            );
+            continue;
+        }
+        if let Err(error) =
+            start_managed_agent_runtime_pair_lazy(pubkey.clone(), relay_url.clone(), app.clone())
+        {
+            eprintln!("buzz-desktop: after-launch autostart {pubkey}: {error}");
+        }
+    }
+    Ok(())
+}
+
+/// After a store write, start any new auto-start agents without holding the
+/// store lock. `save_managed_agents` can run inside `start_pair`; calling
+/// start synchronously there would deadlock.
+pub(crate) fn schedule_start_missing_autostart_agents(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match tauri::async_runtime::spawn_blocking(move || start_missing_autostart_agents(app))
+            .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                eprintln!("buzz-desktop: after-store autostart: {error}");
+            }
+            Err(error) => {
+                eprintln!("buzz-desktop: after-store autostart join: {error}");
+            }
+        }
+    });
 }
 
 pub(crate) fn start_managed_agent_runtime_pair_lazy(
