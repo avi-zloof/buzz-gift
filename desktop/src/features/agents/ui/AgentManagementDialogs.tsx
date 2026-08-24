@@ -8,7 +8,7 @@ export function AgentManagementDialogs() {
 
   return (
     <>
-      {management.request?.action === "create" ? (
+      {management.request?.action === "create" && !management.isAutoProvisioning ? (
         <AgentDialog
           definitionError={
             management.error ? new Error(management.error) : null

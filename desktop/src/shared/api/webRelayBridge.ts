@@ -623,6 +623,10 @@ function parseAgentProfileEvent(ev: RelayEvent): RelayAgent | null {
         (v): v is string => typeof v === "string",
       )
     : [];
+  const rawAppUrl =
+    (typeof parsed.app_url === "string" && parsed.app_url.trim()) ||
+    (typeof parsed.public_url === "string" && parsed.public_url.trim()) ||
+    null;
 
   return {
     pubkey,
@@ -634,6 +638,7 @@ function parseAgentProfileEvent(ev: RelayEvent): RelayAgent | null {
     status,
     respondTo,
     respondToAllowlist,
+    appUrl: rawAppUrl,
   };
 }
 

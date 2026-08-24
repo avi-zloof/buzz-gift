@@ -14,6 +14,12 @@ export type AgentManagementCreateRequest = {
     channelId: string;
     displayName: string;
     systemPrompt: string;
+    /** Path 3 — public https URL attached directly. */
+    appUrl?: string;
+    /** Path 1 — loopback origin on the owner's machine (tunnel provisioned). */
+    localAppUrl?: string;
+    /** Path 2 — file or directory on the owner's machine (static server + tunnel). */
+    localAppPath?: string;
   };
 };
 
@@ -70,7 +76,16 @@ export function parseAgentManagementRequest(
   const request = payload.request as Record<string, unknown>;
 
   if (payload.action === "create") {
-    if (!hasOnlyKeys(request, ["channelId", "displayName", "systemPrompt"])) {
+    if (
+      !hasOnlyKeys(request, [
+        "channelId",
+        "displayName",
+        "systemPrompt",
+        "appUrl",
+        "localAppUrl",
+        "localAppPath",
+      ])
+    ) {
       return null;
     }
     if (
@@ -80,6 +95,13 @@ export function parseAgentManagementRequest(
     ) {
       return null;
     }
+    const appUrl = isText(request.appUrl) ? request.appUrl : undefined;
+    const localAppUrl = isText(request.localAppUrl)
+      ? request.localAppUrl
+      : undefined;
+    const localAppPath = isText(request.localAppPath)
+      ? request.localAppPath
+      : undefined;
     return {
       type: AGENT_MANAGEMENT_REQUEST,
       action: "create",
@@ -88,6 +110,9 @@ export function parseAgentManagementRequest(
         channelId: request.channelId,
         displayName: request.displayName,
         systemPrompt: request.systemPrompt,
+        ...(appUrl ? { appUrl } : {}),
+        ...(localAppUrl ? { localAppUrl } : {}),
+        ...(localAppPath ? { localAppPath } : {}),
       },
     };
   }

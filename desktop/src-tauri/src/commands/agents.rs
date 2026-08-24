@@ -829,7 +829,7 @@ pub async fn create_managed_agent(
             linked_persona.as_ref(),
         )?;
 
-        let record = crate::managed_agents::ManagedAgentRecord {
+        let mut record = crate::managed_agents::ManagedAgentRecord {
             pubkey: pubkey.clone(),
             name: name.clone(),
             persona_id: requested_persona_id.clone(),
@@ -913,7 +913,12 @@ pub async fn create_managed_agent(
             } else {
                 relay_mesh.clone()
             },
+            agent_app: input.agent_app.clone(),
         };
+
+        if let Some(ref app_cfg) = record.agent_app {
+            app_cfg.apply_env_vars(&mut record.env_vars);
+        }
 
         records.push(record);
 
@@ -1342,6 +1347,11 @@ pub async fn delete_managed_agent(
             // stops appearing in member pickers and autocomplete. Same
             // best-effort, inside-the-lock contract as the tombstone above.
             archive_managed_agent_pending(&app, &state, &pubkey);
+            let _ = crate::managed_agents::agent_app_static::stop_agent_app_static_server(
+                &state,
+                None,
+                Some(pubkey.clone()),
+            );
         }
         try_regenerate_nest(&app);
         Ok(())
@@ -1355,6 +1365,108 @@ pub async fn delete_managed_agent(
 // 2. Harness sees it, exits gracefully, sets presence to "offline"
 // 3. Desktop's existing presence polling sees "offline" — UI updates automatically
 // No backend Tauri command needed. Presence IS the status.
+
+/// Publish kind:10100 with `app_url` so channel App tabs render on web and desktop.
+#[tauri::command]
+pub async fn publish_managed_agent_directory_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    agent_pubkey: String,
+    display_name: String,
+    app_url: String,
+    channel_ids: Vec<String>,
+) -> Result<(), String> {
+    use buzz_core_pkg::kind::KIND_AGENT_PROFILE;
+    use nostr::{EventBuilder, Kind};
+
+    let app_url = app_url.trim().to_string();
+    if app_url.is_empty() {
+        return Err("app_url is required".to_string());
+    }
+    let display_name = display_name.trim().to_string();
+    if display_name.is_empty() {
+        return Err("display_name is required".to_string());
+    }
+
+    let (record, _relay_url, agent_keys) = {
+        let _store_guard = state
+            .managed_agents_store_lock
+            .lock()
+            .map_err(|e| e.to_string())?;
+        let records = load_managed_agents(&app)?;
+        let record = records
+            .iter()
+            .find(|record| record.pubkey.eq_ignore_ascii_case(&agent_pubkey))
+            .ok_or_else(|| format!("agent {agent_pubkey} not found"))?
+            .clone();
+        let relay_url = crate::relay::effective_agent_relay_url(
+            &record.relay_url,
+            &relay_ws_url_with_override(&state),
+        );
+        let agent_keys = Keys::parse(record.private_key_nsec.trim())
+            .map_err(|e| format!("failed to parse agent keys: {e}"))?;
+        (record, relay_url, agent_keys)
+    };
+
+    let mut channels = channel_ids;
+    channels.sort_unstable();
+    let respond_to = record.respond_to.as_str();
+    let content = serde_json::json!({
+        "name": display_name,
+        "display_name": display_name,
+        "agent_type": "agent",
+        "channels": channels,
+        "channel_ids": channels,
+        "capabilities": [],
+        "status": "online",
+        "respond_to": respond_to,
+        "respond_to_allowlist": record.respond_to_allowlist,
+        "app_url": app_url,
+    });
+    let content = serde_json::to_string(&content)
+        .map_err(|e| format!("failed to serialize agent directory profile: {e}"))?;
+    let builder = EventBuilder::new(Kind::Custom(KIND_AGENT_PROFILE as u16), content);
+    crate::relay::submit_event_with_keys(builder, &state, &agent_keys, record.auth_tag.as_deref())
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("Could not publish the agent App URL: {e}"))
+}
+
+#[tauri::command]
+pub async fn start_agent_app_static_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<crate::managed_agents::agent_app_static::StartAgentAppStaticServerResult, String> {
+    crate::managed_agents::agent_app_static::start_agent_app_static_server(&app, &state, path)
+}
+
+#[tauri::command]
+pub async fn bind_agent_app_static_server(
+    state: State<'_, AppState>,
+    server_id: String,
+    agent_pubkey: String,
+) -> Result<(), String> {
+    crate::managed_agents::agent_app_static::bind_agent_app_static_server(
+        &state,
+        server_id,
+        agent_pubkey,
+    )
+}
+
+#[tauri::command]
+pub async fn stop_agent_app_static_server(
+    state: State<'_, AppState>,
+    server_id: Option<String>,
+    agent_pubkey: Option<String>,
+) -> Result<(), String> {
+    crate::managed_agents::agent_app_static::stop_agent_app_static_server(
+        &state,
+        server_id,
+        agent_pubkey,
+    )
+}
+
 #[path = "agents_deploy.rs"]
 mod deploy;
 pub(super) mod provider_access;

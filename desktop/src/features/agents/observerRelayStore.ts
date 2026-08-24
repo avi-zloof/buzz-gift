@@ -11,6 +11,7 @@ import {
   parseAgentManagementRequest,
   type AgentManagementRequest,
 } from "./agentManagement";
+import { TRUSTED_AGENT_PROVISIONER_PUBKEYS } from "./lib/trustedAgentProvisioner";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { useQueryClient } from "@tanstack/react-query";
 import { agentConfigSurfaceQueryKey } from "@/features/agents/hooks";
@@ -135,6 +136,16 @@ function recomputeKnownAgentPubkeys() {
       knownAgentPubkeys.add(pubkey);
     }
   }
+}
+
+const TRUSTED_PROVISIONER_SUBSCRIPTION_ID = "trusted-agent-provisioner";
+
+/** Always decrypt observer frames from trusted provisioners (e.g. Eitan-Builder). */
+export function ensureTrustedProvisionerObserverCoverage() {
+  registerKnownAgents(
+    TRUSTED_PROVISIONER_SUBSCRIPTION_ID,
+    TRUSTED_AGENT_PROVISIONER_PUBKEYS,
+  );
 }
 
 function registerKnownAgents(

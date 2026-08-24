@@ -15,7 +15,9 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::huddle::HuddleState;
 pub(crate) use crate::identity_storage::{IdentityStorage, RecoveryState, ResolvedIdentity};
 use crate::managed_agents::config_bridge::SessionConfigCache;
-use crate::managed_agents::{ManagedAgentPairRuntime, ManagedAgentRuntimeKey};
+use crate::managed_agents::{
+    AgentAppStaticServers, AgentAppTunnelConnector, ManagedAgentPairRuntime, ManagedAgentRuntimeKey,
+};
 
 pub struct AppState {
     pub keys: Mutex<Keys>,
@@ -133,6 +135,10 @@ pub struct AppState {
     /// bounded and letting a later leave correctly flip the channel back to
     /// `is_member=false`.
     pub pending_owned_channels: Mutex<std::collections::HashSet<(String, String)>>,
+    /// Loopback static servers for agent App tabs (path 2). Not persisted — dies with the app.
+    pub agent_app_static_servers: AgentAppStaticServers,
+    /// Owner-machine cloudflared connector for agent App intranet tunnels.
+    pub agent_app_tunnel_connector: AgentAppTunnelConnector,
 }
 
 /// Parse the `BUZZ_PRIVATE_KEY` env var into identity keys. `Some` means the
@@ -233,6 +239,8 @@ pub fn build_app_state() -> AppState {
         #[cfg(feature = "mesh-llm")]
         mesh_coordinator: AsyncMutex::new(None),
         pending_owned_channels: Mutex::new(std::collections::HashSet::new()),
+        agent_app_static_servers: AgentAppStaticServers::new(),
+        agent_app_tunnel_connector: AgentAppTunnelConnector::new(),
     }
 }
 

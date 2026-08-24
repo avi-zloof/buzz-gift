@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, process::Child};
 
+use super::AgentAppConfig;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BackendKind {
@@ -153,6 +155,7 @@ impl AgentDefinition {
             definition_respond_to_allowlist: self.respond_to_allowlist,
             definition_parallelism: self.parallelism,
             relay_mesh: None,
+            agent_app: None,
         }
     }
 }
@@ -207,6 +210,9 @@ pub struct RelayAgentInfo {
     pub respond_to: Option<RespondTo>,
     #[serde(default)]
     pub respond_to_allowlist: Vec<String>,
+    /// Public https App URL (kind:10100 `app_url`).
+    #[serde(default)]
+    pub app_url: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ManagedAgentRecord {
@@ -438,6 +444,9 @@ pub struct ManagedAgentRecord {
     /// deserialize as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_mesh: Option<RelayMeshConfig>,
+    /// Durable agent App surface (local origin + tunnel) for restore/self-heal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_app: Option<AgentAppConfig>,
 }
 
 /// Typed relay-mesh configuration carried on a [`ManagedAgentRecord`].

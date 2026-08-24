@@ -8,7 +8,7 @@ use axum::{
     extract::{ConnectInfo, FromRequest, State, WebSocketUpgrade},
     http::{HeaderMap, Request, StatusCode},
     middleware,
-    response::{IntoResponse, Json, Redirect},
+    response::{IntoResponse, Json},
     routing::{get, post, put},
     Router,
 };
@@ -201,9 +201,6 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                             ))
                             .await
                             .map(IntoResponse::into_response);
-                    }
-                    if web_spa_full && (path == "/app" || path == "/app/") {
-                        return Ok(Redirect::temporary("/").into_response());
                     }
                     if should_serve_spa(path, serve_git_web_gui, web_spa_full) {
                         return Ok(read_spa_index(&index).await);
@@ -571,6 +568,8 @@ mod tests {
     #[test]
     fn full_spa_mode_serves_arbitrary_client_routes() {
         assert!(should_serve_spa("/arbitrary", false, true));
+        assert!(should_serve_spa("/app", false, true));
+        assert!(should_serve_spa("/app/", false, true));
         assert!(should_serve_spa("/app/channels/general", false, true));
         assert!(should_serve_spa("/settings/profile/nested", false, true));
         assert!(should_serve_spa("/", false, true));

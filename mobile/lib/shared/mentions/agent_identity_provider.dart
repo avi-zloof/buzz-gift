@@ -19,16 +19,22 @@ class AgentDirectoryEntry {
   final List<String> respondToAllowlist;
   final List<String> channelIds;
 
+  /// Public https App URL from kind:10100 (`app_url`).
+  final String? appUrl;
+
   const AgentDirectoryEntry({
     required this.pubkey,
     this.displayName,
     this.respondTo,
     this.respondToAllowlist = const [],
     this.channelIds = const [],
+    this.appUrl,
   });
 
   factory AgentDirectoryEntry.fromEvent(NostrEvent event) {
     final content = _tryDecodeJsonMap(event.content);
+    final rawAppUrl =
+        (content?['app_url'] as String?) ?? (content?['public_url'] as String?);
     return AgentDirectoryEntry(
       pubkey: event.pubkey.toLowerCase(),
       displayName:
@@ -43,6 +49,7 @@ class AgentDirectoryEntry {
         for (final value in (content?['channel_ids'] as List?) ?? [])
           if (value is String) value,
       ],
+      appUrl: rawAppUrl?.trim(),
     );
   }
 }

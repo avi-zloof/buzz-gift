@@ -25,6 +25,9 @@ import '../profile/profile_provider.dart';
 import '../profile/user_cache_provider.dart';
 import '../profile/user_profile.dart';
 import '../forum/forum_posts_view.dart';
+import 'channel_agent_app_pane.dart';
+import 'channel_agent_app_tabs.dart';
+import 'channel_agent_apps_provider.dart';
 import 'channel.dart';
 import 'channel_actions_sheet.dart';
 import 'channel_link_navigation.dart';
@@ -212,10 +215,6 @@ class ChannelDetailPage extends HookConsumerWidget {
         channel;
     final resolvedChannel =
         detailsAsync.whenData(baseChannel.mergeDetails).value ?? baseChannel;
-    final showsComposer =
-        !resolvedChannel.isForum &&
-        resolvedChannel.isMember &&
-        !resolvedChannel.isArchived;
     final messagesNotifier = ref.read(
       channelMessagesProvider(channel.id).notifier,
     );
@@ -247,6 +246,33 @@ class ChannelDetailPage extends HookConsumerWidget {
       channel: resolvedChannel,
       messagesState: messagesState,
     );
+    final agentApps = ref.watch(channelAgentAppsProvider(channel.id));
+    final channelSurface = useState('chat');
+    final surfaceChannelId = useRef(channel.id);
+    if (surfaceChannelId.value != channel.id) {
+      surfaceChannelId.value = channel.id;
+      channelSurface.value = 'chat';
+    }
+    useEffect(() {
+      if (channelSurface.value != 'chat' &&
+          !agentApps.any((app) => app.pubkey == channelSurface.value)) {
+        channelSurface.value = 'chat';
+      }
+      return null;
+    }, [agentApps, channelSurface.value]);
+    final activeAgentApp = channelSurface.value == 'chat'
+        ? null
+        : agentApps
+              .where((app) => app.pubkey == channelSurface.value)
+              .firstOrNull;
+    final agentAppTabsHeight = agentApps.isNotEmpty
+        ? channelAgentAppTabsHeight
+        : 0.0;
+    final showsComposer =
+        activeAgentApp == null &&
+        !resolvedChannel.isForum &&
+        resolvedChannel.isMember &&
+        !resolvedChannel.isArchived;
 
     useEffect(() {
       final session = ref.read(relaySessionProvider.notifier);
@@ -376,6 +402,14 @@ class ChannelDetailPage extends HookConsumerWidget {
             icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
           ),
         ],
+        bottom: agentApps.isNotEmpty
+            ? ChannelAgentAppTabs(
+                apps: agentApps,
+                surface: channelSurface.value,
+                onSurfaceChange: (surface) => channelSurface.value = surface,
+              )
+            : null,
+        bottomHeight: agentAppTabsHeight,
       ),
       body: Stack(
         fit: StackFit.expand,
@@ -383,7 +417,18 @@ class ChannelDetailPage extends HookConsumerWidget {
           Column(
             children: [
               Expanded(
-                child: resolvedChannel.isForum
+                child: activeAgentApp != null
+                    ? Padding(
+                        padding: EdgeInsets.only(
+                          top: frostedAppBarHeight(
+                            context,
+                            titleContentHeight: appBarTitleContentHeight,
+                            bottomHeight: agentAppTabsHeight,
+                          ),
+                        ),
+                        child: ChannelAgentAppPane(app: activeAgentApp),
+                      )
+                    : resolvedChannel.isForum
                     ? Stack(
                         fit: StackFit.expand,
                         children: [
@@ -398,6 +443,7 @@ class ChannelDetailPage extends HookConsumerWidget {
                                     context,
                                     titleContentHeight:
                                         appBarTitleContentHeight,
+                                    bottomHeight: agentAppTabsHeight,
                                   ) +
                                   Grid.xs,
                               left: Grid.gutter,
@@ -417,6 +463,7 @@ class ChannelDetailPage extends HookConsumerWidget {
                             sessionStatus != SessionStatus.disconnected,
                         skeleton: _MessageTimelineSkeleton(
                           appBarTitleContentHeight: appBarTitleContentHeight,
+                          appBarBottomHeight: agentAppTabsHeight,
                           status: sessionStatus,
                         ),
                         content: messagesState.when(
@@ -426,6 +473,7 @@ class ChannelDetailPage extends HookConsumerWidget {
                               top: frostedAppBarHeight(
                                 context,
                                 titleContentHeight: appBarTitleContentHeight,
+                                bottomHeight: agentAppTabsHeight,
                               ),
                             ),
                             child: Center(
@@ -475,6 +523,7 @@ class ChannelDetailPage extends HookConsumerWidget {
                               isArchived: resolvedChannel.isArchived,
                               appBarTitleContentHeight:
                                   appBarTitleContentHeight,
+                              appBarBottomHeight: agentAppTabsHeight,
                               composerBottomInset: showsComposer
                                   ? composerDockHeight.value
                                   : 0,

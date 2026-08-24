@@ -546,6 +546,9 @@ impl SecretStore {
 
     #[cfg(feature = "system-keyring")]
     fn probe_legacy_key_keyring(&self, key: &str) -> KeyringProbe {
+        if keychain_disabled() {
+            return KeyringProbe::Unreachable;
+        }
         match keyring_entry(&self.service, key) {
             Ok(entry) => match entry.get_password() {
                 Ok(_) => KeyringProbe::Present,

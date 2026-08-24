@@ -13,7 +13,9 @@ import type {
   ProfilePanelView,
 } from "@/features/profile/ui/UserProfilePanel";
 import type { Channel } from "@/shared/api/types";
+import type { ChannelAgentApp } from "@/features/agents/lib/agentApp";
 export type ChannelPaneProps = {
+  activeAgentApp?: ChannelAgentApp | null;
   activeChannel: Channel | null;
   activityAgents?: BotActivityAgent[];
   agentPubkeys?: ReadonlySet<string>;

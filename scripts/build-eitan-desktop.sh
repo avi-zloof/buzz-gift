@@ -50,6 +50,7 @@ export BUZZ_UPDATER_ENDPOINT="$EITAN_UPDATER_ENDPOINT"
 
 export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-wss://buzz2.aviz.co.il}"
 export VITE_DEFAULT_RELAY_URL="${VITE_DEFAULT_RELAY_URL:-$BUZZ_RELAY_URL}"
+export VITE_AGENT_APP_TUNNEL_REGISTER_URL="${VITE_AGENT_APP_TUNNEL_REGISTER_URL:-https://atlas.aviz.co.il/api/tunnel/register}"
 export BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1
 # Unsigned employee builds must not read/write the login keychain identity.
 # A new binary cannot use a previous `buzz-desktop` ACL without the login
@@ -117,6 +118,9 @@ if [[ ! -d "$APP_BUNDLE" ]]; then
   echo "error: app bundle not found: $APP_BUNDLE" >&2
   exit 1
 fi
+
+echo "==> Verifying tunnel registrar URL is embedded in the app bundle"
+"$ROOT/scripts/verify-eitan-desktop-tunnel-registrar.sh" "$APP_BUNDLE"
 
 DMG=""
 if [[ "${EITAN_BUNDLE_DMG:-0}" == "1" ]]; then

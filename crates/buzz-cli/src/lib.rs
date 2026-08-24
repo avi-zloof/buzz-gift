@@ -273,6 +273,15 @@ pub enum AgentsCmd {
         /// Proposed instructions; use '-' to read from stdin
         #[arg(long)]
         system_prompt: String,
+        /// Public https App URL (path 3 — no tunnel)
+        #[arg(long)]
+        app_url: Option<String>,
+        /// Loopback App origin on the owner's machine (path 1 — tunnel provisioned)
+        #[arg(long)]
+        local_app_url: Option<String>,
+        /// File or directory on the owner's machine (path 2 — static server + tunnel)
+        #[arg(long)]
+        local_app_path: Option<String>,
     },
     /// Open a prefilled edit-agent form in the owner's Buzz Desktop
     DraftUpdate {

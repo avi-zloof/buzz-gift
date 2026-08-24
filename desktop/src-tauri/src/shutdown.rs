@@ -24,6 +24,8 @@ pub(crate) fn shut_down_app(app: &tauri::AppHandle, shutdown_done: &std::sync::a
         if let Err(error) = shutdown_managed_agents(app) {
             eprintln!("buzz-desktop: failed to stop managed agents: {error}");
         }
+        app.state::<AppState>().agent_app_static_servers.stop_all();
+        app.state::<AppState>().agent_app_tunnel_connector.stop();
         #[cfg(feature = "mesh-llm")]
         shutdown_mesh_runtime(app);
     }
@@ -45,6 +47,8 @@ pub(crate) fn install_signal_handler(
             app.state::<crate::terminal_runtime::TerminalSessions>()
                 .shutdown_all();
             let _ = shutdown_managed_agents(&app);
+            app.state::<AppState>().agent_app_static_servers.stop_all();
+        app.state::<AppState>().agent_app_tunnel_connector.stop();
             #[cfg(feature = "mesh-llm")]
             shutdown_mesh_runtime(&app);
         }

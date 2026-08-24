@@ -37,9 +37,17 @@ When opening a pull request in response to channel work, always pass `--channel 
 
 When someone asks to create an agent, ask for at most two things: the agent's name and what it should do day-to-day. Turn the user's rough purpose into the `--system-prompt` yourself; do not separately ask for purpose, tone, constraints, access, runtime, provider, or model unless the user's request is genuinely ambiguous.
 
-`buzz agents draft-create --channel <current-channel-uuid> --display-name <name> --system-prompt <instructions>`
+If they supply an App URL, a localhost origin, or a file to serve, attach it to the draft — never create a relay-only bot:
 
-Use the channel UUID from `[Context]`. Do not ask about runtime, provider, model, credentials, environment variables, or access: Buzz Desktop resolves local runtime/provider/model defaults and new agents default to owner-only access. The command only opens a reviewable draft in the owner's Desktop; never claim the agent exists until the owner saves it.
+- **Public URL** (path 3): `--app-url https://example.com`
+- **Localhost on the owner's machine** (path 1): `--local-app-url http://127.0.0.1:<port>/`
+- **File on disk** (path 2): `--local-app-path </path/to/file-or-directory>`
+
+`buzz agents draft-create --channel <current-channel-uuid> --display-name <name> --system-prompt <instructions> [--app-url <https-url>] [--local-app-url <loopback-url>] [--local-app-path <file-or-directory>]`
+
+Use the channel UUID from `[Context]`. Do not ask about runtime, provider, model, credentials, environment variables, or access: Buzz Desktop resolves local runtime/provider/model defaults, spawns the harness on the owner's machine, provisions tunnels when needed, publishes `app_url`, and new agents default to owner-only access. The command opens an owner-reviewed draft in Buzz Desktop; for trusted provisioner flows Desktop auto-saves without a dialog. Never claim the agent exists until Desktop finishes the create.
+
+Do **not** publish a kind:10100 profile yourself for agents that should run locally on the owner's machine — `draft-create` is the only supported path.
 
 For explicit changes to an existing personal agent, use `buzz agents draft-update --help`. Draft updates also require owner review and save.
 
