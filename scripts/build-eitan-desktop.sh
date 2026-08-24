@@ -113,6 +113,9 @@ if [[ ! -d "$APP_BUNDLE" ]]; then
   exit 1
 fi
 
+echo "==> Verifying tunnel registrar URL is embedded in the app bundle"
+"$ROOT/scripts/verify-eitan-desktop-tunnel-registrar.sh" "$APP_BUNDLE"
+
 DMG=""
 if [[ "${EITAN_BUNDLE_DMG:-0}" == "1" ]]; then
   DMG="$(find "$BUNDLE_DIR/dmg" -name '*.dmg' -type f 2>/dev/null | head -1 || true)"
