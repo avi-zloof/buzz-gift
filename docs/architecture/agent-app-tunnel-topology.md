@@ -89,8 +89,11 @@ Atlas must:
 2. Parse port from `localUrl`; add **hostname route on that tunnel only** (`PUT …/cfd_tunnel/{id}/configurations` or equivalent ingress API).
 3. Create/update DNS CNAME for hostname → `{tunnel-id}.cfargotunnel.com` (or existing intranet pattern).
 4. Return `tunnelUrl`.
+5. **Verify** the hostname route exists in Cloudflare before returning success — do not write only to the Atlas HTML board (that board has drifted from live CF config during INT-1370).
 
 **Auth:** Registrar must verify `ownerPubkey` matches the authenticated Desktop user (relay session / signed request). Do not allow registering hostnames on another owner's tunnel.
+
+Desktop (0.7.10+) independently **polls the tunnel URL** and compares SHA-256 with the local loopback after register — a `{status: registered}` response alone is not trusted.
 
 ### Desktop changes (after approval)
 

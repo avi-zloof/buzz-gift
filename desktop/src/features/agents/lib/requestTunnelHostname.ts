@@ -1,4 +1,5 @@
 import { intendedAgentAppHostname } from "./provisionAgentApp";
+import { verifyTunnelServesLocalOrigin } from "./verifyTunnelOrigin";
 
 export type TunnelRegisterResult =
   | { status: "registered"; tunnelUrl: string }
@@ -9,6 +10,9 @@ export type TunnelRegisterResult =
  * Ask Atlas (or another registrar) to map an intranet hostname to a Luf origin.
  * `BUZZ_AGENT_APP_TUNNEL_REGISTER_URL` must accept POST JSON
  * `{ hostname, localUrl, agentName }` and return `{ tunnelUrl }` on success.
+ *
+ * Atlas must create Cloudflare ingress + DNS; we verify the tunnel actually
+ * serves the local loopback before reporting success (registrar can lie).
  */
 export async function requestTunnelHostnameRegistration(input: {
   agentName: string;
@@ -46,6 +50,16 @@ export async function requestTunnelHostnameRegistration(input: {
     const tunnelUrl = body.tunnelUrl?.trim();
     if (!tunnelUrl) {
       return { status: "failed", reason: "registrar response missing tunnelUrl" };
+    }
+    const verified = await verifyTunnelServesLocalOrigin({
+      localUrl: input.localUrl,
+      tunnelUrl,
+    });
+    if (verified.status === "failed") {
+      return {
+        status: "failed",
+        reason: `Registrar reported success but tunnel verification failed: ${verified.reason}`,
+      };
     }
     return { status: "registered", tunnelUrl };
   } catch (cause) {

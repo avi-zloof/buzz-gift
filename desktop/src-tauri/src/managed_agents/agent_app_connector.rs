@@ -66,6 +66,15 @@ impl AgentAppTunnelConnector {
         if status.running {
             return status;
         }
+        if connector_running_externally() {
+            if let Ok(mut err) = self.last_error.lock() {
+                *err = None;
+            }
+            return AgentAppTunnelConnectorStatus {
+                running: true,
+                ..self.status()
+            };
+        }
         if !status.cloudflared_installed {
             let msg = "cloudflared is not installed — install via Homebrew or let Builder provision it".to_string();
             if let Ok(mut err) = self.last_error.lock() {
@@ -159,6 +168,25 @@ impl AgentAppTunnelConnector {
 
 fn resolve_cloudflared_path() -> Option<PathBuf> {
     resolve_command("cloudflared")
+}
+
+/// True when launchd or another supervisor already runs our token-file connector.
+fn connector_running_externally() -> bool {
+    let Some(token_path) = resolve_connector_token_path() else {
+        return false;
+    };
+    let needle = token_path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "agent-app-tunnel.token".to_string());
+    let Ok(output) = Command::new("pgrep")
+        .args(["-fl", "cloudflared tunnel run"])
+        .output()
+    else {
+        return false;
+    };
+    let listing = String::from_utf8_lossy(&output.stdout);
+    listing.lines().any(|line| line.contains(&needle))
 }
 
 /// Token search order: Buzz path first, then connect-local-aviz (`cloudflare-tunnel.token`).

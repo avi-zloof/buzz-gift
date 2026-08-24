@@ -10,6 +10,7 @@ use crate::app_state::AppState;
 use crate::managed_agents::agent_app_static::{
     probe_loopback_url, start_agent_app_static_server_on_port,
 };
+use crate::managed_agents::agent_app_tunnel_verify::verify_tunnel_serves_local_origin;
 use crate::managed_agents::{
     load_managed_agents, save_managed_agents, AgentAppConfig, AgentAppMode, BackendKind,
     ManagedAgentRecord,
@@ -210,6 +211,9 @@ async fn register_tunnel_hostname(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "tunnel register response missing tunnelUrl".to_string())?
         .to_string();
+    verify_tunnel_serves_local_origin(&state.http_client, local_url, &tunnel_url)
+        .await
+        .map_err(|e| format!("registrar reported success but tunnel verification failed: {e}"))?;
     Ok(tunnel_url)
 }
 
