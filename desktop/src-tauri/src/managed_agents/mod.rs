@@ -1,6 +1,8 @@
 pub(crate) mod access_policy;
 mod agent_app_config;
 pub(crate) mod agent_app_connector;
+pub(crate) mod agent_app_tunnel_api;
+pub(crate) mod agent_app_tunnel_verify;
 pub(crate) mod agent_app_restore;
 pub(crate) mod agent_app_static;
 mod agent_env;

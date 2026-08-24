@@ -4,13 +4,16 @@ import {
   isPolicyAgentAppUrl,
   isPublicAgentAppUrl,
 } from "./agentApp";
+import { intendedAgentAppHostname } from "./agentAppHostname";
+
+export { intendedAgentAppHostname, ownerPubkeyPrefix8 } from "./agentAppHostname";
 
 /** Confluence SoT: aviz.co.il intranet tunnel policy (page 2583199790). */
 export const AGENT_APP_TUNNEL_POLICY = {
   confluencePageId: "2583199790",
   hostnameSuffix: AGENT_APP_INTRANET_SUFFIX,
-  /** @deprecated Shared org tunnel — wrong for multi-user; see docs/architecture/agent-app-tunnel-topology.md */
-  namedTunnel: "connect-local-aviz",
+  /** Per-owner tunnel name prefix on Atlas (`buzz-app-owner-{owner8}`). */
+  ownerTunnelNamePrefix: "buzz-app-owner",
   denyPublicQuickTunnels: true,
 } as const;
 
@@ -26,38 +29,18 @@ export type AgentAppProvisionResult =
       reason: string;
     };
 
-function slugFromAgentName(name: string): string {
-  const slug = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return slug || "agent-app";
-}
-
-export function intendedAgentAppHostname(agentName: string): string {
-  return `https://buzz-app-${slugFromAgentName(agentName)}${AGENT_APP_INTRANET_SUFFIX}`;
-}
-
-/**
- * Caller-side App provision. A published success is only an intranet-gated
- * `*.aviz.co.il` hostname. This never starts or returns trycloudflare.
- *
- * Named-tunnel registration lives on Atlas. **Today** ingress is added to a
- * shared org tunnel (`connect-local-aviz`) — that topology is unsafe for
- * multi-user orgs; see `docs/architecture/agent-app-tunnel-topology.md`.
- */
 export function provisionAgentApp(input: {
   agentName: string;
+  ownerPubkey: string;
   localUrl?: string | null;
   tunnelUrl?: string | null;
 }): AgentAppProvisionResult {
+  const hostname = intendedAgentAppHostname(input.agentName, input.ownerPubkey);
   if (input.localUrl && !isLoopbackAgentAppUrl(input.localUrl)) {
     return {
       status: "needs_register",
       tunnelUrl: null,
-      hostname: intendedAgentAppHostname(input.agentName),
+      hostname,
       reason: "App local URL must be a loopback origin on the caller.",
     };
   }
@@ -68,7 +51,7 @@ export function provisionAgentApp(input: {
     return {
       status: "needs_register",
       tunnelUrl: null,
-      hostname: intendedAgentAppHostname(input.agentName),
+      hostname,
       reason:
         "Tunnel URL is not an intranet-gated *.aviz.co.il hostname. trycloudflare is not success.",
     };
@@ -76,8 +59,8 @@ export function provisionAgentApp(input: {
   return {
     status: "needs_register",
     tunnelUrl: null,
-    hostname: intendedAgentAppHostname(input.agentName),
+    hostname,
     reason:
-      "Atlas must register this hostname on the named intranet tunnel (intranet-gate). The caller's Desktop keeps the local origin; do not publish trycloudflare.",
+      "Atlas must register this hostname on the owner's intranet tunnel. The caller's Desktop keeps the local origin; do not publish trycloudflare.",
   };
 }
