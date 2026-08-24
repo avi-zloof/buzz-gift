@@ -2,6 +2,11 @@ import {
   agentAppEnvVars,
   isPublicAgentAppUrl,
 } from "./agentApp";
+import {
+  agentAppEnvWithPersistedConfig,
+  buildPersistedAgentAppConfig,
+  type PersistedAgentAppConfig,
+} from "./agentAppConfig";
 import { provisionAgentApp } from "./provisionAgentApp";
 import { publishAgentDirectoryProfile } from "./publishAgentDirectoryProfile";
 import { requestTunnelHostnameRegistration } from "./requestTunnelHostname";
@@ -11,6 +16,7 @@ export type ProvisionerAppConfig = {
   envVars: Record<string, string>;
   publishedAppUrl: string | null;
   staticServerId?: string;
+  agentApp: PersistedAgentAppConfig | null;
 };
 
 function appProvisionFailure(message: string): never {
@@ -42,7 +48,7 @@ export async function resolveProvisionerAppConfig(input: {
   }
 
   if (!appUrl && !localAppUrl) {
-    return { envVars: {}, publishedAppUrl: null };
+    return { envVars: {}, publishedAppUrl: null, agentApp: null };
   }
 
   let tunnelUrl: string | null = null;
@@ -80,16 +86,42 @@ export async function resolveProvisionerAppConfig(input: {
     );
   }
 
+  let localPort: number | null = null;
+  if (localAppUrl) {
+    try {
+      const port = Number(new URL(localAppUrl).port);
+      localPort = Number.isInteger(port) && port > 0 ? port : null;
+    } catch {
+      localPort = null;
+    }
+  }
+
   const envVars =
     publishedAppUrl || localAppUrl
       ? agentAppEnvVars({
           title: input.displayName,
           localUrl: localAppUrl,
           tunnelUrl: publishedAppUrl,
+          localPath: localAppPath,
+          localPort,
         })
       : {};
 
-  return { envVars, publishedAppUrl, staticServerId };
+  const agentApp = buildPersistedAgentAppConfig({
+    displayName: input.displayName,
+    appUrl,
+    localAppUrl,
+    localAppPath,
+    publishedAppUrl,
+    resolvedLocalUrl: localAppUrl,
+  });
+
+  return {
+    envVars: agentApp ? agentAppEnvWithPersistedConfig(agentApp) : envVars,
+    publishedAppUrl,
+    staticServerId,
+    agentApp,
+  };
 }
 
 export async function publishProvisionerAppUrl(input: {

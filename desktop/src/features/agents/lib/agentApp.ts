@@ -9,6 +9,8 @@ export const AGENT_APP_ENV = {
   enabled: "BUZZ_AGENT_APP",
   title: "BUZZ_AGENT_APP_TITLE",
   localUrl: "BUZZ_AGENT_APP_LOCAL_URL",
+  localPath: "BUZZ_AGENT_APP_LOCAL_PATH",
+  localPort: "BUZZ_AGENT_APP_LOCAL_PORT",
   tunnelUrl: "BUZZ_AGENT_APP_TUNNEL_URL",
 } as const;
 
@@ -52,11 +54,17 @@ export function agentAppEnvVars(input: {
   title: string;
   localUrl?: string | null;
   tunnelUrl?: string | null;
+  localPath?: string | null;
+  localPort?: number | null;
 }): Record<string, string> {
   return {
     [AGENT_APP_ENV.enabled]: "1",
     [AGENT_APP_ENV.title]: input.title,
     ...(input.localUrl ? { [AGENT_APP_ENV.localUrl]: input.localUrl } : {}),
+    ...(input.localPath ? { [AGENT_APP_ENV.localPath]: input.localPath } : {}),
+    ...(input.localPort
+      ? { [AGENT_APP_ENV.localPort]: String(input.localPort) }
+      : {}),
     ...(input.tunnelUrl ? { [AGENT_APP_ENV.tunnelUrl]: input.tunnelUrl } : {}),
   };
 }

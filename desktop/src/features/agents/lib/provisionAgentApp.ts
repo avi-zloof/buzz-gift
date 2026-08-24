@@ -9,6 +9,7 @@ import {
 export const AGENT_APP_TUNNEL_POLICY = {
   confluencePageId: "2583199790",
   hostnameSuffix: AGENT_APP_INTRANET_SUFFIX,
+  /** @deprecated Shared org tunnel — wrong for multi-user; see docs/architecture/agent-app-tunnel-topology.md */
   namedTunnel: "connect-local-aviz",
   denyPublicQuickTunnels: true,
 } as const;
@@ -43,9 +44,9 @@ export function intendedAgentAppHostname(agentName: string): string {
  * Caller-side App provision. A published success is only an intranet-gated
  * `*.aviz.co.il` hostname. This never starts or returns trycloudflare.
  *
- * Named-tunnel registration lives on Atlas (`add-gated-hostname.sh` + master
- * token). Luf can persist the local origin and publish a pending pin; it
- * cannot mint a live hostname from here.
+ * Named-tunnel registration lives on Atlas. **Today** ingress is added to a
+ * shared org tunnel (`connect-local-aviz`) — that topology is unsafe for
+ * multi-user orgs; see `docs/architecture/agent-app-tunnel-topology.md`.
  */
 export function provisionAgentApp(input: {
   agentName: string;
