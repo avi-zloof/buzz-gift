@@ -15,15 +15,15 @@ FRAGMENT="atlas.aviz.co.il/api/tunnel/register"
 search_tree() {
   local dir="$1"
   if command -v rg >/dev/null 2>&1; then
-    rg -q "$FRAGMENT" "$dir" 2>/dev/null
+    rg -Fq "$FRAGMENT" "$dir" 2>/dev/null
     return
   fi
-  grep -rq "$FRAGMENT" "$dir" 2>/dev/null
+  grep -Frq "$FRAGMENT" "$dir" 2>/dev/null
 }
 
 search_binary() {
   local bin="$1"
-  strings "$bin" 2>/dev/null | grep -q "$FRAGMENT"
+  strings "$bin" 2>/dev/null | grep -Fq "$FRAGMENT"
 }
 
 verify_app_bundle() {
