@@ -4,9 +4,10 @@
 # Files land under BUZZ_WEB_DIR/assets/desktop-updates/ so the running relay
 # serves them at /assets/desktop-updates/* without a relay binary change.
 #
-# Safety: artifact blobs are copied and verified (local size + HTTP served size)
-# before latest.json is written. A manifest must never advertise a release whose
-# blobs are missing or zero-length.
+# Safety: local size checks run before latest.json is written. Public GET/Range
+# verification (with retries) runs after latest.json so a CDN/origin mismatch
+# cannot pass on disk alone. HEAD content-length is not trusted — it returns 0
+# on updates.aviz.co.il while GET returns full objects.
 #
 # Usage:
 #   EITAN_UPDATER_ARCHIVE=/path/to/Eitan.Buzz_x.app.tar.gz \
@@ -14,9 +15,11 @@
 #   ./scripts/publish-eitan-desktop-updates.sh
 #
 # Environment:
-#   BUZZ_WEB_DIR                 relay static web root (default: ~/.buzz/relay.env)
-#   EITAN_UPDATER_MIN_BYTES      minimum artifact size (default: 1048576 = 1 MiB)
-#   EITAN_UPDATER_SKIP_HTTP_VERIFY=1  skip local HTTP serve check (tests only)
+#   BUZZ_WEB_DIR                          relay static web root (default: ~/.buzz/relay.env)
+#   EITAN_UPDATER_MIN_BYTES               minimum artifact size (default: 1048576 = 1 MiB)
+#   EITAN_UPDATER_SKIP_PUBLIC_VERIFY=1    skip public URL poll (unit tests only)
+#   EITAN_UPDATER_PUBLIC_VERIFY_ATTEMPTS  retries (default: 12)
+#   EITAN_UPDATER_PUBLIC_VERIFY_INTERVAL  seconds between retries (default: 5)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -111,12 +114,20 @@ fi
 
 verify_updates_dir_artifacts "$UPDATES_DIR" "$LATEST_JSON" "$MIN_BYTES"
 
-if [[ "${EITAN_UPDATER_SKIP_HTTP_VERIFY:-0}" != "1" ]]; then
-  verify_updates_dir_http "$WEB_DIR" "$UPDATES_DIR" "$LATEST_JSON" "$MIN_BYTES"
-fi
-
-# Manifest is written last so a failed copy/verify never advertises a broken release.
+# Manifest is written last so a failed local copy never advertises a broken release.
 install -m 644 "$LATEST_JSON" "$UPDATES_DIR/latest.json"
+
+if [[ "${EITAN_UPDATER_SKIP_PUBLIC_VERIFY:-0}" != "1" ]]; then
+  echo "==> Verifying public updater URLs (GET/Range, with retries)"
+  if ! verify_public_manifest_artifacts "$UPDATES_DIR/latest.json" "$MIN_BYTES"; then
+    echo "error: public verification failed after publishing latest.json" >&2
+    echo "       Run: ./scripts/verify-eitan-desktop-updates-public.sh" >&2
+    echo "       On Atlas, compare disk vs GET:" >&2
+    echo "         ls -la $UPDATES_DIR" >&2
+    echo "         curl -fsS -o /dev/null -w '%{size_download}\\n' <url-from-latest.json>" >&2
+    exit 1
+  fi
+fi
 
 PUBLIC_BASE="${EITAN_UPDATER_ENDPOINT:-https://updates.aviz.co.il/assets/desktop-updates/latest.json}"
 PUBLIC_BASE="${PUBLIC_BASE%/latest.json}"
@@ -129,10 +140,8 @@ fi
 if [[ -f "$UPDATES_DIR/install-eitan-buzz.sh" ]]; then
   echo "    installer -> $UPDATES_DIR/install-eitan-buzz.sh"
 fi
-echo "    latest.json -> $UPDATES_DIR/latest.json (written last)"
+echo "    latest.json -> $UPDATES_DIR/latest.json (written before public verify)"
 echo ""
 echo "Verify:"
-echo "  curl -fsS ${PUBLIC_BASE}/latest.json"
-for name in "${MANIFEST_BASENAMES[@]}"; do
-  echo "  curl -fsSI ${PUBLIC_BASE}/${name}"
-done
+echo "  ./scripts/verify-eitan-desktop-updates-public.sh"
+echo "  curl -fsS -o /dev/null -w '%{size_download}\\n' ${PUBLIC_BASE}/$(basename "$ARCHIVE")"

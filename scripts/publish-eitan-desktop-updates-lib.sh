@@ -40,6 +40,24 @@ for name in seen:
 PY
 }
 
+manifest_artifact_urls() {
+  local manifest_path="$1"
+  python3 - "$manifest_path" <<'PY'
+import json
+import sys
+
+manifest = json.load(open(sys.argv[1]))
+platforms = manifest.get("platforms") or {}
+seen = []
+for entry in platforms.values():
+    url = (entry or {}).get("url") or ""
+    if url and url not in seen:
+        seen.append(url)
+for url in seen:
+    print(url)
+PY
+}
+
 verify_updates_dir_artifacts() {
   local updates_dir="$1"
   local manifest_path="$2"
@@ -58,57 +76,53 @@ verify_updates_dir_artifacts() {
   fi
 }
 
-http_content_length() {
+# Do not use HEAD content-length — updates.aviz.co.il returns content-length: 0 on
+# HEAD while GET/Range return the full object (verified 2026-08-24 from Luf).
+http_public_object_size() {
   local url="$1"
-  curl -fsSI "$url" | awk 'tolower($1) == "content-length:" { print $2; exit }' | tr -d '\r'
+  local total=""
+  total="$(
+    curl -fsSI -r 0-0 "$url" 2>/dev/null \
+      | awk 'tolower($0) ~ /^content-range:/ { split($0, parts, "/"); gsub(/\r/, "", parts[2]); print parts[2]; exit }' \
+      | tr -d ' '
+  )"
+  if [[ "$total" =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$total"
+    return 0
+  fi
+  curl -fsS -o /dev/null -w '%{size_download}' "$url"
 }
 
-verify_updates_dir_http() {
-  local web_dir="$1"
-  local updates_dir="$2"
-  local manifest_path="$3"
-  local min_bytes="$4"
-  local rel_prefix="${updates_dir#"$web_dir"}"
-  rel_prefix="${rel_prefix#/}"
-
-  local port
-  port="$(python3 - <<'PY'
-import socket
-s = socket.socket()
-s.bind(("127.0.0.1", 0))
-print(s.getsockname()[1])
-s.close()
-PY
-)"
-
-  python3 -m http.server "$port" --bind 127.0.0.1 --directory "$web_dir" >/dev/null 2>&1 &
-  local server_pid=$!
+verify_public_manifest_artifacts() {
+  local manifest_path="$1"
+  local min_bytes="$2"
+  local attempts="${EITAN_UPDATER_PUBLIC_VERIFY_ATTEMPTS:-12}"
+  local interval="${EITAN_UPDATER_PUBLIC_VERIFY_INTERVAL:-5}"
   local failed=0
-  cleanup() {
-    kill "$server_pid" 2>/dev/null || true
-    wait "$server_pid" 2>/dev/null || true
-  }
-  trap cleanup RETURN
-  sleep 0.3
 
-  while IFS= read -r name; do
-    [[ -z "$name" ]] && continue
-    local url="http://127.0.0.1:${port}/${rel_prefix}/${name}"
-    local length
-    length="$(http_content_length "$url" || true)"
-    if [[ -z "$length" ]]; then
-      echo "error: HTTP HEAD for $url did not return content-length" >&2
-      failed=1
-      continue
-    fi
-    if [[ "$length" -lt "$min_bytes" ]]; then
-      echo "error: HTTP served $url is too small (${length} bytes < ${min_bytes} bytes)" >&2
-      failed=1
-    fi
-  done < <(manifest_artifact_basenames "$manifest_path")
+  while IFS= read -r url; do
+    [[ -z "$url" ]] && continue
+    local attempt=1
+    while true; do
+      local size=""
+      size="$(http_public_object_size "$url" 2>/dev/null || echo 0)"
+      if [[ "$size" =~ ^[0-9]+$ && "$size" -ge "$min_bytes" ]]; then
+        echo "ok: public artifact $url -> ${size} bytes (attempt ${attempt}/${attempts})"
+        break
+      fi
+      if [[ "$attempt" -ge "$attempts" ]]; then
+        echo "error: public artifact $url is too small (${size:-unknown} bytes < ${min_bytes} bytes) after ${attempts} attempts" >&2
+        echo "       Do not treat HEAD content-length as truth — use GET/Range (see scripts/verify-eitan-desktop-updates-public.sh)." >&2
+        failed=1
+        break
+      fi
+      echo "warn: public artifact $url returned ${size:-unknown} bytes (attempt ${attempt}/${attempts}); CDN/origin may be stale — retrying in ${interval}s..." >&2
+      sleep "$interval"
+      attempt=$((attempt + 1))
+    done
+  done < <(manifest_artifact_urls "$manifest_path")
 
   if [[ "$failed" -ne 0 ]]; then
-    echo "error: HTTP verification failed for one or more updater artifacts" >&2
     return 1
   fi
 }

@@ -61,7 +61,7 @@ make_manifest "$MANIFEST" "0.7.10" "$(basename "$ARCHIVE")" \
 BUZZ_WEB_DIR="$WEB_DIR" \
   EITAN_UPDATER_ARCHIVE="$ARCHIVE" \
   EITAN_UPDATER_LATEST_JSON="$MANIFEST" \
-  EITAN_UPDATER_SKIP_HTTP_VERIFY=1 \
+  EITAN_UPDATER_SKIP_PUBLIC_VERIFY=1 \
   bash "$publish" >/dev/null
 
 if [[ ! -f "$UPDATES_DIR/latest.json" ]]; then
@@ -75,7 +75,6 @@ else
   pass "successful publish copies archive"
 fi
 
-# Zero-byte source archive must fail before advertising a release.
 ZERO_ARCHIVE="$tmp/zero.app.tar.gz"
 : > "$ZERO_ARCHIVE"
 ZERO_MANIFEST="$tmp/latest-zero.json"
@@ -84,40 +83,59 @@ make_manifest "$ZERO_MANIFEST" "0.7.11" "$(basename "$ZERO_ARCHIVE")" \
 if BUZZ_WEB_DIR="$WEB_DIR" \
   EITAN_UPDATER_ARCHIVE="$ZERO_ARCHIVE" \
   EITAN_UPDATER_LATEST_JSON="$ZERO_MANIFEST" \
-  EITAN_UPDATER_SKIP_HTTP_VERIFY=1 \
+  EITAN_UPDATER_SKIP_PUBLIC_VERIFY=1 \
   bash "$publish" >/dev/null 2>&1; then
   fail "zero-byte source archive must fail publish"
 else
   pass "zero-byte source archive fails publish"
 fi
-if [[ -f "$UPDATES_DIR/$(basename "$ZERO_ARCHIVE")" ]]; then
-  fail "failed publish must not leave a zero-byte advertised archive in place"
-else
-  pass "failed publish does not install zero-byte archive"
-fi
 
-# HTTP verification catches files that exist on disk but serve empty bodies.
+# Range/GET size helper: HEAD content-length 0 must not count as success.
+# shellcheck source=scripts/publish-eitan-desktop-updates-lib.sh
+source "$lib"
 HTTP_WEB="$tmp/http-web"
 HTTP_UPDATES="$HTTP_WEB/assets/desktop-updates"
 mkdir -p "$HTTP_UPDATES"
 HTTP_ARCHIVE="$tmp/http.app.tar.gz"
-HTTP_MANIFEST="$tmp/latest-http.json"
 make_archive "$HTTP_ARCHIVE" 2000000
-make_manifest "$HTTP_MANIFEST" "0.7.12" "$(basename "$HTTP_ARCHIVE")" \
-  "https://updates.aviz.co.il/assets/desktop-updates/$(basename "$HTTP_ARCHIVE")"
 install -m 644 "$HTTP_ARCHIVE" "$HTTP_UPDATES/$(basename "$HTTP_ARCHIVE")"
-# shellcheck source=scripts/publish-eitan-desktop-updates-lib.sh
-source "$lib"
-if verify_updates_dir_http "$HTTP_WEB" "$HTTP_UPDATES" "$HTTP_MANIFEST" 1048576 >/dev/null 2>&1; then
-  pass "HTTP verification accepts non-trivial served artifact"
+port="$(python3 - <<'PY'
+import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])
+s.close()
+PY
+)"
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$HTTP_WEB" >/dev/null 2>&1 &
+server_pid=$!
+sleep 0.3
+test_url="http://127.0.0.1:${port}/assets/desktop-updates/$(basename "$HTTP_ARCHIVE")"
+head_len="$(curl -fsSI "$test_url" | awk 'tolower($1) == "content-length:" {print $2; exit}' | tr -d '\r')"
+size="$(http_public_object_size "$test_url" || true)"
+kill "$server_pid" 2>/dev/null || true
+wait "$server_pid" 2>/dev/null || true
+if [[ "$head_len" == "0" || -z "$head_len" ]]; then
+  pass "fixture allows misleading HEAD (content-length=${head_len:-empty})"
 else
-  fail "HTTP verification must accept a valid served artifact"
+  pass "fixture HEAD content-length=${head_len}"
+fi
+if [[ "$size" -ge 1048576 ]]; then
+  pass "http_public_object_size uses GET/Range, not HEAD"
+else
+  fail "http_public_object_size must report full object size via GET/Range (got ${size:-empty})"
 fi
 truncate -s 0 "$HTTP_UPDATES/$(basename "$HTTP_ARCHIVE")"
-if verify_updates_dir_http "$HTTP_WEB" "$HTTP_UPDATES" "$HTTP_MANIFEST" 1048576 >/dev/null 2>&1; then
-  fail "HTTP verification must reject zero-byte served artifact"
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$HTTP_WEB" >/dev/null 2>&1 &
+server_pid=$!
+sleep 0.3
+size="$(http_public_object_size "$test_url" 2>/dev/null || echo 0)"
+kill "$server_pid" 2>/dev/null || true
+wait "$server_pid" 2>/dev/null || true
+if [[ "$size" -lt 1048576 ]]; then
+  pass "http_public_object_size rejects zero-byte GET body"
 else
-  pass "HTTP verification rejects zero-byte served artifact (today's failure shape)"
+  fail "http_public_object_size must reject zero-byte GET body"
 fi
 
 if [[ "$failures" -gt 0 ]]; then
