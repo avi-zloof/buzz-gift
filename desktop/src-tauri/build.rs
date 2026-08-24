@@ -18,6 +18,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=BUZZ_BUILD_RELAY_RECONNECT_CMD");
     println!("cargo:rerun-if-env-changed=BUZZ_BUILD_AGENT_ACCESS_OWNER_ONLY");
     println!("cargo:rerun-if-env-changed=BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY");
+    println!("cargo:rerun-if-env-changed=BUZZ_BUILD_IDENTITY_FILE_ONLY");
     println!("cargo:rustc-check-cfg=cfg(buzz_updater_enabled)");
 
     // Explicit owner-only agent-access capability. Release packaging sets this
@@ -102,6 +103,15 @@ fn main() {
     // leave this unset and retain explicit community selection.
     if std::env::var("BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY").is_ok() {
         println!("cargo:rustc-env=BUZZ_DESKTOP_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1");
+    }
+
+    // Eitan unsigned employee builds persist the human nsec in Application
+    // Support (`identity.key`) and never touch the login keychain. A new
+    // unsigned binary cannot read a `buzz-desktop` item ACL-bound to a
+    // previous binary without the login password — which most employees do
+    // not know. Presence-only; OSS builds leave this unset.
+    if std::env::var("BUZZ_BUILD_IDENTITY_FILE_ONLY").is_ok() {
+        println!("cargo:rustc-env=BUZZ_DESKTOP_IDENTITY_FILE_ONLY=1");
     }
 
     let updater_public_key = std::env::var("BUZZ_UPDATER_PUBLIC_KEY")

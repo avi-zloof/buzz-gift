@@ -52,6 +52,11 @@ export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-wss://buzz2.aviz.co.il}"
 export VITE_DEFAULT_RELAY_URL="${VITE_DEFAULT_RELAY_URL:-$BUZZ_RELAY_URL}"
 export VITE_AGENT_APP_TUNNEL_REGISTER_URL="${VITE_AGENT_APP_TUNNEL_REGISTER_URL:-https://atlas.aviz.co.il/api/tunnel/register}"
 export BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY=1
+# Unsigned employee builds must not read/write the login keychain identity.
+# A new binary cannot use a previous `buzz-desktop` ACL without the login
+# password (the macOS "password manager" dialog). Identity lives in
+# Application Support `identity.key` instead.
+export BUZZ_BUILD_IDENTITY_FILE_ONLY=1
 
 VERSION="$(node -p "JSON.parse(require('fs').readFileSync('desktop/src-tauri/tauri.conf.json','utf8')).version")"
 
@@ -59,6 +64,7 @@ echo "==> Eitan desktop build"
 echo "    version: $VERSION"
 echo "    relay: $BUZZ_RELAY_URL"
 echo "    auto-connect default relay: yes"
+echo "    identity store: Application Support identity.key (no login keychain)"
 echo "    updater endpoint: $BUZZ_UPDATER_ENDPOINT"
 
 echo "==> Building sidecars (release)"
@@ -125,31 +131,35 @@ if [[ "${EITAN_BUNDLE_DMG:-0}" == "1" ]]; then
   fi
 fi
 
-ARCHIVE="$(find "$MACOS_DIR" -name '*.tar.gz' ! -name '*.sig' -type f 2>/dev/null | head -1 || true)"
-if [[ -z "$ARCHIVE" ]]; then
-  echo "error: no updater .tar.gz found under $MACOS_DIR" >&2
+# Tauri always writes this unversioned updater archive for the bundle
+# just produced. Do not `find | head` leftover Eitan.Buzz_0.7.* tarballs
+# from earlier publishes — that republished 0.7.11 labeled as 0.7.12.
+ARCHIVE="$MACOS_DIR/Eitan-Buzz.app.tar.gz"
+if [[ ! -f "$ARCHIVE" ]]; then
+  echo "error: updater archive not found: $ARCHIVE" >&2
   exit 1
 fi
 
 ARCHIVE_BASE="Eitan.Buzz_${VERSION}_aarch64.app.tar.gz"
 RENAMED_ARCHIVE="$MACOS_DIR/$ARCHIVE_BASE"
-if [[ "$(basename "$ARCHIVE")" != "$ARCHIVE_BASE" ]]; then
-  mv "$ARCHIVE" "$RENAMED_ARCHIVE"
-  if [[ -f "${ARCHIVE}.sig" ]]; then
-    mv "${ARCHIVE}.sig" "${RENAMED_ARCHIVE}.sig"
-  fi
-  ARCHIVE="$RENAMED_ARCHIVE"
-fi
+cp -f "$ARCHIVE" "$RENAMED_ARCHIVE"
+ARCHIVE="$RENAMED_ARCHIVE"
+
+# Always re-sign. A leftover same-name .sig from a previous botched
+# rename would otherwise skip signing and ship the wrong binary.
+rm -f "${ARCHIVE}.sig"
+echo "==> Signing updater archive"
+(
+  cd "$ROOT/desktop"
+  unset TAURI_SIGNING_PRIVATE_KEY
+  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-}"
+  pnpm tauri signer sign -f "$EITAN_UPDATER_KEY" "$ARCHIVE"
+)
 
 SIG="${ARCHIVE}.sig"
 if [[ ! -f "$SIG" ]]; then
-  echo "==> Signing updater archive"
-  (
-    cd "$ROOT/desktop"
-    unset TAURI_SIGNING_PRIVATE_KEY
-    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-}"
-    pnpm tauri signer sign -f "$EITAN_UPDATER_KEY" "$ARCHIVE"
-  )
+  echo "error: updater signature not found: $SIG" >&2
+  exit 1
 fi
 
 PUBLIC_ARCHIVE_URL="${EITAN_UPDATER_ENDPOINT%/latest.json}/${ARCHIVE_BASE}"

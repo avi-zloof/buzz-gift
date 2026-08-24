@@ -1415,3 +1415,124 @@ fn corrupt_keyring_no_marker_no_file_generates_fresh() {
         "a fresh key must be stored in the keyring or the file after generate_and_persist"
     );
 }
+
+#[test]
+fn resolve_identity_from_file_loads_existing_key() {
+    // File-only Eitan builds never probe the login keychain. An existing
+    // identity.key is the identity — no rotation, no store.probe.
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    let file_keys = Keys::generate();
+    save_key_file(&legacy_path, &file_keys).unwrap();
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    assert_key_eq(&file_keys, &resolved.keys);
+    assert_eq!(resolved.recovery, RecoveryState::None);
+    assert_eq!(resolved.storage, IdentityStorage::LocalFile);
+    assert!(legacy_path.exists());
+    assert!(!migration_marker_path(dir.path()).exists());
+}
+
+#[test]
+fn resolve_identity_from_file_generates_when_absent() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    assert!(!legacy_path.exists());
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    let from_file = load_key_file(&legacy_path).unwrap();
+    assert_key_eq(&resolved.keys, &from_file);
+    assert_eq!(resolved.recovery, RecoveryState::None);
+    assert_eq!(resolved.storage, IdentityStorage::LocalFile);
+    assert!(!migration_marker_path(dir.path()).exists());
+}
+
+#[test]
+fn resolve_identity_from_file_marker_without_file_is_lost() {
+    // Upgrade from a keychain-migrated install: marker present, identity.key
+    // deleted. Generating a durable file here would rotate the pubkey and
+    // skip Connect when a leftover WebKit SSO session exists.
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    write_migration_marker(&migration_marker_path(dir.path())).unwrap();
+    assert!(!legacy_path.exists());
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    assert_eq!(resolved.recovery, RecoveryState::Lost);
+    assert_eq!(resolved.storage, IdentityStorage::Ephemeral);
+    assert!(
+        !legacy_path.exists(),
+        "Lost recovery must not persist a replacement identity.key"
+    );
+}
+
+#[test]
+fn resolve_identity_from_file_valid_file_wins_over_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    let file_keys = Keys::generate();
+    save_key_file(&legacy_path, &file_keys).unwrap();
+    write_migration_marker(&migration_marker_path(dir.path())).unwrap();
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    assert_key_eq(&file_keys, &resolved.keys);
+    assert_eq!(resolved.recovery, RecoveryState::None);
+    assert_eq!(resolved.storage, IdentityStorage::LocalFile);
+}
+
+#[test]
+fn resolve_identity_from_file_corrupt_file_with_marker_is_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    std::fs::write(&legacy_path, "not-a-valid-nsec").unwrap();
+    write_migration_marker(&migration_marker_path(dir.path())).unwrap();
+
+    let resolved = resolve_identity_from_file(&legacy_path, dir.path()).unwrap();
+
+    assert_eq!(resolved.recovery, RecoveryState::Lost);
+    assert_eq!(resolved.storage, IdentityStorage::Ephemeral);
+    assert!(
+        !legacy_path.exists(),
+        "corrupt identity.key must be quarantined, not replaced"
+    );
+    assert!(
+        std::fs::read_dir(dir.path()).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains(".bad.")),
+        "corrupt file should be quarantined to identity.key.bad.*"
+    );
+}
+
+#[test]
+fn persist_imported_identity_to_file_skips_keyring_and_marker() {
+    // SSO verify on a file-only build must write identity.key only. Writing
+    // the login keychain would prompt for the login password on a new
+    // unsigned binary.
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join("identity.key");
+    let imported_keys = Keys::generate();
+
+    let storage = persist_imported_identity_to_file(&imported_keys, &legacy_path).unwrap();
+
+    assert_eq!(storage, IdentityStorage::LocalFile);
+    let from_file = load_key_file(&legacy_path).unwrap();
+    assert_key_eq(&imported_keys, &from_file);
+    assert!(!migration_marker_path(dir.path()).exists());
+}
+
+#[test]
+fn identity_file_only_matches_bake_or_missing_keyring_feature() {
+    let baked = option_env!("BUZZ_DESKTOP_IDENTITY_FILE_ONLY").is_some();
+    let expected = !cfg!(feature = "system-keyring") || baked;
+    assert_eq!(identity_file_only(), expected);
+    assert_eq!(
+        identity_file_only(),
+        crate::secret_store::keychain_disabled()
+    );
+}
