@@ -18,6 +18,7 @@ class AgentDirectoryEntry {
   final String? respondTo;
   final List<String> respondToAllowlist;
   final List<String> channelIds;
+
   /// Public https App URL from kind:10100 (`app_url`).
   final String? appUrl;
 

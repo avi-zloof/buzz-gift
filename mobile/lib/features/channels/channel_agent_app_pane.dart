@@ -22,25 +22,22 @@ class ChannelAgentAppPane extends HookConsumerWidget {
       return _EmptyState(app: app);
     }
 
-    final controller = useMemoized(
-      () {
-        final webController = WebViewController()
-          ..setJavaScriptMode(JavaScriptMode.unrestricted)
-          ..setNavigationDelegate(
-            NavigationDelegate(
-              onWebResourceError: (_) {
-                loadFailed.value = true;
-              },
-              onHttpError: (_) {
-                loadFailed.value = true;
-              },
-            ),
-          )
-          ..loadRequest(Uri.parse(embedUrl));
-        return webController;
-      },
-      [embedUrl],
-    );
+    final controller = useMemoized(() {
+      final webController = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onWebResourceError: (_) {
+              loadFailed.value = true;
+            },
+            onHttpError: (_) {
+              loadFailed.value = true;
+            },
+          ),
+        )
+        ..loadRequest(Uri.parse(embedUrl));
+      return webController;
+    }, [embedUrl]);
 
     useEffect(() {
       loadFailed.value = false;

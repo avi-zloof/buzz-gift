@@ -265,8 +265,9 @@ class ChannelDetailPage extends HookConsumerWidget {
         : agentApps
               .where((app) => app.pubkey == channelSurface.value)
               .firstOrNull;
-    final agentAppTabsHeight =
-        agentApps.isNotEmpty ? channelAgentAppTabsHeight : 0.0;
+    final agentAppTabsHeight = agentApps.isNotEmpty
+        ? channelAgentAppTabsHeight
+        : 0.0;
     final showsComposer =
         activeAgentApp == null &&
         !resolvedChannel.isForum &&
