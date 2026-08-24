@@ -20,6 +20,8 @@ pub struct CreateAgentDraft {
     pub app_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_app_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_app_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -88,6 +90,10 @@ fn optional(value: Option<String>, label: &str) -> Result<Option<String>, CliErr
     value.map(|value| required(value, label, 300)).transpose()
 }
 
+fn optional_path(value: Option<String>, label: &str) -> Result<Option<String>, CliError> {
+    value.map(|value| required(value, label, 4096)).transpose()
+}
+
 fn build<T: Serialize>(
     keys: &Keys,
     owner: &PublicKey,
@@ -143,7 +149,13 @@ pub fn build_create(
         system_prompt: required(draft.system_prompt, "system prompt", MAX_PROMPT_CHARS)?,
         app_url: optional(draft.app_url, "app url")?,
         local_app_url: optional(draft.local_app_url, "local app url")?,
+        local_app_path: optional_path(draft.local_app_path, "local app path")?,
     };
+    if request.local_app_url.is_some() && request.local_app_path.is_some() {
+        return Err(CliError::Usage(
+            "use only one of local_app_url or local_app_path".into(),
+        ));
+    }
     build(keys, owner, channel_id, "create", request)
 }
 
@@ -211,6 +223,7 @@ mod tests {
                 system_prompt: "Find sources.".into(),
                 app_url: None,
                 local_app_url: None,
+                local_app_path: None,
             },
         )
         .unwrap();
@@ -279,6 +292,7 @@ mod tests {
                 system_prompt: "Help".into(),
                 app_url: None,
                 local_app_url: None,
+                local_app_path: None,
             },
         )
         .unwrap_err();

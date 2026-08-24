@@ -41,9 +41,9 @@ If they supply an App URL, a localhost origin, or a file to serve, attach it to 
 
 - **Public URL** (path 3): `--app-url https://example.com`
 - **Localhost on the owner's machine** (path 1): `--local-app-url http://127.0.0.1:<port>/`
-- **File on disk** (path 2): start a local static server on the owner's machine, then pass `--local-app-url http://127.0.0.1:<port>/`
+- **File on disk** (path 2): `--local-app-path </path/to/file-or-directory>`
 
-`buzz agents draft-create --channel <current-channel-uuid> --display-name <name> --system-prompt <instructions> [--app-url <https-url>] [--local-app-url <loopback-url>]`
+`buzz agents draft-create --channel <current-channel-uuid> --display-name <name> --system-prompt <instructions> [--app-url <https-url>] [--local-app-url <loopback-url>] [--local-app-path <file-or-directory>]`
 
 Use the channel UUID from `[Context]`. Do not ask about runtime, provider, model, credentials, environment variables, or access: Buzz Desktop resolves local runtime/provider/model defaults, spawns the harness on the owner's machine, provisions tunnels when needed, publishes `app_url`, and new agents default to owner-only access. The command opens an owner-reviewed draft in Buzz Desktop; for trusted provisioner flows Desktop auto-saves without a dialog. Never claim the agent exists until Desktop finishes the create.
 

@@ -5,20 +5,42 @@ import {
 import { provisionAgentApp } from "./provisionAgentApp";
 import { publishAgentDirectoryProfile } from "./publishAgentDirectoryProfile";
 import { requestTunnelHostnameRegistration } from "./requestTunnelHostname";
+import { startAgentAppStaticServer } from "./startAgentAppStaticServer";
 
 export type ProvisionerAppConfig = {
   envVars: Record<string, string>;
   publishedAppUrl: string | null;
+  staticServerId?: string;
 };
+
+function appProvisionFailure(message: string): never {
+  throw new Error(message);
+}
 
 /** Resolve App env + published URL for a provisioner draft-create request. */
 export async function resolveProvisionerAppConfig(input: {
   displayName: string;
   appUrl?: string;
   localAppUrl?: string;
+  localAppPath?: string;
 }): Promise<ProvisionerAppConfig> {
   const appUrl = input.appUrl?.trim() || undefined;
-  const localAppUrl = input.localAppUrl?.trim() || undefined;
+  let localAppUrl = input.localAppUrl?.trim() || undefined;
+  const localAppPath = input.localAppPath?.trim() || undefined;
+  let staticServerId: string | undefined;
+
+  if (localAppPath && localAppUrl) {
+    appProvisionFailure(
+      "Use only one of local-app-url or local-app-path for agent App provisioning.",
+    );
+  }
+
+  if (localAppPath) {
+    const started = await startAgentAppStaticServer(localAppPath);
+    localAppUrl = started.localUrl;
+    staticServerId = started.serverId;
+  }
+
   if (!appUrl && !localAppUrl) {
     return { envVars: {}, publishedAppUrl: null };
   }
@@ -38,11 +60,26 @@ export async function resolveProvisionerAppConfig(input: {
     });
     if (registered.status === "registered") {
       tunnelUrl = registered.tunnelUrl;
+    } else if (registered.status === "failed") {
+      appProvisionFailure(
+        `Could not register an intranet tunnel for this App: ${registered.reason}`,
+      );
+    } else {
+      appProvisionFailure(
+        `Could not register an intranet tunnel for this App: ${registered.reason}`,
+      );
     }
   }
 
   const publishedAppUrl =
     tunnelUrl ?? (appUrl && isPublicAgentAppUrl(appUrl) ? appUrl : null);
+
+  if ((localAppUrl || appUrl) && !publishedAppUrl) {
+    appProvisionFailure(
+      "Agent App URL was not published — no intranet tunnel or public URL is available.",
+    );
+  }
+
   const envVars =
     publishedAppUrl || localAppUrl
       ? agentAppEnvVars({
@@ -52,7 +89,7 @@ export async function resolveProvisionerAppConfig(input: {
         })
       : {};
 
-  return { envVars, publishedAppUrl };
+  return { envVars, publishedAppUrl, staticServerId };
 }
 
 export async function publishProvisionerAppUrl(input: {

@@ -38,6 +38,10 @@ import {
   publishProvisionerAppUrl,
   resolveProvisionerAppConfig,
 } from "./lib/provisionerAutoCreate";
+import {
+  bindAgentAppStaticServer,
+  stopAgentAppStaticServer,
+} from "./lib/startAgentAppStaticServer";
 import { isTrustedAgentProvisioner } from "./lib/trustedAgentProvisioner";
 import { isTauri } from "@tauri-apps/api/core";
 
@@ -99,16 +103,19 @@ export function useAgentManagement() {
       }
       setIsAutoProvisioning(true);
       setError(null);
+      let appConfig: Awaited<ReturnType<typeof resolveProvisionerAppConfig>> | null =
+        null;
       try {
         const runtimes = await availableRuntimesForStart(runtimesQuery);
         const runtime = getDefaultPersonaRuntime(runtimes);
         if (!runtime) {
           throw new Error("No available runtime found for this agent.");
         }
-        const appConfig = await resolveProvisionerAppConfig({
+        appConfig = await resolveProvisionerAppConfig({
           displayName: createRequest.request.displayName,
           appUrl: createRequest.request.appUrl,
           localAppUrl: createRequest.request.localAppUrl,
+          localAppPath: createRequest.request.localAppPath,
         });
         const input: CreatePersonaInput = {
           ...createInputFromRequest(createRequest),
@@ -145,11 +152,22 @@ export function useAgentManagement() {
           channelId: createRequest.request.channelId,
           publishedAppUrl: appConfig.publishedAppUrl,
         });
+        if (appConfig.staticServerId) {
+          await bindAgentAppStaticServer(
+            appConfig.staticServerId,
+            created.agent.pubkey,
+          );
+        }
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: personasQueryKey }),
           queryClient.invalidateQueries({ queryKey: managedAgentsQueryKey }),
         ]);
       } catch (cause) {
+        if (appConfig?.staticServerId) {
+          await stopAgentAppStaticServer({
+            serverId: appConfig.staticServerId,
+          });
+        }
         setError(
           cause instanceof Error
             ? cause.message
@@ -274,6 +292,8 @@ export function useAgentManagement() {
       return false;
     }
     setError(null);
+    let appConfig: Awaited<ReturnType<typeof resolveProvisionerAppConfig>> | null =
+      null;
     try {
       assertAgentCanActFromOrigin(request.request.channelId);
       const runtimes = await availableRuntimesForStart(runtimesQuery);
@@ -295,10 +315,11 @@ export function useAgentManagement() {
       });
 
       if (intent === "definition_start") {
-        const appConfig = await resolveProvisionerAppConfig({
+        appConfig = await resolveProvisionerAppConfig({
           displayName: request.request.displayName,
           appUrl: request.request.appUrl,
           localAppUrl: request.request.localAppUrl,
+          localAppPath: request.request.localAppPath,
         });
         const created = await createAgentMutation.mutateAsync({
           ...(await buildInstanceInputForDefinition(
@@ -323,6 +344,12 @@ export function useAgentManagement() {
           channelId: request.request.channelId,
           publishedAppUrl: appConfig.publishedAppUrl,
         });
+        if (appConfig.staticServerId) {
+          await bindAgentAppStaticServer(
+            appConfig.staticServerId,
+            created.agent.pubkey,
+          );
+        }
       }
 
       await Promise.all([
@@ -332,6 +359,9 @@ export function useAgentManagement() {
       dismiss();
       return true;
     } catch (cause) {
+      if (appConfig?.staticServerId) {
+        await stopAgentAppStaticServer({ serverId: appConfig.staticServerId });
+      }
       setError(
         cause instanceof Error ? cause.message : "Could not save this agent.",
       );

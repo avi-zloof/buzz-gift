@@ -279,6 +279,9 @@ pub enum AgentsCmd {
         /// Loopback App origin on the owner's machine (path 1 — tunnel provisioned)
         #[arg(long)]
         local_app_url: Option<String>,
+        /// File or directory on the owner's machine (path 2 — static server + tunnel)
+        #[arg(long)]
+        local_app_path: Option<String>,
     },
     /// Open a prefilled edit-agent form in the owner's Buzz Desktop
     DraftUpdate {

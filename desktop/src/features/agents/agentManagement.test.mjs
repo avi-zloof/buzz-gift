@@ -31,6 +31,13 @@ test("parses the narrow no-secret create request", () => {
   );
 });
 
+test("parses create request with local app path", () => {
+  const payload = createPayload();
+  payload.request.localAppPath = "/Users/avi/Desktop/demo";
+  const parsed = parseAgentManagementRequest(payload);
+  assert.equal(parsed?.request.localAppPath, "/Users/avi/Desktop/demo");
+});
+
 test("rejects an agent-management request with extra secret-shaped fields", () => {
   const payload = createPayload();
   payload.request.apiKey = "should-not-be-accepted";

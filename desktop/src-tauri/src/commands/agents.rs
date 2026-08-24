@@ -1342,6 +1342,11 @@ pub async fn delete_managed_agent(
             // stops appearing in member pickers and autocomplete. Same
             // best-effort, inside-the-lock contract as the tombstone above.
             archive_managed_agent_pending(&app, &state, &pubkey);
+            let _ = crate::managed_agents::agent_app_static::stop_agent_app_static_server(
+                &state,
+                None,
+                Some(pubkey.clone()),
+            );
         }
         try_regenerate_nest(&app);
         Ok(())
@@ -1416,15 +1421,45 @@ pub async fn publish_managed_agent_directory_profile(
     let content = serde_json::to_string(&content)
         .map_err(|e| format!("failed to serialize agent directory profile: {e}"))?;
     let builder = EventBuilder::new(Kind::Custom(KIND_AGENT_PROFILE as u16), content);
-    crate::relay::submit_event_with_keys(
-        builder,
+    crate::relay::submit_event_with_keys(builder, &state, &agent_keys, record.auth_tag.as_deref())
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("Could not publish the agent App URL: {e}"))
+}
+
+#[tauri::command]
+pub async fn start_agent_app_static_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<crate::managed_agents::agent_app_static::StartAgentAppStaticServerResult, String> {
+    crate::managed_agents::agent_app_static::start_agent_app_static_server(&app, &state, path)
+}
+
+#[tauri::command]
+pub async fn bind_agent_app_static_server(
+    state: State<'_, AppState>,
+    server_id: String,
+    agent_pubkey: String,
+) -> Result<(), String> {
+    crate::managed_agents::agent_app_static::bind_agent_app_static_server(
         &state,
-        &agent_keys,
-        record.auth_tag.as_deref(),
+        server_id,
+        agent_pubkey,
     )
-    .await
-    .map(|_| ())
-    .map_err(|e| format!("Could not publish the agent App URL: {e}"))
+}
+
+#[tauri::command]
+pub async fn stop_agent_app_static_server(
+    state: State<'_, AppState>,
+    server_id: Option<String>,
+    agent_pubkey: Option<String>,
+) -> Result<(), String> {
+    crate::managed_agents::agent_app_static::stop_agent_app_static_server(
+        &state,
+        server_id,
+        agent_pubkey,
+    )
 }
 
 #[path = "agents_deploy.rs"]
