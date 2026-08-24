@@ -1,8 +1,8 @@
 # Agent App intranet tunnel topology
 
-**Status:** Proposed — awaiting product decision (INT-1370, Aug 2026)  
+**Status:** Approved — tunnel name prefix `buzz-app-owner-{owner8}` (Avi, 2026-08-24)  
 **Audience:** Avi, Builder/Atlas, Desktop engineers  
-**Related:** `desktop/src/features/agents/lib/provisionAgentApp.ts`, Atlas `POST /api/tunnel/register`, PR #75
+**Related:** `desktop/src/features/agents/lib/provisionAgentApp.ts`, Atlas `POST /api/tunnel/register`, PR #75 / #76 / #79
 
 ---
 
@@ -99,7 +99,7 @@ Atlas must:
 - Stop assuming `connect-local-aviz` in `AGENT_APP_TUNNEL_POLICY`.
 - 0.7.10 connector supervisor (`agent_app_connector.rs`) remains valid — token file path unchanged.
 
-**Do not implement migration until Avi approves this direction.**
+**Prefix locked:** Cloudflare tunnel name is always `buzz-app-owner-{owner8}`. Public tab URL is `https://buzz-app-{slug}-{owner8}.aviz.co.il`. `{owner8}` is the first 8 hex chars of the Desktop owner's pubkey (same value in both names).
 
 ---
 
@@ -194,10 +194,20 @@ Then mutate local content and re-fetch. Matching static files on two machines ca
 
 ---
 
-## Decision requested from Avi
+## Decision (Avi, 2026-08-24)
 
-1. Approve **per-owner tunnel** as the org model for agent App intranet tabs?  
-2. Hostname pattern: `buzz-app-{slug}-{owner8}.aviz.co.il` acceptable on kind:10100?  
-3. Migration: re-register existing demos vs. freeze shared tunnel for legacy only?
+Approved the **Cloudflare tunnel name prefix** that Atlas `/provision` creates:
 
-After approval: Atlas implements `/provision` + register changes; Desktop follows in a numbered release.
+```text
+buzz-app-owner-{owner8}
+```
+
+Example: pubkey `70e4fe10…` → tunnel `buzz-app-owner-70e4fe10`.
+
+Matching public hostname (already implemented on Atlas register):
+
+```text
+buzz-app-{slug}-{owner8}.aviz.co.il
+```
+
+Still operational (not a naming decision): re-register existing demo hostnames after Desktop PR #76 ships, then drop buzz-app routes from the shared `connect-local-aviz` tunnel.

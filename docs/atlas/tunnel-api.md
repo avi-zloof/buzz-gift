@@ -1,6 +1,7 @@
 # Atlas agent App tunnel API
 
 **Status:** Implemented on Luf Atlas preview proxy (INT-1370)  
+**Naming (Avi approved 2026-08-24):** Cloudflare tunnel `buzz-app-owner-{owner8}`  
 **Source:** `scripts/atlas/` (NIP-98 + ownerPubkey bind + per-owner Cloudflare tunnels)  
 **Client:** Desktop (`atlasTunnelClient.ts`, `agent_app_tunnel_api.rs` on PR #76)
 
