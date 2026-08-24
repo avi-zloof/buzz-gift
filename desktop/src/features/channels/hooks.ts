@@ -40,6 +40,7 @@ import {
   readChannelSnapshot,
   writeChannelSnapshot,
 } from "@/features/channels/channelSnapshot";
+import { collapseDuplicatePrivateWelcomeChannels } from "@/features/onboarding/welcome";
 
 export const channelsQueryKey = ["channels"] as const;
 const channelDetailQueryKey = (channelId: string) =>
@@ -59,7 +60,9 @@ function sortChannels(channels: Channel[]) {
     uniqueChannels.set(channel.id, channel);
   }
 
-  return [...uniqueChannels.values()].sort((left, right) => {
+  return collapseDuplicatePrivateWelcomeChannels([
+    ...uniqueChannels.values(),
+  ]).sort((left, right) => {
     const typeOrder =
       channelTypeOrder[left.channelType] - channelTypeOrder[right.channelType];
 
