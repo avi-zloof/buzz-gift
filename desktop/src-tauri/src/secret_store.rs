@@ -43,6 +43,17 @@ pub enum KeyringProbe {
 /// as a JSON map under this name within the service.
 const BLOB_KEY: &str = "secrets";
 
+/// Eitan unsigned employee builds bake this so the process never talks to
+/// the login keychain. A new unsigned binary cannot read a `buzz-desktop`
+/// item ACL-bound to a previous binary without the login password.
+pub(crate) fn keychain_disabled() -> bool {
+    !cfg!(feature = "system-keyring") || option_env!("BUZZ_DESKTOP_IDENTITY_FILE_ONLY").is_some()
+}
+
+fn keychain_disabled_err() -> String {
+    "keyring unavailable: file-only identity build".to_string()
+}
+
 // ── Interprocess advisory lock ─────────────────────────────────────────────
 //
 // Two concurrent Buzz processes (e.g. the signed DMG build and an unsigned dev
@@ -353,6 +364,9 @@ impl SecretStore {
     /// builds that lack hardened-runtime entitlements).
     #[cfg(feature = "system-keyring")]
     fn read_blob_raw_keyring(&self) -> Result<Option<Vec<u8>>, String> {
+        if keychain_disabled() {
+            return Err(keychain_disabled_err());
+        }
         let entry =
             keyring_entry(&self.service, BLOB_KEY).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_password() {
@@ -464,6 +478,9 @@ impl SecretStore {
 
     #[cfg(feature = "system-keyring")]
     fn write_blob_raw_keyring(&self, bytes: &[u8]) -> Result<(), String> {
+        if keychain_disabled() {
+            return Err(keychain_disabled_err());
+        }
         let value = std::str::from_utf8(bytes).map_err(|e| format!("blob utf8 encode: {e}"))?;
         let entry =
             keyring_entry(&self.service, BLOB_KEY).map_err(|e| format!("keyring entry: {e}"))?;
@@ -474,6 +491,9 @@ impl SecretStore {
 
     /// Probe whether `key` exists and whether the backend is reachable.
     pub fn probe(&self, key: &str) -> KeyringProbe {
+        if keychain_disabled() {
+            return KeyringProbe::Unreachable;
+        }
         #[cfg(feature = "system-keyring")]
         {
             match self.load_blob() {
@@ -505,6 +525,9 @@ impl SecretStore {
     /// the blob doesn't exist yet (first launch after upgrade).
     #[cfg(all(feature = "system-keyring", target_os = "macos"))]
     fn probe_legacy_key(&self, key: &str) -> KeyringProbe {
+        if keychain_disabled() {
+            return KeyringProbe::Unreachable;
+        }
         match generic_password(dpk_opts(&self.service, key)) {
             Ok(_) => KeyringProbe::Present,
             Err(ref e) if is_not_found(e) => self.probe_legacy_key_keyring(key),
@@ -523,6 +546,9 @@ impl SecretStore {
 
     #[cfg(feature = "system-keyring")]
     fn probe_legacy_key_keyring(&self, key: &str) -> KeyringProbe {
+        if keychain_disabled() {
+            return KeyringProbe::Unreachable;
+        }
         match keyring_entry(&self.service, key) {
             Ok(entry) => match entry.get_password() {
                 Ok(_) => KeyringProbe::Present,
@@ -547,6 +573,9 @@ impl SecretStore {
     /// migration fires when the blob exists but the key is absent, covering
     /// partial-migration scenarios (e.g. identity migrated first, agents not yet).
     pub fn load(&self, key: &str) -> Result<Option<String>, String> {
+        if keychain_disabled() {
+            return Err(keychain_disabled_err());
+        }
         #[cfg(feature = "system-keyring")]
         {
             match self.load_blob() {
@@ -624,6 +653,9 @@ impl SecretStore {
     /// reads it, merges all keys into the legacy blob, and deletes the DPK blob.
     #[cfg(all(feature = "system-keyring", target_os = "macos"))]
     fn migrate_legacy_key(&self, key: &str) -> Result<Option<String>, String> {
+        if keychain_disabled() {
+            return Ok(None);
+        }
         // One-time migration: check for a DPK blob (key = BLOB_KEY = "secrets")
         // written by #1267 before the dev/release split was fixed.
         match generic_password(dpk_opts(&self.service, BLOB_KEY)) {
@@ -682,6 +714,9 @@ impl SecretStore {
     /// migrate it into the blob if found.
     #[cfg(feature = "system-keyring")]
     fn migrate_legacy_key_keyring(&self, key: &str) -> Result<Option<String>, String> {
+        if keychain_disabled() {
+            return Ok(None);
+        }
         let entry = keyring_entry(&self.service, key).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_password() {
             Ok(value) => {
@@ -754,6 +789,9 @@ impl SecretStore {
     /// step 1–3 so stale per-key entries could be re-imported on the next launch
     /// via `migrate_legacy_key`. This method prevents that resurrection.
     pub fn delete_all_with_legacy_cleanup(&self) -> Result<(), String> {
+        if keychain_disabled() {
+            return Ok(());
+        }
         #[cfg(feature = "system-keyring")]
         {
             let _lock = acquire_blob_lock(&self.service)?;
@@ -846,6 +884,9 @@ impl SecretStore {
     /// expected way), `false` when any entry is found or the keychain is
     /// unavailable (fail-closed).
     pub fn verify_fully_wiped(&self) -> bool {
+        if keychain_disabled() {
+            return true;
+        }
         #[cfg(feature = "system-keyring")]
         {
             // 1. Main blob must be absent.

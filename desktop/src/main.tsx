@@ -24,6 +24,7 @@ import {
   clearSsoLoggedOut,
   connectSsoDocumentTitle,
   isConnectSsoPath,
+  isSsoCompleted,
   isSsoLoggedOut,
   readSsoUnlockSecret,
   shouldShowDesktopConnectSso,
@@ -198,13 +199,21 @@ async function resolveDesktopConnectSsoScreen(): Promise<"sso" | "app"> {
     __BUZZ_E2E__?: { showConnectSso?: boolean };
   };
   const e2e = e2eWindow.__BUZZ_E2E__;
+  // Only buzz-sso-completed.v1. A leftover display name or unlock secret
+  // is not a login — those can survive in WebKit after Application Support
+  // is new or cleared, and would skip Connect under a minted identity.key.
+  const hasSsoSession = isSsoCompleted();
+  const session = {
+    isWebClient: isWebClient(),
+    isE2e: Boolean(e2e),
+    e2eForceSso: e2e?.showConnectSso === true,
+    loggedOut: isSsoLoggedOut(),
+    hasSsoSession,
+  };
   try {
     const identity = await getIdentity();
     return shouldShowDesktopConnectSso({
-      isWebClient: isWebClient(),
-      isE2e: Boolean(e2e),
-      e2eForceSso: e2e?.showConnectSso === true,
-      loggedOut: isSsoLoggedOut(),
+      ...session,
       identityStorage: identity.storage,
       identityLost: identity.lost === true,
       identityLocked: identity.locked === true,
@@ -213,14 +222,7 @@ async function resolveDesktopConnectSsoScreen(): Promise<"sso" | "app"> {
       ? "sso"
       : "app";
   } catch {
-    return shouldShowDesktopConnectSso({
-      isWebClient: isWebClient(),
-      isE2e: Boolean(e2e),
-      e2eForceSso: e2e?.showConnectSso === true,
-      loggedOut: isSsoLoggedOut(),
-    })
-      ? "sso"
-      : "app";
+    return shouldShowDesktopConnectSso(session) ? "sso" : "app";
   }
 }
 

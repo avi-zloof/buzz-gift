@@ -1,8 +1,8 @@
 # Agent App intranet tunnel topology
 
-**Status:** Proposed — awaiting product decision (INT-1370, Aug 2026)  
+**Status:** Approved — tunnel name prefix `buzz-app-owner-{owner8}` (Avi, 2026-08-24)  
 **Audience:** Avi, Builder/Atlas, Desktop engineers  
-**Related:** `desktop/src/features/agents/lib/provisionAgentApp.ts`, Atlas `POST /api/tunnel/register`, PR #75
+**Related:** `desktop/src/features/agents/lib/atlasTunnelClient.ts`, `docs/atlas/tunnel-api.md`, PR #75 / #76 / #79
 
 ---
 
@@ -89,17 +89,22 @@ Atlas must:
 2. Parse port from `localUrl`; add **hostname route on that tunnel only** (`PUT …/cfd_tunnel/{id}/configurations` or equivalent ingress API).
 3. Create/update DNS CNAME for hostname → `{tunnel-id}.cfargotunnel.com` (or existing intranet pattern).
 4. Return `tunnelUrl`.
+5. **Verify** the hostname route exists in Cloudflare before returning success — do not write only to the Atlas HTML board (that board has drifted from live CF config during INT-1370).
 
 **Auth:** Registrar must verify `ownerPubkey` matches the authenticated Desktop user (relay session / signed request). Do not allow registering hostnames on another owner's tunnel.
 
-### Desktop changes (after approval)
+Desktop (0.7.10+) independently **polls the tunnel URL** and compares SHA-256 with the local loopback after register — a `{status: registered}` response alone is not trusted.
+
+### Desktop changes (0.7.10+)
 
 - Call `/api/tunnel/provision` on first agent App create (or when token missing).
-- Include `ownerPubkey` on register; generate collision-safe hostname.
+- Include `ownerPubkey` on register; generate collision-safe hostname (`agentAppHostname.ts`).
+- NIP-98 auth on all Atlas POSTs (`atlasTunnelClient.ts`, `agent_app_tunnel_api.rs`).
+- Connector token only at `~/.buzz/agent-app-tunnel.token` (no shared org token fallback).
+- Connector supervisor (`agent_app_connector.rs`) unchanged — `--protocol http2 --token-file`.
 - Stop assuming `connect-local-aviz` in `AGENT_APP_TUNNEL_POLICY`.
-- 0.7.10 connector supervisor (`agent_app_connector.rs`) remains valid — token file path unchanged.
 
-**Do not implement migration until Avi approves this direction.**
+**Prefix locked:** Cloudflare tunnel name is always `buzz-app-owner-{owner8}`. Public tab URL is `https://buzz-app-{slug}-{owner8}.aviz.co.il`. `{owner8}` is the first 8 hex chars of the Desktop owner's pubkey (same value in both names).
 
 ---
 
@@ -194,10 +199,12 @@ Then mutate local content and re-fetch. Matching static files on two machines ca
 
 ---
 
-## Decision requested from Avi
+## Decision (Avi, 2026-08-24)
 
-1. Approve **per-owner tunnel** as the org model for agent App intranet tabs?  
-2. Hostname pattern: `buzz-app-{slug}-{owner8}.aviz.co.il` acceptable on kind:10100?  
-3. Migration: re-register existing demos vs. freeze shared tunnel for legacy only?
+1. **Per-owner tunnel** is the org model for agent App intranet tabs — **approved**.
+2. Cloudflare tunnel name prefix **`buzz-app-owner-{owner8}`** — **approved**.
+3. Hostname **`buzz-app-{slug}-{owner8}.aviz.co.il`** on kind:10100 — **approved**.
 
-After approval: Atlas implements `/provision` + register changes; Desktop follows in a numbered release.
+Example: pubkey `70e4fe10…` → tunnel `buzz-app-owner-70e4fe10`, tab `https://buzz-app-luf-app-1542-70e4fe10.aviz.co.il`.
+
+Atlas `/provision` + NIP-98 `/register` are live. Desktop client ships in 0.7.11. Re-register existing demo hostnames after install, then drop buzz-app routes from shared `connect-local-aviz`.

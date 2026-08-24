@@ -16,6 +16,7 @@ import {
   connectSsoWebAppVersion,
   DEFAULT_CONNECT_SSO_RELAY_WS_URL,
   formatConnectCodeExpiry,
+  hasCompletedDesktopSsoSession,
   isCompleteConnectCode,
   isConnectSsoPath,
   isConnectSsoWebviewFetchFailure,
@@ -171,7 +172,7 @@ test("sso_footer_shows_version_and_egress_ip", () => {
   assert.equal(parseConnectSsoPublicIp("not-an-ip"), null);
 });
 
-test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
+test("desktop_sso_is_required_until_work_email_session", () => {
   assert.equal(
     shouldShowDesktopConnectSso({
       isWebClient: true,
@@ -194,6 +195,32 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
       isE2e: false,
       identityStorage: "system-keyring",
     }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "local-file",
+    }),
+    true,
+  );
+  // A leftover community from nsec onboarding is not work-email SSO.
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "system-keyring",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "system-keyring",
+      hasSsoSession: true,
+    }),
     false,
   );
   assert.equal(
@@ -201,6 +228,7 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
       isWebClient: false,
       isE2e: false,
       identityStorage: "system-keyring",
+      hasSsoSession: true,
       loggedOut: true,
     }),
     true,
@@ -235,9 +263,61 @@ test("desktop_sso_gate_is_first_run_or_logout_not_web", () => {
       isWebClient: false,
       isE2e: false,
       identityLocked: true,
-      identityStorage: "ephemeral",
+      identityStorage: "system-keyring",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityResetFailed: true,
+      identityStorage: "system-keyring",
     }),
     false,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLocked: true,
+      hasSsoSession: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityLost: true,
+      hasSsoSession: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityResetFailed: true,
+      hasSsoSession: true,
+    }),
+    false,
+  );
+});
+
+test("only_completed_sso_skips_desktop_connect", () => {
+  assert.equal(hasCompletedDesktopSsoSession({}), false);
+  assert.equal(hasCompletedDesktopSsoSession({ hasSsoSession: false }), false);
+  assert.equal(hasCompletedDesktopSsoSession({ hasSsoSession: true }), true);
+  // Leftover display-name / unlock must not be passed as hasSsoSession.
+  assert.equal(
+    shouldShowDesktopConnectSso({
+      isWebClient: false,
+      isE2e: false,
+      identityStorage: "local-file",
+      hasSsoSession: false,
+    }),
+    true,
   );
 });
 

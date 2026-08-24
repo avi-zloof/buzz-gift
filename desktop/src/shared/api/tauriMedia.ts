@@ -74,11 +74,8 @@ export async function fetchMediaBytes(
   url: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (isWebClient()) {
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch media: ${response.status}`);
-    }
-    return new Uint8Array(await response.arrayBuffer());
+    const bytes = await webFetchRelayMediaBytes(url);
+    return new Uint8Array(bytes) as Uint8Array<ArrayBuffer>;
   }
   // The Rust command replies with `tauri::ipc::Response`, so the bytes
   // arrive as a raw ArrayBuffer rather than a JSON number array.

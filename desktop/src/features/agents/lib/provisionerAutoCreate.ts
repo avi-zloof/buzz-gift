@@ -11,6 +11,7 @@ import { provisionAgentApp } from "./provisionAgentApp";
 import { publishAgentDirectoryProfile } from "./publishAgentDirectoryProfile";
 import { requestTunnelHostnameRegistration } from "./requestTunnelHostname";
 import { startAgentAppStaticServer } from "./startAgentAppStaticServer";
+import { getIdentity } from "@/shared/api/tauriIdentity";
 
 export type ProvisionerAppConfig = {
   envVars: Record<string, string>;
@@ -51,9 +52,13 @@ export async function resolveProvisionerAppConfig(input: {
     return { envVars: {}, publishedAppUrl: null, agentApp: null };
   }
 
+  const identity = await getIdentity();
+  const ownerPubkey = identity.pubkey;
+
   let tunnelUrl: string | null = null;
   const initial = provisionAgentApp({
     agentName: input.displayName,
+    ownerPubkey,
     localUrl: localAppUrl,
     tunnelUrl: appUrl,
   });
@@ -61,6 +66,7 @@ export async function resolveProvisionerAppConfig(input: {
     tunnelUrl = initial.tunnelUrl;
   } else if (localAppUrl) {
     const registered = await requestTunnelHostnameRegistration({
+      ownerPubkey,
       agentName: input.displayName,
       localUrl: localAppUrl,
     });
@@ -109,6 +115,7 @@ export async function resolveProvisionerAppConfig(input: {
 
   const agentApp = buildPersistedAgentAppConfig({
     displayName: input.displayName,
+    ownerPubkey,
     appUrl,
     localAppUrl,
     localAppPath,

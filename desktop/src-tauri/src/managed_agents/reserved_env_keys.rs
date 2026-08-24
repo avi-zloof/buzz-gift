@@ -33,6 +33,9 @@ pub(crate) const RESERVED_ENV_KEYS: &[&str] = &[
     "BUZZ_API_TOKEN",
     "BUZZ_ACP_PRIVATE_KEY",
     "BUZZ_ACP_API_TOKEN",
+    // Public identity stamp used by after-launch sweep/autostart to match a
+    // live harness to a store record without reading the secret key.
+    "BUZZ_AGENT_PUBKEY",
     // Relay URL: overriding would let a malicious config redirect the
     // agent to an attacker-controlled relay.
     "BUZZ_RELAY_URL",

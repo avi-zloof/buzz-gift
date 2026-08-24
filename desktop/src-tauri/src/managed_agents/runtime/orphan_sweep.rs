@@ -247,8 +247,9 @@ pub(crate) fn sweep_system_agent_processes_with_grace(
     instance_id: &str,
     skip_pids: &[u32],
     prev_orphans: &std::collections::HashSet<u32>,
+    store_owned_pubkeys: &std::collections::HashSet<String>,
 ) -> std::collections::HashSet<u32> {
-    let current = collect_same_instance_orphans(instance_id, skip_pids);
+    let current = collect_same_instance_orphans(instance_id, skip_pids, store_owned_pubkeys);
     // Only reap PIDs seen orphaned on two consecutive ticks.
     let confirmed: Vec<i32> = current
         .iter()
@@ -270,6 +271,7 @@ pub(crate) fn sweep_system_agent_processes_with_grace(
     _instance_id: &str,
     _skip_pids: &[u32],
     _prev_orphans: &std::collections::HashSet<u32>,
+    _store_owned_pubkeys: &std::collections::HashSet<String>,
 ) -> std::collections::HashSet<u32> {
     std::collections::HashSet::new()
 }
@@ -281,6 +283,7 @@ pub(crate) fn sweep_system_agent_processes_with_grace(
 pub(crate) fn collect_same_instance_orphans(
     instance_id: &str,
     skip_pids: &[u32],
+    store_owned_pubkeys: &std::collections::HashSet<String>,
 ) -> std::collections::HashSet<u32> {
     let my_uid = unsafe { libc::getuid() };
     let my_pid = std::process::id() as i32;
@@ -325,6 +328,12 @@ pub(crate) fn collect_same_instance_orphans(
         if sweep::is_live_descendant_macos(upid, info.pbi_ppid, skip_pids) {
             continue;
         }
+        if crate::managed_agents::protect_store_owned_process(
+            store_owned_pubkeys,
+            process_agent_pubkey(upid).as_deref(),
+        ) {
+            continue;
+        }
         orphans.insert(upid);
     }
     orphans
@@ -334,6 +343,7 @@ pub(crate) fn collect_same_instance_orphans(
 pub(crate) fn collect_same_instance_orphans(
     instance_id: &str,
     skip_pids: &[u32],
+    store_owned_pubkeys: &std::collections::HashSet<String>,
 ) -> std::collections::HashSet<u32> {
     let my_uid = unsafe { libc::getuid() };
     let my_pid = std::process::id() as i32;
@@ -373,6 +383,12 @@ pub(crate) fn collect_same_instance_orphans(
         if sweep::is_live_descendant_linux(upid, skip_pids) {
             continue;
         }
+        if crate::managed_agents::protect_store_owned_process(
+            store_owned_pubkeys,
+            process_agent_pubkey(upid).as_deref(),
+        ) {
+            continue;
+        }
         orphans.insert(upid);
     }
     orphans
@@ -382,6 +398,67 @@ pub(crate) fn collect_same_instance_orphans(
 pub(crate) fn collect_same_instance_orphans(
     _instance_id: &str,
     _skip_pids: &[u32],
+    _store_owned_pubkeys: &std::collections::HashSet<String>,
 ) -> std::collections::HashSet<u32> {
+    std::collections::HashSet::new()
+}
+
+/// Pubkeys of same-instance harnesses that are already running, tracked or not.
+///
+/// Used so after-launch autostart does not spawn a second ACP for an agent
+/// whose live conversation process is still up.
+#[cfg(target_os = "macos")]
+pub(crate) fn running_same_instance_pubkeys(
+    instance_id: &str,
+) -> std::collections::HashSet<String> {
+    let mut pubkeys = std::collections::HashSet::new();
+    for &pid in &sweep::collect_all_pids() {
+        if pid <= 0 {
+            continue;
+        }
+        let upid = pid as u32;
+        if !process_has_buzz_marker(upid, instance_id) {
+            continue;
+        }
+        if let Some(pubkey) = process_agent_pubkey(upid) {
+            pubkeys.insert(pubkey);
+        }
+    }
+    pubkeys
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn running_same_instance_pubkeys(
+    instance_id: &str,
+) -> std::collections::HashSet<String> {
+    let mut pubkeys = std::collections::HashSet::new();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return pubkeys;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        let Ok(pid) = name_str.parse::<u32>() else {
+            continue;
+        };
+        if pid == 0 {
+            continue;
+        }
+        if !process_has_buzz_marker(pid, instance_id) {
+            continue;
+        }
+        if let Some(pubkey) = process_agent_pubkey(pid) {
+            pubkeys.insert(pubkey);
+        }
+    }
+    pubkeys
+}
+
+#[cfg(not(unix))]
+pub(crate) fn running_same_instance_pubkeys(
+    _instance_id: &str,
+) -> std::collections::HashSet<String> {
     std::collections::HashSet::new()
 }

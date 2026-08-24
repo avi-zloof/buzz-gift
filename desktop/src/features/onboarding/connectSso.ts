@@ -1,14 +1,19 @@
 import {
+  CONNECT_SSO_COMPLETED_KEY,
   CONNECT_SSO_DISPLAY_NAME_KEY,
   CONNECT_SSO_UNLOCK_STORAGE_KEY,
 } from "@/shared/platform/ssoSessionStorage";
 
 export {
+  CONNECT_SSO_COMPLETED_KEY,
   CONNECT_SSO_DISPLAY_NAME_KEY,
   CONNECT_SSO_LOGGED_OUT_KEY,
   CONNECT_SSO_UNLOCK_STORAGE_KEY,
+  clearSsoCompleted,
   clearSsoLoggedOut,
+  isSsoCompleted,
   isSsoLoggedOut,
+  markSsoCompleted,
   markSsoLoggedOut,
   readSsoDisplayName,
   resolveSsoDisplayName,
@@ -139,11 +144,28 @@ export type DesktopConnectSsoGateInput = {
   identityLost?: boolean;
   identityLocked?: boolean;
   identityResetFailed?: boolean;
+  /**
+   * True only after work-email / code verify wrote an SSO session.
+   * A boot-generated key, community list, or locked keyring is not this.
+   */
+  hasSsoSession?: boolean;
 };
 
+/** Completed work-email SSO is the only desktop session that skips Connect. */
+export function hasCompletedDesktopSsoSession(input: {
+  hasSsoSession?: boolean;
+}): boolean {
+  return Boolean(input.hasSsoSession);
+}
+
 /**
- * Desktop first-run / session-end gate. Web keeps the `/connect` pathname
- * gate — this helper must stay false for `MODE=web`.
+ * Desktop login gate. Web keeps the `/connect` pathname gate.
+ *
+ * Work-email SSO is the default for every desktop launch. Skip Connect only
+ * when a completed SSO session is still usable. Lost or locked identity
+ * recovers through email/code even if a WebKit SSO marker survived.
+ * Reset-failed is a pending wipe sentinel — do not SSO there, or verify
+ * would import a key the next boot then deletes.
  */
 export function shouldShowDesktopConnectSso(
   input: DesktopConnectSsoGateInput,
@@ -151,7 +173,7 @@ export function shouldShowDesktopConnectSso(
   if (input.isWebClient) {
     return false;
   }
-  if (input.identityResetFailed || input.identityLocked) {
+  if (input.identityResetFailed) {
     return false;
   }
   if (input.e2eForceSso || input.loggedOut) {
@@ -160,10 +182,13 @@ export function shouldShowDesktopConnectSso(
   if (input.isE2e) {
     return false;
   }
-  if (input.identityLost) {
+  if (input.identityLost || input.identityLocked) {
     return true;
   }
-  return input.identityStorage === "ephemeral";
+  if (hasCompletedDesktopSsoSession(input)) {
+    return false;
+  }
+  return true;
 }
 
 /** Fold `ws(s)://` to `http(s)://` so `/connect/*` hits the relay HTTP surface. */
@@ -276,5 +301,6 @@ export function persistSsoDisplayName(displayName: string): void {
 export function clearSsoSession(): void {
   window.localStorage.removeItem(CONNECT_SSO_UNLOCK_STORAGE_KEY);
   window.localStorage.removeItem(CONNECT_SSO_DISPLAY_NAME_KEY);
+  window.localStorage.removeItem(CONNECT_SSO_COMPLETED_KEY);
   window.sessionStorage.removeItem(CONNECT_SSO_UNLOCK_STORAGE_KEY);
 }

@@ -29,6 +29,7 @@ import {
   defaultConnectSsoRelayWsUrl,
   formatConnectCodeExpiry,
   parseConnectSsoPublicIp,
+  markSsoCompleted,
   persistSsoDisplayName,
   persistSsoUnlockSecret,
   type ConnectSsoApiPath,
@@ -133,6 +134,7 @@ async function persistSsoIdentity(
   } else {
     await importIdentity(nsec);
   }
+  markSsoCompleted();
   if (displayName) {
     persistSsoDisplayName(displayName);
     try {

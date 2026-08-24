@@ -1,5 +1,9 @@
-import { getWebRelayHttpUrl } from "@/shared/platform/webRelayConfig";
-import { isRelayDownloadable } from "@/shared/ui/markdown/mediaEntry";
+import {
+  webFetchRelayMediaResponse,
+  type WebFetchRelayMediaDeps,
+} from "@/shared/api/webBlossomGet";
+
+export { webFetchRelayMediaBytes } from "@/shared/api/webBlossomGet";
 
 function triggerBrowserDownload(blob: Blob, filename: string) {
   const objectUrl = URL.createObjectURL(blob);
@@ -16,33 +20,16 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 
 /**
  * Download relay-hosted media in the browser when Tauri `download_file` is
- * unavailable. Only same-relay `/media/` URLs are allowed.
+ * unavailable. Only same-relay `/media/` URLs are allowed, and the GET is
+ * authorized with a Blossom `t=get` token (`<a download>` cannot send that
+ * header).
  */
 export async function webDownloadMediaFile(
   url: string,
   filename: string,
+  deps: WebFetchRelayMediaDeps = {},
 ): Promise<void> {
-  const relayOrigin = getWebRelayHttpUrl().replace(/\/+$/, "");
-  if (!isRelayDownloadable(url, relayOrigin)) {
-    throw new Error("Downloads are only available for relay-hosted media");
-  }
-
-  const response = await fetch(url, { credentials: "omit" });
-  if (!response.ok) {
-    throw new Error(`Download failed with ${response.status}`);
-  }
+  const response = await webFetchRelayMediaResponse(url, deps);
   const blob = await response.blob();
   triggerBrowserDownload(blob, filename);
-}
-
-export async function webFetchRelayMediaBytes(url: string): Promise<Uint8Array> {
-  const relayOrigin = getWebRelayHttpUrl().replace(/\/+$/, "");
-  if (!isRelayDownloadable(url, relayOrigin)) {
-    throw new Error("Media fetch is only available for relay-hosted URLs");
-  }
-  const response = await fetch(url, { credentials: "omit" });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch media: ${response.status}`);
-  }
-  return new Uint8Array(await response.arrayBuffer());
 }

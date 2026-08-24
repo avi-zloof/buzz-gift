@@ -10,12 +10,14 @@ use crate::app_state::AppState;
 use crate::managed_agents::agent_app_static::{
     probe_loopback_url, start_agent_app_static_server_on_port,
 };
+use crate::managed_agents::agent_app_tunnel_api::{
+    ensure_owner_tunnel_provisioned, intended_tunnel_hostname, register_tunnel_hostname,
+};
 use crate::managed_agents::{
     load_managed_agents, save_managed_agents, AgentAppConfig, AgentAppMode, BackendKind,
     ManagedAgentRecord,
 };
 
-const TUNNEL_REGISTER_URL: &str = "https://atlas.aviz.co.il/api/tunnel/register";
 const HEAL_INTERVAL_SECS: u64 = 45;
 
 #[derive(Debug, Serialize)]
@@ -46,6 +48,9 @@ pub async fn restore_agent_apps_on_launch(
         });
     }
     let state = app.state::<AppState>();
+    if let Err(error) = ensure_owner_tunnel_provisioned(&state).await {
+        eprintln!("buzz-desktop: agent App tunnel provision failed: {error}");
+    }
     let connector_status = state.agent_app_tunnel_connector.ensure_running();
     if !connector_status.running && connector_status.token_present {
         eprintln!(
@@ -53,6 +58,11 @@ pub async fn restore_agent_apps_on_launch(
             connector_status.last_error
         );
     }
+
+    let owner_pubkey = {
+        let keys = state.keys.lock().map_err(|error| error.to_string())?;
+        keys.public_key().to_hex()
+    };
 
     let candidates = {
         let _guard = state
@@ -79,7 +89,7 @@ pub async fn restore_agent_apps_on_launch(
         if shutdown_started.load(Ordering::SeqCst) {
             break;
         }
-        match restore_one_agent_app(app, &state, &pubkey, &mut cfg).await {
+        match restore_one_agent_app(app, &state, &owner_pubkey, &pubkey, &mut cfg).await {
             Ok(()) => report.restored += 1,
             Err(reason) => report.failed.push(AgentAppRestoreFailure { pubkey, reason }),
         }
@@ -101,6 +111,7 @@ fn resolve_agent_app_config(record: &ManagedAgentRecord) -> Option<AgentAppConfi
 async fn restore_one_agent_app(
     app: &AppHandle,
     state: &AppState,
+    owner_pubkey: &str,
     pubkey: &str,
     cfg: &mut AgentAppConfig,
 ) -> Result<(), String> {
@@ -142,75 +153,22 @@ async fn restore_one_agent_app(
             return Err(format!("loopback origin is not reachable at {local_url}"));
         }
         let hostname = cfg.tunnel_hostname.clone().unwrap_or_else(|| {
-            intended_tunnel_hostname(&cfg.title)
+            intended_tunnel_hostname(&cfg.title, owner_pubkey)
         });
-        let tunnel_url = register_tunnel_hostname(state, &hostname, local_url, &cfg.title).await?;
+        let tunnel_url = register_tunnel_hostname(
+            state,
+            owner_pubkey,
+            &hostname,
+            local_url,
+            &cfg.title,
+        )
+        .await?;
         cfg.tunnel_url = Some(tunnel_url);
+        cfg.tunnel_hostname = Some(hostname);
     }
 
     persist_agent_app_config(app, state, pubkey, cfg)?;
     Ok(())
-}
-
-fn intended_tunnel_hostname(title: &str) -> String {
-    let slug = title
-        .trim()
-        .to_lowercase()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>()
-        .trim_matches('-')
-        .chars()
-        .take(48)
-        .collect::<String>();
-    let slug = if slug.is_empty() { "agent-app" } else { slug.as_str() };
-    format!("https://buzz-app-{slug}.aviz.co.il")
-}
-
-async fn register_tunnel_hostname(
-    state: &AppState,
-    hostname: &str,
-    local_url: &str,
-    agent_name: &str,
-) -> Result<String, String> {
-    let body = serde_json::json!({
-        "hostname": hostname,
-        "localUrl": local_url,
-        "agentName": agent_name,
-    });
-    let response = state
-        .http_client
-        .post(TUNNEL_REGISTER_URL)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("tunnel register request failed: {e}"))?;
-    let status = response.status();
-    let payload: serde_json::Value = response
-        .json()
-        .await
-        .map_err(|e| format!("tunnel register response parse failed: {e}"))?;
-    if !status.is_success() {
-        let error = payload
-            .get("error")
-            .and_then(|v| v.as_str())
-            .unwrap_or("unknown error");
-        return Err(format!("tunnel register returned {status}: {error}"));
-    }
-    let tunnel_url = payload
-        .get("tunnelUrl")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "tunnel register response missing tunnelUrl".to_string())?
-        .to_string();
-    Ok(tunnel_url)
 }
 
 fn persist_agent_app_config(
@@ -257,7 +215,12 @@ async fn heal_agent_apps_once(app: &AppHandle) -> Result<(), String> {
     if state.shutdown_started.load(Ordering::SeqCst) {
         return Ok(());
     }
+    let _ = ensure_owner_tunnel_provisioned(&state).await;
     state.agent_app_tunnel_connector.ensure_running();
+    let owner_pubkey = {
+        let keys = state.keys.lock().map_err(|error| error.to_string())?;
+        keys.public_key().to_hex()
+    };
     let candidates = {
         let _guard = state
             .managed_agents_store_lock
@@ -288,21 +251,8 @@ async fn heal_agent_apps_once(app: &AppHandle) -> Result<(), String> {
             None => true,
         };
         if needs_service || local_down {
-            let _ = restore_one_agent_app(app, &state, &pubkey, &mut cfg).await;
+            let _ = restore_one_agent_app(app, &state, &owner_pubkey, &pubkey, &mut cfg).await;
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn intended_tunnel_hostname_slugifies() {
-        assert_eq!(
-            intended_tunnel_hostname("Luf App 1542"),
-            "https://buzz-app-luf-app-1542.aviz.co.il"
-        );
-    }
 }

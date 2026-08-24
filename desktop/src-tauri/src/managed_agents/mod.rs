@@ -1,12 +1,15 @@
 pub(crate) mod access_policy;
 mod agent_app_config;
 pub(crate) mod agent_app_connector;
+pub(crate) mod agent_app_tunnel_api;
+pub(crate) mod agent_app_tunnel_verify;
 pub(crate) mod agent_app_restore;
 pub(crate) mod agent_app_static;
 mod agent_env;
 pub(crate) mod agent_events;
 pub(crate) mod agent_snapshot;
 pub(crate) mod agent_snapshot_envelope;
+mod autostart;
 pub(crate) mod team_snapshot;
 pub(crate) use access_policy::{owner_only, owner_only_access_build, projected_access_with_policy};
 pub(crate) use agent_app_config::{AgentAppConfig, AgentAppMode};
@@ -44,6 +47,7 @@ mod runtime_types;
 pub(crate) mod snapshot_avatar;
 pub(crate) mod spawn_snapshot;
 pub(crate) mod storage;
+pub(crate) mod store_watch;
 pub(crate) mod team_events;
 mod team_repair;
 mod teams;
@@ -58,6 +62,9 @@ pub(crate) fn lock_path_mutex() -> std::sync::MutexGuard<'static, ()> {
     PATH_MUTEX.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(crate) use autostart::{
+    protect_store_owned_process, store_owned_pubkeys, untracked_autostart_pubkeys,
+};
 pub use backend::*;
 pub use discovery::*;
 pub use env_vars::*;

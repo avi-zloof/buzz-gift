@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  collapseDuplicatePrivateWelcomeChannels,
   consumePendingWelcomeChannel,
   ensureStarterChannels,
   ensureWelcomeChannel,
@@ -9,6 +10,7 @@ import {
   hasEnsuredWelcomeChannel,
   isWelcomeExperienceChannel,
   markWelcomeChannelEnsured,
+  pickCanonicalPrivateWelcomeChannel,
   rememberPendingWelcomeChannel,
   WELCOME_CHANNEL_DESCRIPTION,
   WELCOME_CHANNEL_NAME,
@@ -229,6 +231,94 @@ test("findPrivateWelcomeChannel ignores open or shared Welcome channels", () => 
       }),
     ]),
     null,
+  );
+});
+
+test("ensureWelcomeChannel reuses a shared Welcome instead of creating another", async () => {
+  const sharedWelcome = makeChannel({
+    id: "shared-private-welcome",
+    memberCount: 2,
+    memberPubkeys: ["current-user", "other-user"],
+  });
+  let createCalls = 0;
+
+  const result = await ensureWelcomeChannel({
+    getChannels: async () => [sharedWelcome],
+    createChannel: async () => {
+      createCalls += 1;
+      return makeChannel({ id: "created-welcome" });
+    },
+  });
+
+  assert.equal(result, sharedWelcome);
+  assert.equal(createCalls, 0);
+});
+
+test("ensureWelcomeChannel prefers a solo Welcome when extras already exist", async () => {
+  const olderShared = makeChannel({
+    id: "older-shared",
+    lastMessageAt: "2026-08-09T12:00:00.000Z",
+    memberCount: 2,
+    memberPubkeys: ["current-user", "other-user"],
+  });
+  const solo = makeChannel({
+    id: "solo-welcome",
+    lastMessageAt: "2026-08-16T12:00:00.000Z",
+  });
+  let createCalls = 0;
+
+  const result = await ensureWelcomeChannel({
+    getChannels: async () => [olderShared, solo],
+    createChannel: async () => {
+      createCalls += 1;
+      return makeChannel({ id: "created-welcome" });
+    },
+  });
+
+  assert.equal(result, solo);
+  assert.equal(createCalls, 0);
+});
+
+test("pickCanonicalPrivateWelcomeChannel prefers solo then latest activity", () => {
+  const shared = makeChannel({
+    id: "shared",
+    lastMessageAt: "2026-08-20T00:00:00.000Z",
+    memberCount: 2,
+    memberPubkeys: ["current-user", "other-user"],
+  });
+  const olderSolo = makeChannel({
+    id: "older-solo",
+    lastMessageAt: "2026-08-10T00:00:00.000Z",
+  });
+  const newerSolo = makeChannel({
+    id: "newer-solo",
+    lastMessageAt: "2026-08-16T00:00:00.000Z",
+  });
+
+  assert.equal(
+    pickCanonicalPrivateWelcomeChannel([shared, olderSolo, newerSolo])?.id,
+    "newer-solo",
+  );
+});
+
+test("collapseDuplicatePrivateWelcomeChannels keeps one Welcome and other channels", () => {
+  const general = makeChannel({
+    id: "general",
+    name: "general",
+    visibility: "open",
+  });
+  const shared = makeChannel({
+    id: "shared-welcome",
+    memberCount: 2,
+    memberPubkeys: ["current-user", "other-user"],
+  });
+  const solo = makeChannel({ id: "solo-welcome" });
+
+  assert.deepEqual(
+    collapseDuplicatePrivateWelcomeChannels([general, shared, solo]).map(
+      (channel) => channel.id,
+    ),
+    ["general", "solo-welcome"],
   );
 });
 

@@ -1,9 +1,19 @@
 # INT-1370 agent App tabs — Eitan-Buzz 0.7.10 runbook
 
-Install **0.7.10** only (Settings → Check for Updates, or the versioned DMG below). Do **not** use the unversioned `Eitan-Buzz.dmg` mirror until Atlas repoints it — that URL currently returns `content-length: 0`.
+**0.7.10 is published and downloadable.** `Eitan.Buzz_0.7.10_aarch64.app.tar.gz` returns HTTP 200 / 78,518,148 bytes on GET. Every object at `updates.aviz.co.il` returns `content-length: 0` on **HEAD** — this is a delivery-path bug, not empty files. **Never gate a release on `curl -sI`**; use `curl -o /dev/null -w '%{size_download}'`.
+
+Install from Settings → Check for Updates, or:
+
+```bash
+curl -fsSL https://updates.aviz.co.il/assets/desktop-updates/install-eitan-buzz.sh | bash -s -- --no-open
+```
 
 - Manifest: `https://updates.aviz.co.il/assets/desktop-updates/latest.json`
-- Versioned DMG: `https://updates.aviz.co.il/assets/desktop-updates/Eitan-Buzz_0.7.10_aarch64.dmg`
+- App archive: `https://updates.aviz.co.il/assets/desktop-updates/Eitan.Buzz_0.7.10_aarch64.app.tar.gz`
+- Versioned DMG: `https://updates.aviz.co.il/assets/desktop-updates/Eitan-Buzz_0.7.10_aarch64.dmg` (~76.7 MB on GET)
+- Unversioned DMG mirror: `https://updates.aviz.co.il/assets/desktop-updates/Eitan-Buzz.dmg` — same GET size; the earlier “0-byte mirror” item is **void** (HEAD illusion).
+
+Remaining Atlas blocker is the **web client only**: `buzz2.aviz.co.il/app/` still serves a pre-tab bundle and needs a fresh `pnpm build:web` → `desktop/dist` deploy. Desktop needs no Atlas publish action — just install. [PR #77](https://github.com/avi-zloof/buzz/pull/77) verifies via Range/GET instead of HEAD (`scripts/verify-eitan-desktop-updates-public.sh`).
 
 Web client (tabs read kind:10100): `https://buzz2.aviz.co.il/app/`
 
@@ -116,12 +126,16 @@ After 0.7.10 is published:
 curl -s https://updates.aviz.co.il/assets/desktop-updates/latest.json | jq -r .version
 # expect: 0.7.10
 
-# Mount published DMG, then:
-scripts/verify-eitan-desktop-tunnel-registrar.sh /Volumes/Eitan-Buzz/Eitan-Buzz.app
-/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' /Volumes/Eitan-Buzz/Eitan-Buzz.app/Contents/Info.plist
-```
+# GET size — never curl -sI
+curl -o /dev/null -w '%{http_code} %{size_download}\n' \
+  https://updates.aviz.co.il/assets/desktop-updates/Eitan.Buzz_0.7.10_aarch64.app.tar.gz
+# expect: 200 78518148
 
-Mirror fix: `https://updates.aviz.co.il/assets/desktop-updates/Eitan-Buzz.dmg` must redirect or copy the current versioned DMG (not 0 bytes).
+# After install:
+scripts/verify-eitan-desktop-tunnel-registrar.sh ~/Applications/Eitan-Buzz.app
+/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' \
+  ~/Applications/Eitan-Buzz.app/Contents/Info.plist
+```
 
 ---
 

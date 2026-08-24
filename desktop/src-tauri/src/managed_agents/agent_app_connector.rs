@@ -66,6 +66,15 @@ impl AgentAppTunnelConnector {
         if status.running {
             return status;
         }
+        if connector_running_externally() {
+            if let Ok(mut err) = self.last_error.lock() {
+                *err = None;
+            }
+            return AgentAppTunnelConnectorStatus {
+                running: true,
+                ..self.status()
+            };
+        }
         if !status.cloudflared_installed {
             let msg = "cloudflared is not installed — install via Homebrew or let Builder provision it".to_string();
             if let Ok(mut err) = self.last_error.lock() {
@@ -98,9 +107,18 @@ impl AgentAppTunnelConnector {
             return self.status();
         };
         let cloudflared = resolve_cloudflared_path().expect("checked above");
+        let token_path_string = token_path.display().to_string();
         // QUIC/UDP is often blocked; HTTP/2 matches insights-tunnel and registers on Luf.
+        // Use --token-file so the token never appears in argv/ps output.
         let mut child = match Command::new(&cloudflared)
-            .args(["tunnel", "run", "--protocol", "http2", "--token", &token])
+            .args([
+                "tunnel",
+                "run",
+                "--protocol",
+                "http2",
+                "--token-file",
+                &token_path_string,
+            ])
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -152,20 +170,30 @@ fn resolve_cloudflared_path() -> Option<PathBuf> {
     resolve_command("cloudflared")
 }
 
-/// Token search order: Buzz path first, then connect-local-aviz (`cloudflare-tunnel.token`).
-/// Do NOT use `cloudflare-tunnel-aviz.token` — that is tunnel `96223510…` (aviz-tunnel),
-/// not `connect-local-aviz` (`904ca030…`) where buzz-app ingress lives.
+/// True when launchd or another supervisor already runs our token-file connector.
+fn connector_running_externally() -> bool {
+    let Some(token_path) = resolve_connector_token_path() else {
+        return false;
+    };
+    let needle = token_path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "agent-app-tunnel.token".to_string());
+    let Ok(output) = Command::new("pgrep")
+        .args(["-fl", "cloudflared tunnel run"])
+        .output()
+    else {
+        return false;
+    };
+    let listing = String::from_utf8_lossy(&output.stdout);
+    listing.lines().any(|line| line.contains(&needle))
+}
+
+/// Per-owner connector token written by Desktop after Atlas `/api/tunnel/provision`.
 fn resolve_connector_token_path() -> Option<PathBuf> {
-    let candidates = [
-        dirs::home_dir().map(|h| h.join(".buzz/agent-app-tunnel.token")),
-        dirs::home_dir().map(|h| h.join(".atrium/cloudflare-tunnel.token")),
-    ];
-    for candidate in candidates.into_iter().flatten() {
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    dirs::home_dir()
+        .map(|home| home.join(".buzz/agent-app-tunnel.token"))
+        .filter(|path| path.is_file())
 }
 
 /// Write a connector token for first-time bootstrap (e.g. from Atlas register response).
@@ -197,6 +225,13 @@ pub fn write_connector_token(token: &str) -> Result<PathBuf, String> {
             .map_err(|e| format!("could not chmod token file: {e}"))?;
     }
     Ok(path)
+}
+
+/// Persist a connector token from Atlas provision (Desktop-only; 0600 under `~/.buzz/`).
+#[tauri::command]
+pub fn write_agent_app_tunnel_token(token: String) -> Result<String, String> {
+    let path = write_connector_token(&token)?;
+    Ok(path.display().to_string())
 }
 
 #[cfg(test)]

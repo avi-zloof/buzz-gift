@@ -20,9 +20,15 @@
 #   EITAN_UPDATER_SKIP_PUBLIC_VERIFY=1    skip public URL poll (unit tests only)
 #   EITAN_UPDATER_PUBLIC_VERIFY_ATTEMPTS  retries (default: 12)
 #   EITAN_UPDATER_PUBLIC_VERIFY_INTERVAL  seconds between retries (default: 5)
+#   EITAN_PUBLISH_ALLOW_DIVERGED=1        emergency: publish even if HEAD is not medical tip
+#
+# Refuses to copy latest.json unless HEAD is eitan/medical or a descendant of
+# origin/eitan/medical that includes the current medical tip. See
+# scripts/require-eitan-medical-publish.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+"$ROOT/scripts/require-eitan-medical-publish.sh"
 # shellcheck source=scripts/publish-eitan-desktop-updates-lib.sh
 source "$ROOT/scripts/publish-eitan-desktop-updates-lib.sh"
 
@@ -110,6 +116,7 @@ if [[ -n "${EITAN_UPDATER_DMG:-}" ]]; then
   fi
   assert_artifact_size "$EITAN_UPDATER_DMG" "$MIN_BYTES" "source DMG"
   install -m 644 "$EITAN_UPDATER_DMG" "$UPDATES_DIR/$(basename "$EITAN_UPDATER_DMG")"
+  install -m 644 "$EITAN_UPDATER_DMG" "$UPDATES_DIR/Eitan-Buzz.dmg"
 fi
 
 verify_updates_dir_artifacts "$UPDATES_DIR" "$LATEST_JSON" "$MIN_BYTES"

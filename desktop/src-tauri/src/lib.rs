@@ -66,10 +66,10 @@ use huddle::{
 };
 use initial_window::*;
 use managed_agents::{
-    backfill_persona_snapshots, ensure_nest, list_managed_agent_runtimes,
-    put_managed_agent_runtime_lifecycle, reconcile_managed_agent_runtimes,
-    restart_managed_agent_runtime, start_managed_agent_runtime, stop_managed_agent_runtime,
-    try_regenerate_nest,
+    agent_app_connector::write_agent_app_tunnel_token, backfill_persona_snapshots, ensure_nest,
+    list_managed_agent_runtimes, put_managed_agent_runtime_lifecycle,
+    reconcile_managed_agent_runtimes, restart_managed_agent_runtime, start_managed_agent_runtime,
+    stop_managed_agent_runtime, try_regenerate_nest,
 };
 #[cfg(not(feature = "mesh-llm"))]
 use mesh_llm_stubs::*;
@@ -537,6 +537,10 @@ pub fn run() {
                     .store(true, Ordering::Release);
             }
 
+            if !recovery_mode {
+                managed_agents::store_watch::spawn_managed_agents_store_watch(&app_handle);
+            }
+
             // Periodic sweep: reap orphaned agents from dead instances every 60s.
             // Catches agents that escaped both the Justfile trap and boot-time
             // reaping (e.g. a `just staging` Ctrl+C leak that only gets collected
@@ -560,12 +564,18 @@ pub fn run() {
                         .lock()
                         .map(|runtimes| runtimes.values().map(|rt| rt.child.id()).collect())
                         .unwrap_or_default();
+                    let store_owned = managed_agents::load_managed_agents(&sweep_handle)
+                        .map(|records| managed_agents::store_owned_pubkeys(&records))
+                        .unwrap_or_default();
                     let prev = prev_orphans.clone();
                     let inst = instance_id.clone();
                     // Run the blocking syscall work off the async executor.
                     let new_orphans = tauri::async_runtime::spawn_blocking(move || {
                         let orphans = managed_agents::sweep_system_agent_processes_with_grace(
-                            &inst, &skip_pids, &prev,
+                            &inst,
+                            &skip_pids,
+                            &prev,
+                            &store_owned,
                         );
                         managed_agents::reap_dead_instance_agents(&inst, &skip_pids);
                         orphans
@@ -631,6 +641,7 @@ pub fn run() {
             transfer_builderlab_community,
             title_bar_double_click,
             get_identity,
+            write_agent_app_tunnel_token,
             get_nsec,
             generate_backup_passphrase,
             create_ncryptsec_backup,

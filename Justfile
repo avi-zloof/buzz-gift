@@ -376,6 +376,15 @@ mesh-e2e-confidence:
     cargo run -p buzz-relay --example mesh_admission_smoke
     cargo run -p buzz-relay --example mesh_agent_e2e
 
+# Fail-closed proof that an agent is visible in the installed DMG.
+# Exit 0 only if the live Eitan-Buzz window contains the name.
+# Mock Playwright screenshots and store-only checks are not a pass.
+verify-dmg-agent name:
+    ./scripts/verify-dmg-agent-visible.sh --name "{{name}}"
+
+verify-dmg-agent-self-test:
+    ./scripts/verify-dmg-agent-visible.sh --self-test
+
 # Take desktop screenshots using the mock bridge
 desktop-screenshot *ARGS:
     #!/usr/bin/env bash
