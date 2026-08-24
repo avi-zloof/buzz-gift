@@ -39,7 +39,7 @@ import {
   resolveProvisionerAppConfig,
 } from "./lib/provisionerAutoCreate";
 import { isTrustedAgentProvisioner } from "./lib/trustedAgentProvisioner";
-import { isTauri } from "@/shared/platform/runtime";
+import { isTauri } from "@tauri-apps/api/core";
 
 function updateInputFromRequest(
   request: Extract<AgentManagementRequest, { action: "update" }>,

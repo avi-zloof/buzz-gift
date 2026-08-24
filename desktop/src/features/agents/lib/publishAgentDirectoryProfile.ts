@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { isTauri } from "@/shared/platform/runtime";
+import { isTauri, invoke } from "@tauri-apps/api/core";
 
 export type PublishAgentDirectoryProfileInput = {
   agentPubkey: string;
