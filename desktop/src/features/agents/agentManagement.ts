@@ -18,6 +18,8 @@ export type AgentManagementCreateRequest = {
     appUrl?: string;
     /** Path 1 — loopback origin on the owner's machine (tunnel provisioned). */
     localAppUrl?: string;
+    /** Path 2 — file or directory on the owner's machine (static server + tunnel). */
+    localAppPath?: string;
   };
 };
 
@@ -81,6 +83,7 @@ export function parseAgentManagementRequest(
         "systemPrompt",
         "appUrl",
         "localAppUrl",
+        "localAppPath",
       ])
     ) {
       return null;
@@ -96,6 +99,9 @@ export function parseAgentManagementRequest(
     const localAppUrl = isText(request.localAppUrl)
       ? request.localAppUrl
       : undefined;
+    const localAppPath = isText(request.localAppPath)
+      ? request.localAppPath
+      : undefined;
     return {
       type: AGENT_MANAGEMENT_REQUEST,
       action: "create",
@@ -106,6 +112,7 @@ export function parseAgentManagementRequest(
         systemPrompt: request.systemPrompt,
         ...(appUrl ? { appUrl } : {}),
         ...(localAppUrl ? { localAppUrl } : {}),
+        ...(localAppPath ? { localAppPath } : {}),
       },
     };
   }

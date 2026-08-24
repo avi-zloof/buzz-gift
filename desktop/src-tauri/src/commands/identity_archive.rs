@@ -275,6 +275,36 @@ fn archived_pubkeys_from_snapshot(snapshot: &nostr::Event) -> Vec<String> {
         .collect()
 }
 
+/// Archived agent pubkeys from the relay's latest `kind:13535` snapshot.
+/// Fail open with an empty list when the snapshot is missing or untrusted.
+pub(crate) async fn relay_archived_agent_pubkeys(state: &State<'_, AppState>) -> Vec<String> {
+    let Ok(Some(relay_self)) = fetch_relay_self(state).await else {
+        return vec![];
+    };
+    let Ok(events) = query_relay(
+        state,
+        &[serde_json::json!({
+            "authors": [relay_self.clone()],
+            "kinds": [13535],
+            "limit": 1,
+        })],
+    )
+    .await
+    else {
+        return vec![];
+    };
+    let Some(snapshot) = events.into_iter().next() else {
+        return vec![];
+    };
+    if !snapshot.verify_id() || !snapshot.verify_signature() {
+        return vec![];
+    }
+    if !snapshot.pubkey.to_hex().eq_ignore_ascii_case(&relay_self) {
+        return vec![];
+    }
+    archived_pubkeys_from_snapshot(&snapshot)
+}
+
 /// Read the relay's latest valid `kind:13535` archive snapshot. The frontend
 /// caches this and tests membership client-side to drive the "Archived" flair.
 ///

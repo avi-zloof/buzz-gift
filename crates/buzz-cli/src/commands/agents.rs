@@ -17,6 +17,7 @@ pub async fn dispatch(command: AgentsCmd, client: &BuzzClient) -> Result<(), Cli
             system_prompt,
             app_url,
             local_app_url,
+            local_app_path,
         } => {
             let owner = require_owner(client)?;
             let built = build_create(
@@ -28,6 +29,7 @@ pub async fn dispatch(command: AgentsCmd, client: &BuzzClient) -> Result<(), Cli
                     system_prompt: read_or_stdin(&system_prompt)?,
                     app_url,
                     local_app_url,
+                    local_app_path,
                 },
             )?;
             let response = client.publish_ephemeral_event(built.event).await?;

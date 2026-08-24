@@ -1048,6 +1048,9 @@ pub async fn list_relay_agents(state: State<'_, AppState>) -> Result<Vec<RelayAg
     )
     .await?;
 
+    let archived = crate::commands::identity_archive::relay_archived_agent_pubkeys(&state).await;
+    let archived_set: std::collections::HashSet<String> = archived.into_iter().collect();
+
     // The convert helper returns `{"agents": [...]}`. Extract and re-deserialize
     // into the strongly-typed `Vec<RelayAgentInfo>` the frontend expects.
     let value = nostr_convert::agents_from_events(&events);
@@ -1055,7 +1058,12 @@ pub async fn list_relay_agents(state: State<'_, AppState>) -> Result<Vec<RelayAg
         .get("agents")
         .cloned()
         .unwrap_or_else(|| serde_json::json!([]));
-    serde_json::from_value(agents).map_err(|e| format!("agent parse failed: {e}"))
+    let mut parsed: Vec<RelayAgentInfo> =
+        serde_json::from_value(agents).map_err(|e| format!("agent parse failed: {e}"))?;
+    if !archived_set.is_empty() {
+        parsed.retain(|agent| !archived_set.contains(&agent.pubkey.to_ascii_lowercase()));
+    }
+    Ok(parsed)
 }
 
 #[cfg(test)]
