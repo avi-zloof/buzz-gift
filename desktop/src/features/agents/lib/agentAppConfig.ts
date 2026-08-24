@@ -4,7 +4,7 @@ import {
   isLoopbackAgentAppUrl,
   isPublicAgentAppUrl,
 } from "./agentApp";
-import { intendedAgentAppHostname } from "./provisionAgentApp";
+import { intendedAgentAppHostname } from "./agentAppHostname";
 
 export type AgentAppMode = "none" | "public_url" | "localhost" | "local_path";
 
@@ -31,6 +31,7 @@ function parseLocalPort(localUrl: string | undefined): number | undefined {
 /** Build durable record fields from a provisioner create result. */
 export function buildPersistedAgentAppConfig(input: {
   displayName: string;
+  ownerPubkey?: string;
   appUrl?: string;
   localAppUrl?: string;
   localAppPath?: string;
@@ -46,6 +47,11 @@ export function buildPersistedAgentAppConfig(input: {
     return null;
   }
 
+  const tunnelHostname =
+    published && input.ownerPubkey
+      ? intendedAgentAppHostname(input.displayName, input.ownerPubkey)
+      : null;
+
   if (localPath) {
     const port = parseLocalPort(localUrl ?? undefined);
     return {
@@ -55,7 +61,7 @@ export function buildPersistedAgentAppConfig(input: {
       localPath,
       localPort: port ?? null,
       tunnelUrl: published,
-      tunnelHostname: published ? intendedAgentAppHostname(input.displayName) : null,
+      tunnelHostname,
     };
   }
 
@@ -65,7 +71,7 @@ export function buildPersistedAgentAppConfig(input: {
       mode: "localhost",
       localUrl,
       tunnelUrl: published,
-      tunnelHostname: published ? intendedAgentAppHostname(input.displayName) : null,
+      tunnelHostname,
     };
   }
 

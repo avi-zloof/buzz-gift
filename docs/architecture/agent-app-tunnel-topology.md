@@ -1,8 +1,8 @@
 # Agent App intranet tunnel topology
 
-**Status:** Proposed — awaiting product decision (INT-1370, Aug 2026)  
+**Status:** Approved — per-owner tunnels (INT-1370, Aug 2026)  
 **Audience:** Avi, Builder/Atlas, Desktop engineers  
-**Related:** `desktop/src/features/agents/lib/provisionAgentApp.ts`, Atlas `POST /api/tunnel/register`, PR #75
+**Related:** `desktop/src/features/agents/lib/atlasTunnelClient.ts`, `docs/atlas/tunnel-api.md`, PR #75
 
 ---
 
@@ -95,14 +95,13 @@ Atlas must:
 
 Desktop (0.7.10+) independently **polls the tunnel URL** and compares SHA-256 with the local loopback after register — a `{status: registered}` response alone is not trusted.
 
-### Desktop changes (after approval)
+### Desktop changes (0.7.10+)
 
 - Call `/api/tunnel/provision` on first agent App create (or when token missing).
-- Include `ownerPubkey` on register; generate collision-safe hostname.
-- Stop assuming `connect-local-aviz` in `AGENT_APP_TUNNEL_POLICY`.
-- 0.7.10 connector supervisor (`agent_app_connector.rs`) remains valid — token file path unchanged.
-
-**Do not implement migration until Avi approves this direction.**
+- Include `ownerPubkey` on register; generate collision-safe hostname (`agentAppHostname.ts`).
+- NIP-98 auth on all Atlas POSTs (`atlasTunnelClient.ts`, `agent_app_tunnel_api.rs`).
+- Connector token only at `~/.buzz/agent-app-tunnel.token` (no shared org token fallback).
+- Connector supervisor (`agent_app_connector.rs`) unchanged — `--protocol http2 --token-file`.
 
 ---
 
@@ -197,10 +196,10 @@ Then mutate local content and re-fetch. Matching static files on two machines ca
 
 ---
 
-## Decision requested from Avi
+## Decision (Avi, Aug 2026)
 
-1. Approve **per-owner tunnel** as the org model for agent App intranet tabs?  
-2. Hostname pattern: `buzz-app-{slug}-{owner8}.aviz.co.il` acceptable on kind:10100?  
-3. Migration: re-register existing demos vs. freeze shared tunnel for legacy only?
+1. **Per-owner tunnel** is the org model for agent App intranet tabs — **approved**.  
+2. Hostname pattern **`buzz-app-{slug}-{owner8}.aviz.co.il`** on kind:10100 — **approved**.  
+3. Migration: re-register existing demos on Avi's owner tunnel; strip buzz-app from shared `connect-local-aviz`.
 
-After approval: Atlas implements `/provision` + register changes; Desktop follows in a numbered release.
+Atlas implements `/provision` + honest `/register` per `docs/atlas/tunnel-api.md`. Desktop client shipped on branch `fix/honest-tunnel-registrar`.

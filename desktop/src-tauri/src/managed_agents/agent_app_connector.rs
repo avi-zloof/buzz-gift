@@ -189,20 +189,11 @@ fn connector_running_externally() -> bool {
     listing.lines().any(|line| line.contains(&needle))
 }
 
-/// Token search order: Buzz path first, then connect-local-aviz (`cloudflare-tunnel.token`).
-/// Do NOT use `cloudflare-tunnel-aviz.token` — that is tunnel `96223510…` (aviz-tunnel),
-/// not `connect-local-aviz` (`904ca030…`) where buzz-app ingress lives.
+/// Per-owner connector token written by Desktop after Atlas `/api/tunnel/provision`.
 fn resolve_connector_token_path() -> Option<PathBuf> {
-    let candidates = [
-        dirs::home_dir().map(|h| h.join(".buzz/agent-app-tunnel.token")),
-        dirs::home_dir().map(|h| h.join(".atrium/cloudflare-tunnel.token")),
-    ];
-    for candidate in candidates.into_iter().flatten() {
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    dirs::home_dir()
+        .map(|home| home.join(".buzz/agent-app-tunnel.token"))
+        .filter(|path| path.is_file())
 }
 
 /// Write a connector token for first-time bootstrap (e.g. from Atlas register response).
@@ -234,6 +225,13 @@ pub fn write_connector_token(token: &str) -> Result<PathBuf, String> {
             .map_err(|e| format!("could not chmod token file: {e}"))?;
     }
     Ok(path)
+}
+
+/// Persist a connector token from Atlas provision (Desktop-only; 0600 under `~/.buzz/`).
+#[tauri::command]
+pub fn write_agent_app_tunnel_token(token: String) -> Result<String, String> {
+    let path = write_connector_token(&token)?;
+    Ok(path.display().to_string())
 }
 
 #[cfg(test)]

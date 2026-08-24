@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep the INT-1370 agent App cloudflared connector alive on Luf (connect-local-aviz).
+# Keep the INT-1370 agent App cloudflared connector alive on Luf (per-owner tunnel).
 # Uses ~/.buzz/agent-app-tunnel.token — same path Desktop 0.7.10 ensure_running() reads.
 # Desktop detects an external connector via pgrep and will not spawn a duplicate.
 #
@@ -30,7 +30,7 @@ if [[ -z "${CLOUDFLARED}" || ! -x "${CLOUDFLARED}" ]]; then
   exit 1
 fi
 if [[ ! -f "${TOKEN_FILE}" ]]; then
-  echo "error: missing ${TOKEN_FILE} — Builder must install connect-local-aviz token first" >&2
+  echo "error: missing ${TOKEN_FILE} — Desktop must call Atlas /api/tunnel/provision first" >&2
   exit 1
 fi
 
