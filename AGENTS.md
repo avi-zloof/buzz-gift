@@ -116,6 +116,30 @@ Additional rules:
 - Do not introduce new `unwrap()` or `expect()` in production paths — use `?` and proper error types
 - New public API must have doc comments
 
+**Live DMG proof (hard gate).** Do not tell the user a new agent is created,
+visible, or “fixed” from unit tests, Playwright mock-bridge screenshots, Atlas
+disk, or `managed-agents.json` alone. Atlas Buzz-Agent may build infra;
+Avi-triggered creates must land on Avi’s Mac via this desktop’s Tauri save
+path (or a store write this desktop watches). Then run:
+
+```bash
+./scripts/verify-dmg-agent-visible.sh --name "Agent Display Name"
+```
+
+Exit 0 is the only allowed success. Exit 2 means the live `~/Applications/Eitan-Buzz.app` window did not prove the name — say that, and stop. Cache / Cmd+R / “restart the app” is not a substitute for this script.
+
+**Live DMG proof (hard gate).** Do not tell the user a new agent is created,
+visible, or “fixed” from unit tests, Playwright mock-bridge screenshots, Atlas
+disk, or `managed-agents.json` alone. Atlas Buzz-Agent may build infra;
+Avi-triggered creates must land on Avi’s Mac via this desktop’s Tauri save
+path (or a store write this desktop watches). Then run:
+
+```bash
+./scripts/verify-dmg-agent-visible.sh --name "Agent Display Name"
+```
+
+Exit 0 is the only allowed success. Exit 2 means the live `~/Applications/Eitan-Buzz.app` window did not prove the name — say that, and stop. Cache / Cmd+R / “restart the app” is not a substitute for this script.
+
 ---
 
 ## Key Patterns

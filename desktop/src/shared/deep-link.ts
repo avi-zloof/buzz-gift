@@ -189,3 +189,18 @@ export function listenForNostrBindDeepLinks(
     onOpen(event.payload);
   });
 }
+
+/**
+ * Register a listener for `buzz://agents` — opens the Agents library.
+ * Used by the live DMG proof script (`verify-dmg-agent-visible.sh`).
+ */
+export function listenForAgentsDeepLinks(
+  onOpen: () => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) {
+    return Promise.resolve(() => {});
+  }
+  return listen("deep-link-agents", () => {
+    onOpen();
+  });
+}

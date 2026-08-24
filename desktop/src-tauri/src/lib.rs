@@ -537,6 +537,10 @@ pub fn run() {
                     .store(true, Ordering::Release);
             }
 
+            if !recovery_mode {
+                managed_agents::store_watch::spawn_managed_agents_store_watch(&app_handle);
+            }
+
             // Periodic sweep: reap orphaned agents from dead instances every 60s.
             // Catches agents that escaped both the Justfile trap and boot-time
             // reaping (e.g. a `just staging` Ctrl+C leak that only gets collected

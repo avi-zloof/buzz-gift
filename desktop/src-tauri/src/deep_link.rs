@@ -366,6 +366,12 @@ pub(crate) fn handle_deep_link_url(app: &tauri::AppHandle, url_str: &str) {
             activate_main_window(app);
             let _ = app.emit("deep-link-message", payload);
         }
+        Some("agents") => {
+            // `buzz://agents` — open the Agents library so a live DMG proof
+            // script can navigate without Accessibility or mock Playwright.
+            activate_main_window(app);
+            let _ = app.emit("deep-link-agents", ());
+        }
         Some("nostr-bind") => match parse_nostr_bind_deep_link(&url) {
             Ok(payload) => {
                 activate_main_window(app);
@@ -475,6 +481,12 @@ mod tests {
         ] {
             assert!(parse_add_community_deep_link(&Url::parse(raw).unwrap()).is_none());
         }
+    }
+
+    #[test]
+    fn agents_deep_link_host_is_recognized() {
+        let url = Url::parse("buzz://agents").unwrap();
+        assert_eq!(url.host_str(), Some("agents"));
     }
 
     #[test]

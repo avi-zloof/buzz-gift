@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::app_state::keyring_service;
 use crate::managed_agents::{
@@ -421,7 +421,74 @@ fn write_agent_store(
     // fallback. Write it owner-only (`0o600`) unconditionally — harmless for the
     // keyring-backed case (it is the user's own agent store) and closes the
     // umask window a post-write `chmod` would leave open.
-    atomic_write_json_restricted(&path, &payload)
+    atomic_write_json_restricted(&path, &payload)?;
+    // In-process saves must wake an already-open Agents list. External
+    // writers (host provisioners) are covered by `store_watch`.
+    let _ = app.emit("agents-data-changed", ());
+    let _ = append_ui_refresh_receipt(app, "tauri_save");
+    Ok(())
+}
+
+/// Append one JSONL receipt that the desktop notified the UI of a store change.
+pub(crate) fn append_ui_refresh_receipt(app: &AppHandle, source: &str) -> Result<(), String> {
+    append_agent_receipt_line(
+        app,
+        "ui-refresh-receipts.jsonl",
+        serde_json::json!({
+            "kind": "ui_refresh",
+            "source": source,
+            "at": now_iso_receipt(),
+        }),
+    )
+}
+
+/// Append one JSONL receipt for a Tauri-path agent create.
+pub fn append_agent_create_receipt(
+    app: &AppHandle,
+    name: &str,
+    pubkey: &str,
+) -> Result<(), String> {
+    append_agent_receipt_line(
+        app,
+        "create-receipts.jsonl",
+        serde_json::json!({
+            "kind": "create",
+            "source": "tauri_create",
+            "name": name,
+            "pubkey": pubkey,
+            "at": now_iso_receipt(),
+        }),
+    )
+}
+
+fn append_agent_receipt_line(
+    app: &AppHandle,
+    filename: &str,
+    payload: serde_json::Value,
+) -> Result<(), String> {
+    let path = managed_agents_base_dir(app)?.join(filename);
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts
+        .open(&path)
+        .map_err(|error| format!("failed to open {filename}: {error}"))?;
+    let mut line = serde_json::to_vec(&payload)
+        .map_err(|error| format!("failed to serialize receipt: {error}"))?;
+    line.push(b'\n');
+    file.write_all(&line)
+        .map_err(|error| format!("failed to write {filename}: {error}"))
+}
+
+fn now_iso_receipt() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    format!("{}.{:03}Z", now.as_secs(), now.subsec_millis())
 }
 
 /// Write each record's in-memory key to the keyring and blank the inline copy
