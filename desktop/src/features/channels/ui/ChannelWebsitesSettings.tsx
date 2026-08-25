@@ -10,8 +10,10 @@ import { fetchChannelWebsitePageTitle } from "@/features/channels/lib/channelWeb
 import {
   channelWebsiteTabLabel,
   type ChannelWebsite,
+  normalizeChannelWebsiteUrl,
   validateChannelWebsiteDraft,
 } from "@/features/channels/lib/channelWebsites";
+import { ChannelWebsiteFavicon } from "@/features/channels/ui/ChannelWebsiteFavicon";
 import { cn } from "@/shared/lib/cn";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -40,14 +42,18 @@ export function ChannelWebsitesSettings({
   const [draftTitle, setDraftTitle] = React.useState("");
   const [draftUrl, setDraftUrl] = React.useState("");
   const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [titleLookup, setTitleLookup] = React.useState<"idle" | "loading">(
+    "idle",
+  );
   const urlInputRef = React.useRef<HTMLInputElement>(null);
   const attemptedTitleIds = React.useRef(new Set<string>());
+  const titleTouchedRef = React.useRef(false);
 
   const persist = React.useCallback(
-    async (next: ChannelWebsite[]) => {
+    async (next: ChannelWebsite[], quiet = false) => {
       try {
         await saveMutation.mutateAsync(next);
-        toast.success("Channel websites updated");
+        if (!quiet) toast.success("Channel websites updated");
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : "Failed to save websites",
@@ -58,9 +64,11 @@ export function ChannelWebsitesSettings({
   );
 
   const resetDraft = React.useCallback(() => {
+    titleTouchedRef.current = false;
     setDraftTitle("");
     setDraftUrl("");
     setEditingId(null);
+    setTitleLookup("idle");
   }, []);
 
   const handleAddOrUpdate = React.useCallback(async () => {
@@ -94,6 +102,7 @@ export function ChannelWebsitesSettings({
   }, [draftTitle, draftUrl, editingId, persist, resetDraft, websites]);
 
   const handleEdit = React.useCallback((site: ChannelWebsite) => {
+    titleTouchedRef.current = Boolean(site.title.trim());
     setEditingId(site.id);
     setDraftTitle(site.title);
     setDraftUrl(site.url);
@@ -102,6 +111,30 @@ export function ChannelWebsitesSettings({
       urlInputRef.current?.select();
     }, 0);
   }, []);
+
+  React.useEffect(() => {
+    if (!enabled || titleTouchedRef.current) return;
+    const url = normalizeChannelWebsiteUrl(draftUrl);
+    if (!url) {
+      setTitleLookup("idle");
+      return;
+    }
+    let cancelled = false;
+    setTitleLookup("loading");
+    const timer = window.setTimeout(() => {
+      void fetchChannelWebsitePageTitle(url).then((title) => {
+        if (cancelled) return;
+        setTitleLookup("idle");
+        if (title && !titleTouchedRef.current) {
+          setDraftTitle(title);
+        }
+      });
+    }, 450);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [draftUrl, enabled]);
 
   React.useEffect(() => {
     if (!enabled) return;
@@ -126,7 +159,7 @@ export function ChannelWebsitesSettings({
         const title = titles.get(site.id);
         return title ? { ...site, title } : site;
       });
-      await persist(next);
+      await persist(next, true);
     })();
     return () => {
       cancelled = true;
@@ -165,13 +198,19 @@ export function ChannelWebsitesSettings({
               data-testid={`channel-website-row-${site.id}`}
               key={site.id}
             >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {channelWebsiteTabLabel(site)}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {site.url}
-                </p>
+              <div className="flex min-w-0 items-center gap-2">
+                <ChannelWebsiteFavicon
+                  label={channelWebsiteTabLabel(site)}
+                  url={site.url}
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">
+                    {channelWebsiteTabLabel(site)}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {site.url}
+                  </p>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <Button
@@ -233,7 +272,7 @@ export function ChannelWebsitesSettings({
             className="text-xs font-medium text-muted-foreground"
             htmlFor="channel-website-title-input"
           >
-            Tab label (optional)
+            Tab label (filled from the page title)
           </label>
           <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
             <Input
@@ -243,8 +282,13 @@ export function ChannelWebsitesSettings({
               )}
               data-testid="channel-website-title-input"
               id="channel-website-title-input"
-              onChange={(event) => setDraftTitle(event.target.value)}
-              placeholder="Docs"
+              onChange={(event) => {
+                titleTouchedRef.current = true;
+                setDraftTitle(event.target.value);
+              }}
+              placeholder={
+                titleLookup === "loading" ? "Looking up page title…" : "Docs"
+              }
               value={draftTitle}
             />
           </div>

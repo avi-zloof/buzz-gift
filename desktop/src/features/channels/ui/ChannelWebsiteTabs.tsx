@@ -1,9 +1,10 @@
-import { Globe, Hash } from "lucide-react";
+import { Hash } from "lucide-react";
 
 import {
   channelWebsiteTabLabel,
   type ChannelWebsite,
 } from "@/features/channels/lib/channelWebsites";
+import { ChannelWebsiteFavicon } from "@/features/channels/ui/ChannelWebsiteFavicon";
 import { cn } from "@/shared/lib/cn";
 import { Button } from "@/shared/ui/button";
 
@@ -64,7 +65,7 @@ export function ChannelWebsiteTabs({
             type="button"
             variant="ghost"
           >
-            <Globe className="h-3.5 w-3.5" />
+            <ChannelWebsiteFavicon label={label} url={website.url} />
             {label}
           </Button>
         );

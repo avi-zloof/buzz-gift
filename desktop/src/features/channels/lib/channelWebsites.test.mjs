@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  channelWebsiteFaviconUrl,
   channelWebsiteTabLabel,
   isBlockedEmbedLocation,
   normalizeChannelWebsiteUrl,
@@ -59,6 +60,12 @@ assert.equal(validateChannelWebsiteDraft({ title: "", url: "" }), null);
 assert.equal(isBlockedEmbedLocation("about:blank"), true);
 assert.equal(isBlockedEmbedLocation("chrome-error://chromewebdata/"), true);
 assert.equal(isBlockedEmbedLocation("https://example.com"), false);
+
+assert.equal(
+  channelWebsiteFaviconUrl("https://example.com/docs"),
+  "https://www.google.com/s2/favicons?domain=example.com&sz=32",
+);
+assert.equal(channelWebsiteFaviconUrl("not a url"), null);
 
 const roundtrip = serializeChannelWebsites([
   { id: "1", title: "One", url: "https://one.example" },

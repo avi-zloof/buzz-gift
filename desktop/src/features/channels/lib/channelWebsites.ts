@@ -55,6 +55,17 @@ export function channelWebsiteTabLabel(website: ChannelWebsite): string {
   }
 }
 
+/** Public favicon for the tab — no relay round-trip. */
+export function channelWebsiteFaviconUrl(url: string): string | null {
+  try {
+    const host = new URL(url).hostname;
+    if (!host) return null;
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeChannelWebsiteUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;

@@ -6,6 +6,7 @@ import {
   channelWebsiteTabLabel,
   isBlockedEmbedLocation,
 } from "@/features/channels/lib/channelWebsites";
+import { ChannelWebsiteFavicon } from "@/features/channels/ui/ChannelWebsiteFavicon";
 import { Button } from "@/shared/ui/button";
 
 type ChannelWebsitePaneProps = {
@@ -35,7 +36,11 @@ export function ChannelWebsitePane({ website }: ChannelWebsitePaneProps) {
       className="flex min-h-0 flex-1 flex-col"
       data-testid="channel-website-pane"
     >
-      <div className="flex items-center justify-end gap-2 border-b px-4 py-2">
+      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <ChannelWebsiteFavicon label={label} url={website.url} />
+          <span className="truncate text-sm font-medium">{label}</span>
+        </div>
         <Button asChild size="sm" type="button" variant="outline">
           <a
             data-testid="channel-website-open-external"
