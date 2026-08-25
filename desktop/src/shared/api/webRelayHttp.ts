@@ -42,7 +42,7 @@ function wrapRelayFetchError(error: unknown, path: string): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** NIP-98 `u` tag URL — always the relay tenant host, even when fetch uses the Vite proxy. */
+/** NIP-98 `u` tag — tenant host. Vite localhost proxy fetches same-origin but the relay still sees this URL (`changeOrigin`). */
 function nip98AuthUrl(path: string): string {
   return `${canonicalRelayHttpOrigin()}${path}`;
 }
