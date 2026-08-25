@@ -197,10 +197,8 @@ async function expectIntroActionIconStackedAboveTitle(
 
 async function expectWelcomeComposerBannerLayout(page: Page) {
   const banner = page.getByTestId("welcome-composer-guide-banner");
-  const personaMention = page.getByTestId("welcome-composer-persona-mention");
   const composer = page.getByTestId("message-composer");
   const bannerBox = await banner.boundingBox();
-  const personaMentionBox = await personaMention.boundingBox();
   const composerBox = await composer.boundingBox();
   const dockBackdropBox = await page
     .getByTestId("composer-dock-backdrop")
@@ -214,7 +212,6 @@ async function expectWelcomeComposerBannerLayout(page: Page) {
 
   if (
     !bannerBox ||
-    !personaMentionBox ||
     !composerBox ||
     !dockBackdropBox ||
     !guidanceBackdropBox
@@ -293,7 +290,6 @@ async function expectWelcomeComposerBannerLayout(page: Page) {
   expect(radii.transform).toBe("none");
   expect(radii.willChange).toBe("auto");
   expect(radii.zIndex).toBe("1");
-  expect(personaMentionBox.width).toBeGreaterThan(0);
 }
 
 async function expectWelcomePersonaMention(page: Page) {
@@ -428,12 +424,8 @@ async function expectWelcomeView(page: Page) {
   await expect(page.getByTestId("message-composer")).toBeVisible();
   await expect(page.getByTestId("welcome-composer-guide-banner")).toBeVisible();
   await expect(page.getByTestId("welcome-composer-guide-banner")).toContainText(
-    "Mention",
+    "Create your first agent",
   );
-  await expect(page.getByTestId("welcome-composer-guide-banner")).toContainText(
-    "whenever you want their help.",
-  );
-  await expectWelcomePersonaMention(page);
   await expectWelcomeComposerBannerLayout(page);
 }
 
@@ -448,7 +440,7 @@ async function expectWelcomeComposerBannerCompletesAfterPersonaMention(
     throw new Error("Could not measure the Welcome composer");
   }
 
-  await page.getByTestId("message-input").fill("Thanks @Fizz");
+  await page.getByTestId("message-input").fill("Thanks @alice");
   await page.getByTestId("send-message").click();
 
   await expect(banner).toHaveAttribute("data-state", "complete");
@@ -611,52 +603,26 @@ async function expectStarterChannels(page: Page) {
     ]);
 }
 
+async function expectNoWelcomeStarterAgents(page: Page) {
+  await expect
+    .poll(async () => {
+      const agents = await invokeMockCommand<
+        Array<{ name: string; persona_id: string | null }>
+      >(page, "list_managed_agents");
+      return agents.filter((agent) =>
+        ["builtin:fizz", "builtin:honey", "builtin:bumble"].includes(
+          agent.persona_id ?? "",
+        ),
+      ).length;
+    })
+    .toBe(0);
+}
+
 async function expectWelcomeGuideIntro(
   page: Page,
   { expectVisible = true }: { expectVisible?: boolean } = {},
 ) {
-  await expect
-    .poll(async () => {
-      const channelId = await getWelcomeChannelId(page);
-      if (!channelId) {
-        return null;
-      }
-
-      const [members, agents] = await Promise.all([
-        invokeMockCommand<{
-          members: Array<{ pubkey: string; role: string; is_agent: boolean }>;
-        }>(page, "get_channel_members", { channelId }),
-        invokeMockCommand<
-          Array<{ pubkey: string; name: string; persona_id: string | null }>
-        >(page, "list_managed_agents"),
-      ]);
-      const fizz = agents.find(
-        (agent) => agent.name === "Fizz" && agent.persona_id === "builtin:fizz",
-      );
-      const fizzMember = fizz
-        ? members.members.find((member) => member.pubkey === fizz.pubkey)
-        : null;
-      const profileAvatarUrl = fizz
-        ? (
-            await invokeMockCommand<{
-              profiles: Record<string, { avatar_url: string | null }>;
-            }>(page, "get_users_batch", {
-              pubkeys: [fizz.pubkey],
-            })
-          ).profiles[fizz.pubkey]?.avatar_url
-        : null;
-
-      return {
-        fizzIsBot: fizzMember?.role === "bot" && fizzMember.is_agent,
-        fizzPersonaId: fizz?.persona_id ?? null,
-        profileAvatarUrl,
-      };
-    })
-    .toEqual({
-      fizzIsBot: true,
-      fizzPersonaId: "builtin:fizz",
-      profileAvatarUrl: null,
-    });
+  await expectNoWelcomeStarterAgents(page);
 
   if (expectVisible) {
     await expect(page.getByTestId("message-channel-intro")).toBeVisible();
@@ -3044,7 +3010,9 @@ test("failed public starter channel setup does not show a retry toast", async ({
   expect(await commandCount(page, "ensure_starter_channels")).toBe(2);
 });
 
-test("first-run onboarding posts the live Fizz kickoff", async ({ page }) => {
+test("first-run onboarding does not post a starter-team kickoff", async ({
+  page,
+}) => {
   await seedActiveIdentity(page, BLANK_TYLER_IDENTITY);
   await installMockBridge(
     page,
@@ -3063,17 +3031,15 @@ test("first-run onboarding posts the live Fizz kickoff", async ({ page }) => {
   await completeProfileOnboarding(page);
 
   await expectPrivateWelcomeLanding(page);
-  // Greeted by the name typed above — the @mention pill also files the opener
-  // into the new user's Inbox mentions feed.
-  await expect(page.getByTestId("message-timeline")).toContainText(
-    "Hi @Morty QA, I'm Fizz. Welcome to Buzz.",
+  await expect(page.getByTestId("message-timeline")).not.toContainText(
+    "I'm Fizz. Welcome to Buzz.",
   );
-  await expect(page.getByTestId("message-timeline")).toContainText(
-    "Honey and Bumble, introduce yourselves",
+  await expect(page.getByTestId("message-timeline")).not.toContainText(
+    "Honey and Bumble",
   );
 });
 
-test("first-run onboarding lands before Welcome team bootstrap completes", async ({
+test("first-run onboarding lands without provisioning welcome starter agents", async ({
   page,
 }) => {
   await seedActiveIdentity(page, BLANK_TYLER_IDENTITY);
@@ -3089,11 +3055,8 @@ test("first-run onboarding lands before Welcome team bootstrap completes", async
 
   await expectPrivateWelcomeLanding(page);
   await expect(page.getByTestId("app-loading-gate")).toHaveCount(0);
-  await expect(page.getByTestId("message-timeline")).toContainText(
-    "Hi @Morty QA, I'm Fizz. Welcome to Buzz.",
-  );
   await page.waitForTimeout(1_500);
-  expect(await commandCount(page, "create_managed_agent")).toBe(3);
+  expect(await commandCount(page, "create_managed_agent")).toBe(0);
 });
 
 test("existing relay profile with display name auto-skips onboarding without localStorage", async ({

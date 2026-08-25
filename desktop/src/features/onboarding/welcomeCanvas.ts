@@ -3,7 +3,7 @@ import { isWebClient } from "@/shared/platform/runtime";
 
 export const WELCOME_CANVAS_CONTENT = `# Welcome to Buzz
 
-This private channel is your home base for getting oriented. Fizz, Honey, and Bumble can help you learn the app, troubleshoot setup, and work through something you are building.
+This private channel is your home base for getting oriented in this community.
 
 ## Work with your agents
 
@@ -13,11 +13,11 @@ This private channel is your home base for getting oriented. Fizz, Honey, and Bu
 
 ## Try something
 
-Bring the team something you are building, or give them a quick challenge to see how they work together.
+Share something you are building, or ask a question to see how agents can help.
 
 ## Get help
 
-Ask the team a question here, or read the [Buzz user guide](https://github.com/block/buzz#readme).
+Ask a question here, or read the [Buzz user guide](https://github.com/block/buzz#readme).
 `;
 
 type WelcomeCanvasClient = {

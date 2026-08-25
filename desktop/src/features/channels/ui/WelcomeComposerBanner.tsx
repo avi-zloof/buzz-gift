@@ -1,19 +1,14 @@
 import * as React from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Bot, Check } from "lucide-react";
 
 import { ComposerDockGlassBackdrop } from "@/features/messages/ui/ComposerDockBackdrop";
 import { cn } from "@/shared/lib/cn";
 
-const WELCOME_PERSONA_NAMES = ["Fizz"] as const;
-export const WELCOME_PERSONA_ROTATION_MS = 3200;
-export const WELCOME_PERSONA_EASE = [0.22, 1, 0.36, 1] as const;
+const WELCOME_PERSONA_EASE = [0.22, 1, 0.36, 1] as const;
 const WELCOME_PERSONA_EXIT_EASE = [0.64, 0, 0.78, 0] as const;
+export const WELCOME_PERSONA_ROTATION_MS = 3200;
 export const WELCOME_PERSONA_ENTER_DURATION_SECONDS = 0.648;
-const WELCOME_PERSONA_EXIT_DURATION_SECONDS = 0.432;
-const WELCOME_PERSONA_ENTER_STAGGER_SECONDS = 0.018;
-const WELCOME_PERSONA_EXIT_STAGGER_SECONDS = 0.011;
-const WELCOME_PERSONA_Y_OFFSET_PX = 9;
 const WELCOME_COMPOSER_BANNER_CONTENT_EXIT_DURATION_SECONDS = 0.18;
 const WELCOME_COMPOSER_BANNER_CONTENT_Y_OFFSET_PX = 4;
 const WELCOME_COMPOSER_BANNER_SUCCESS_ENTER_DURATION_SECONDS = 0.32;
@@ -34,43 +29,6 @@ export type WelcomeComposerBannerState =
   | "complete"
   | "dismissing"
   | "hidden";
-
-const welcomePersonaPhraseVariants = {
-  animate: {
-    transition: {
-      staggerChildren: WELCOME_PERSONA_ENTER_STAGGER_SECONDS,
-    },
-  },
-  exit: {
-    transition: {
-      staggerChildren: WELCOME_PERSONA_EXIT_STAGGER_SECONDS,
-    },
-  },
-  initial: {},
-};
-
-const welcomePersonaCharacterVariants = {
-  animate: {
-    opacity: 1,
-    transition: {
-      duration: WELCOME_PERSONA_ENTER_DURATION_SECONDS,
-      ease: WELCOME_PERSONA_EASE,
-    },
-    y: 0,
-  },
-  exit: {
-    opacity: 0,
-    transition: {
-      duration: WELCOME_PERSONA_EXIT_DURATION_SECONDS,
-      ease: WELCOME_PERSONA_EXIT_EASE,
-    },
-    y: -WELCOME_PERSONA_Y_OFFSET_PX,
-  },
-  initial: {
-    opacity: 0,
-    y: WELCOME_PERSONA_Y_OFFSET_PX,
-  },
-};
 
 const welcomeComposerBannerContentVariants = {
   animate: {
@@ -131,155 +89,7 @@ const welcomeComposerBannerSuccessCopyVariants = {
 };
 
 export function containsWelcomePersonaMention(content: string) {
-  const normalizedContent = content.toLowerCase();
-
-  return WELCOME_PERSONA_NAMES.some((personaName) =>
-    normalizedContent.includes(`@${personaName.toLowerCase()}`),
-  );
-}
-
-function getWelcomeMentionCharacters(mention: string) {
-  const characterCounts = new Map<string, number>();
-
-  return [...mention].map((character) => {
-    const occurrence = characterCounts.get(character) ?? 0;
-    characterCounts.set(character, occurrence + 1);
-
-    return {
-      character,
-      key: `${character}-${occurrence}`,
-    };
-  });
-}
-
-function getWelcomePersonaEnterTotalSeconds(characterCount: number) {
-  return (
-    WELCOME_PERSONA_ENTER_DURATION_SECONDS +
-    Math.max(0, characterCount - 1) * WELCOME_PERSONA_ENTER_STAGGER_SECONDS
-  );
-}
-
-function WelcomeComposerPersonaMention() {
-  const shouldReduceMotion = useReducedMotion();
-  const [personaIndex, setPersonaIndex] = React.useState(0);
-  const activePersonaName = WELCOME_PERSONA_NAMES[personaIndex];
-  const activeMention = `@${activePersonaName}`;
-  const activeMentionCharacters = React.useMemo(
-    () => getWelcomeMentionCharacters(activeMention),
-    [activeMention],
-  );
-  const widthAnimationDurationSeconds = getWelcomePersonaEnterTotalSeconds(
-    activeMentionCharacters.length,
-  );
-  const measureRef = React.useRef<HTMLSpanElement>(null);
-  const pendingMentionWidthRef = React.useRef<number | null>(null);
-  const [mentionWidth, setMentionWidth] = React.useState<number | null>(null);
-
-  React.useEffect(() => {
-    if (shouldReduceMotion) {
-      setPersonaIndex(0);
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      setPersonaIndex(
-        (currentIndex) => (currentIndex + 1) % WELCOME_PERSONA_NAMES.length,
-      );
-    }, WELCOME_PERSONA_ROTATION_MS);
-
-    return () => window.clearInterval(intervalId);
-  }, [shouldReduceMotion]);
-
-  React.useLayoutEffect(() => {
-    if (shouldReduceMotion || activeMention.length === 0) {
-      return;
-    }
-
-    const width = measureRef.current?.getBoundingClientRect().width;
-    if (typeof width === "number" && Number.isFinite(width)) {
-      if (mentionWidth === null) {
-        setMentionWidth(width);
-      } else {
-        pendingMentionWidthRef.current = width;
-      }
-    }
-  }, [activeMention, mentionWidth, shouldReduceMotion]);
-
-  const handlePersonaExitComplete = React.useCallback(() => {
-    const nextWidth = pendingMentionWidthRef.current;
-    if (nextWidth === null) {
-      return;
-    }
-
-    pendingMentionWidthRef.current = null;
-    setMentionWidth(nextWidth);
-  }, []);
-
-  if (shouldReduceMotion) {
-    return (
-      <span
-        className="font-medium text-foreground"
-        data-animation-target="per-character"
-        data-active-persona={activePersonaName}
-        data-persona-options={WELCOME_PERSONA_NAMES.join(",")}
-        data-testid="welcome-composer-persona-mention"
-      >
-        {activeMention}
-      </span>
-    );
-  }
-
-  return (
-    <span
-      className="relative inline-block overflow-visible whitespace-nowrap align-baseline font-medium leading-[inherit] text-foreground motion-safe:transition-[width] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-      data-animation-target="per-character"
-      data-active-persona={activePersonaName}
-      data-persona-options={WELCOME_PERSONA_NAMES.join(",")}
-      data-testid="welcome-composer-persona-mention"
-      data-width-animation-duration-ms={Math.round(
-        widthAnimationDurationSeconds * 1000,
-      )}
-      style={{
-        transitionDuration: `${widthAnimationDurationSeconds}s`,
-        ...(mentionWidth === null ? {} : { width: mentionWidth }),
-      }}
-    >
-      <span className="sr-only">@Fizz</span>
-      <span
-        aria-hidden
-        className="pointer-events-none invisible inline-block whitespace-nowrap leading-[inherit]"
-        ref={measureRef}
-      >
-        {activeMention}
-      </span>
-      <AnimatePresence
-        initial={false}
-        mode="wait"
-        onExitComplete={handlePersonaExitComplete}
-      >
-        <motion.span
-          aria-hidden
-          animate="animate"
-          className="absolute inset-x-0 top-0 inline-block whitespace-nowrap leading-[inherit] [transform-style:preserve-3d]"
-          exit="exit"
-          initial="initial"
-          key={activeMention}
-          variants={welcomePersonaPhraseVariants}
-        >
-          {activeMentionCharacters.map(({ character, key }) => (
-            <motion.span
-              className="inline-block whitespace-pre [backface-visibility:hidden] [transform-origin:50%_55%] will-change-[transform,opacity]"
-              data-testid="welcome-composer-persona-character"
-              key={`${activeMention}-${key}`}
-              variants={welcomePersonaCharacterVariants}
-            >
-              {character}
-            </motion.span>
-          ))}
-        </motion.span>
-      </AnimatePresence>
-    </span>
-  );
+  return /@[\w-]+/.test(content);
 }
 
 type WelcomeComposerBannerProps = {
@@ -394,7 +204,7 @@ export function WelcomeComposerBanner({
                 key="setting-up-copy"
                 variants={welcomeComposerBannerContentVariants}
               >
-                Setting up your welcome team…
+                Setting up your welcome channel…
               </motion.span>
             ) : (
               <motion.span
@@ -405,8 +215,8 @@ export function WelcomeComposerBanner({
                 key="prompt-copy"
                 variants={welcomeComposerBannerContentVariants}
               >
-                Mention <WelcomeComposerPersonaMention /> or another teammate
-                whenever you want their help.
+                Create your first agent from the Agents page, or mention an
+                existing teammate whenever you want their help.
               </motion.span>
             )}
           </AnimatePresence>

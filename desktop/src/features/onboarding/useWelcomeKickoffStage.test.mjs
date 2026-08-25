@@ -33,7 +33,7 @@ test("stage waits for the timeline to settle before entering", () => {
     }),
     "hidden",
   );
-  assert.equal(resolveWelcomeKickoffStagePhase("hidden", base), "active");
+  assert.equal(resolveWelcomeKickoffStagePhase("hidden", base), "done");
 });
 
 test("stage never enters when messages already exist (revisit)", () => {

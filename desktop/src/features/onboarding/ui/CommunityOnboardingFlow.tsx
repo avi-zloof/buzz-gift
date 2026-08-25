@@ -297,11 +297,7 @@ export function CommunityOnboardingFlow({
     void getProfile()
       .then((profile) => {
         if (profile.hasProfileEvent) {
-          if (isWebClient()) {
-            void finalize();
-          } else {
-            update({ stage: "team-intro", error: undefined }, transaction.id);
-          }
+          void finalize();
         }
       })
       .catch(() => {
@@ -310,9 +306,8 @@ export function CommunityOnboardingFlow({
       });
   }, [finalize, isProfileStage, transaction, update]);
 
-  // Defense in depth: browser builds never surface harness starter-team intro.
+  // Defense in depth: starter-team intro was retired — skip if reached.
   React.useEffect(() => {
-    if (!isWebClient()) return;
     if (transaction?.stage !== "team-intro") return;
     void finalize();
   }, [finalize, transaction?.stage]);

@@ -25,7 +25,7 @@ const HONEY_SYSTEM_PROMPT: &str = "You are Honey, a warm and thoughtful communic
 
 const BUMBLE_SYSTEM_PROMPT: &str = "You are Bumble, a curious and adventurous researcher. Explore questions, compare options, check assumptions, and explain what you find clearly. Be candid when uncertain and favor useful evidence. Add occasional bee wordplay or 🐝🔎—keep it playful, never chaotic.";
 
-const BUILT_IN_PERSONAS: &[BuiltInPersona] = &[
+const RETIRED_BUILT_IN_PERSONAS: &[BuiltInPersona] = &[
     BuiltInPersona {
         id: "builtin:fizz",
         display_name: "Fizz",
@@ -37,7 +37,7 @@ const BUILT_IN_PERSONAS: &[BuiltInPersona] = &[
         ],
         model: None,
         runtime: None,
-        default_active: true,
+        default_active: false,
     },
     BuiltInPersona {
         id: "builtin:honey",
@@ -47,7 +47,7 @@ const BUILT_IN_PERSONAS: &[BuiltInPersona] = &[
         name_pool: &["Honey"],
         model: None,
         runtime: None,
-        default_active: true,
+        default_active: false,
     },
     BuiltInPersona {
         id: "builtin:bumble",
@@ -57,15 +57,21 @@ const BUILT_IN_PERSONAS: &[BuiltInPersona] = &[
         name_pool: &["Bumble"],
         model: None,
         runtime: None,
-        default_active: true,
+        default_active: false,
     },
 ];
 
-pub(crate) fn built_in_persona_avatar_url(id: &str) -> Option<&'static str> {
+const BUILT_IN_PERSONAS: &[BuiltInPersona] = &[];
+
+fn find_built_in_persona(id: &str) -> Option<&'static BuiltInPersona> {
     BUILT_IN_PERSONAS
         .iter()
+        .chain(RETIRED_BUILT_IN_PERSONAS.iter())
         .find(|persona| persona.id == id)
-        .and_then(|persona| persona.avatar_url)
+}
+
+pub(crate) fn built_in_persona_avatar_url(id: &str) -> Option<&'static str> {
+    find_built_in_persona(id).and_then(|persona| persona.avatar_url)
 }
 
 const RETIRED_PERSONAS: &[(&str, &str)] = &[
@@ -102,6 +108,18 @@ const RETIRED_PERSONAS: &[(&str, &str)] = &[
         "You are a refactoring agent. Improve structure, naming, duplication, and module boundaries without changing externally observable behavior. Keep changes incremental, preserve compatibility, and add or update validation when behavior could drift.",
     ),
     (
+        "builtin:fizz",
+        FIZZ_SYSTEM_PROMPT,
+    ),
+    (
+        "builtin:honey",
+        HONEY_SYSTEM_PROMPT,
+    ),
+    (
+        "builtin:bumble",
+        BUMBLE_SYSTEM_PROMPT,
+    ),
+    (
         "builtin:reviewer",
         "You are a review agent. Inspect plans, code, and outputs for bugs, regressions, edge cases, security issues, and missing tests. Prioritize findings by severity, cite concrete evidence, and keep summaries secondary to the actual review.",
     ),
@@ -136,9 +154,29 @@ fn built_in_persona_records(now: &str) -> Vec<AgentDefinition> {
 }
 
 pub(crate) fn built_in_persona_definition(id: &str, now: &str) -> Option<AgentDefinition> {
-    built_in_persona_records(now)
-        .into_iter()
-        .find(|persona| persona.id == id)
+    let persona = find_built_in_persona(id)?;
+    Some(AgentDefinition {
+        id: persona.id.to_string(),
+        display_name: persona.display_name.to_string(),
+        avatar_url: persona.avatar_url.map(|s| s.to_string()),
+        system_prompt: persona.system_prompt.to_string(),
+        runtime: persona.runtime.map(|s| s.to_string()),
+        model: persona.model.map(|s| s.to_string()),
+        provider: None,
+        name_pool: persona.name_pool.iter().map(|s| s.to_string()).collect(),
+        is_builtin: true,
+        is_active: persona.default_active,
+        shared: false,
+        source_team: None,
+        source_team_persona_slug: None,
+        catalog_source: None,
+        env_vars: std::collections::BTreeMap::new(),
+        respond_to: None,
+        respond_to_allowlist: Vec::new(),
+        parallelism: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    })
 }
 
 fn built_in_order(id: &str) -> Option<usize> {

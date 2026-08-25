@@ -2,17 +2,7 @@ import {
   buildInstanceInputForDefinition,
   resolveStartRuntimeForDefinition,
 } from "@/features/agents/lib/instanceInputForDefinition";
-import {
-  addChannelMembers,
-  createManagedAgent,
-  discoverAcpRuntimes,
-  getChannelMembers,
-  listManagedAgents,
-  updateManagedAgent,
-} from "@/shared/api/tauri";
-import { getAgentAccessOwnerOnly } from "@/shared/api/tauriAgentAccess";
-import { getGlobalAgentConfig } from "@/shared/api/tauriGlobalAgentConfig";
-import { listPersonas, setPersonaActive } from "@/shared/api/tauriPersonas";
+import { listManagedAgents } from "@/shared/api/tauri";
 import type {
   AcpRuntime,
   AgentPersona,
@@ -41,16 +31,11 @@ export type WelcomeTeamStarterDefinition = Readonly<{
   role: WelcomeTeamRole;
 }>;
 
-/** Stable identities used to provision the Rust-seeded Welcome Team. */
-export const WELCOME_TEAM_STARTERS = [
-  { name: "Fizz", personaId: "builtin:fizz", role: "lead" },
-  { name: "Honey", personaId: "builtin:honey", role: "teammate" },
-  { name: "Bumble", personaId: "builtin:bumble", role: "teammate" },
-] as const satisfies readonly WelcomeTeamStarterDefinition[];
+/** Retired — welcome starter agents are no longer auto-provisioned. */
+export const WELCOME_TEAM_STARTERS: readonly WelcomeTeamStarterDefinition[] =
+  [];
 
 export type WelcomeTeamAgents = [ManagedAgent, ManagedAgent, ManagedAgent];
-
-const welcomeTeamPromises = new Map<string, Promise<WelcomeTeamAgents>>();
 
 function normalizeRelayUrl(relayUrl: string | null | undefined) {
   return relayUrl?.trim().replace(/\/+$/, "") ?? null;
@@ -155,57 +140,6 @@ export async function activateWelcomeTeamPersonasSequentially(
 ) {
   for (const personaId of inactivePersonaIds) {
     await activate(personaId);
-  }
-}
-
-async function ensureWelcomeTeamPersonasActive() {
-  const personas = await listPersonas();
-  const personasById = new Map(
-    personas.map((persona) => [persona.id, persona]),
-  );
-
-  for (const starter of WELCOME_TEAM_STARTERS) {
-    if (!personasById.has(starter.personaId)) {
-      throw new Error(`${starter.name} agent not found.`);
-    }
-  }
-
-  // Persona activation is a read-modify-write operation over one shared file.
-  // Run these sequentially so concurrent writes cannot lose a teammate's
-  // activation and leave Welcome provisioning permanently partial.
-  await activateWelcomeTeamPersonasSequentially(
-    WELCOME_TEAM_STARTERS.filter(
-      ({ personaId }) => !personasById.get(personaId)?.isActive,
-    ).map(({ personaId }) => personaId),
-    (personaId) => setPersonaActive(personaId, true),
-  );
-}
-
-async function ensureWelcomeTeamMembership(
-  channelId: string,
-  agents: WelcomeTeamAgents,
-) {
-  const members = await getChannelMembers(channelId).catch(() => []);
-  const memberPubkeys = new Set(
-    members.map((member) => normalizePubkey(member.pubkey)),
-  );
-  const missingAgents = agents.filter(
-    (agent) => !memberPubkeys.has(normalizePubkey(agent.pubkey)),
-  );
-  if (missingAgents.length === 0) {
-    return;
-  }
-
-  const result = await addChannelMembers({
-    channelId,
-    pubkeys: missingAgents.map((agent) => agent.pubkey),
-    role: "bot",
-  });
-  const unexpectedError = result.errors.find(
-    ({ error }) => !error.toLowerCase().includes("already"),
-  );
-  if (unexpectedError) {
-    throw new Error(unexpectedError.error);
   }
 }
 
@@ -315,87 +249,9 @@ export function welcomeTeammateAccessUpdate(
       };
 }
 
-/**
- * Ensure the complete built-in Welcome Team is ready for kickoff.
- * The team itself is Rust-seeded; this only activates personas, creates any
- * missing relay-scoped instances, and adds all three to Welcome as bots.
- */
-async function provisionWelcomeTeam(
-  channelId: string,
-  relayUrl?: string | null,
-): Promise<WelcomeTeamAgents> {
-  const existingAgents = await listManagedAgents();
-  await ensureWelcomeTeamPersonasActive();
-  const [personas, runtimeCatalog, globalConfig, agentAccessOwnerOnly] =
-    await Promise.all([
-      listPersonas(),
-      discoverAcpRuntimes(),
-      getGlobalAgentConfig(),
-      getAgentAccessOwnerOnly(),
-    ]);
-  const personasById = new Map(
-    personas.map((persona) => [persona.id, persona]),
-  );
-  const runtimes = runtimeCatalog.filter(
-    (runtime): runtime is AcpRuntime => runtime.availability === "available",
-  );
-
-  const agents: ManagedAgent[] = [];
-  for (const starter of WELCOME_TEAM_STARTERS) {
-    const persona = personasById.get(starter.personaId);
-    if (!persona) {
-      throw new Error(`${starter.name} agent not found.`);
-    }
-    const desired = await buildWelcomeStarterCreateInput(
-      starter,
-      persona,
-      runtimes,
-      globalConfig.preferred_runtime,
-      relayUrl,
-    );
-    const existing = pickWelcomeTeamStarterAgentForRelay(
-      existingAgents,
-      starter,
-      relayUrl,
-    );
-    if (existing) {
-      const runtimeUpdate = welcomeStarterRuntimeUpdate(existing, desired);
-      agents.push(
-        runtimeUpdate
-          ? (await updateManagedAgent(runtimeUpdate)).agent
-          : existing,
-      );
-      continue;
-    }
-
-    const created = await createManagedAgent(desired);
-    agents.push(created.agent);
-  }
-  const [lead, honey, bumble] = agents;
-  if (!lead || !honey || !bumble) {
-    throw new Error("Welcome Team provisioning did not return every starter.");
-  }
-  const welcomeAgents: WelcomeTeamAgents = [lead, honey, bumble];
-  const leadPubkey = lead.pubkey;
-  for (const index of [1, 2] as const) {
-    const teammate = welcomeAgents[index];
-    const accessUpdate = welcomeTeammateAccessUpdate(
-      teammate,
-      leadPubkey,
-      agentAccessOwnerOnly,
-    );
-    if (accessUpdate) {
-      const updated = await updateManagedAgent(accessUpdate);
-      welcomeAgents[index] = updated.agent;
-    }
-  }
-  await ensureWelcomeTeamMembership(channelId, welcomeAgents);
-  return welcomeAgents;
-}
-
 export function ensureWelcomeTeam(
-  channelId: string,
-  relayUrl?: string | null,
+  _channelId: string,
+  _relayUrl?: string | null,
 ): Promise<WelcomeTeamAgents> {
   if (isWebClient()) {
     return Promise.reject(
@@ -404,13 +260,8 @@ export function ensureWelcomeTeam(
       ),
     );
   }
-  const key = `${normalizeRelayUrl(relayUrl) ?? ""}:${channelId}`;
-  const current = welcomeTeamPromises.get(key);
-  if (current) return current;
-
-  const promise = provisionWelcomeTeam(channelId, relayUrl).finally(() =>
-    welcomeTeamPromises.delete(key),
+  // Starter welcome agents (Fizz/Honey/Bumble) were retired — nothing to provision.
+  return Promise.reject(
+    new Error("Welcome team auto-provisioning is disabled."),
   );
-  welcomeTeamPromises.set(key, promise);
-  return promise;
 }

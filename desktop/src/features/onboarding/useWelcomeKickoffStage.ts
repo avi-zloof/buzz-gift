@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { isWelcomeChannel } from "@/features/onboarding/welcome";
+import { WELCOME_TEAM_STARTERS } from "@/features/onboarding/welcomeGuide";
 import type { Channel } from "@/shared/api/types";
 import { isWebClient } from "@/shared/platform/runtime";
 
@@ -63,6 +64,8 @@ export function resolveWelcomeKickoffStagePhase(
 ): WelcomeKickoffStagePhase {
   // Web cannot provision managed Welcome teammates — never show the setup stage.
   if (isWebClient() && input.isWelcome) return "done";
+  // Starter welcome agents were retired — skip the kickoff loading stage.
+  if (input.isWelcome && WELCOME_TEAM_STARTERS.length === 0) return "done";
   // Checked before `isWelcome` so the terminal state can never be laundered
   // back into `hidden` (and from there into a replay) by a channel that
   // momentarily reads as non-Welcome. Real channel changes reset the hook.

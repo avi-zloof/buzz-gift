@@ -12,7 +12,6 @@ import { useCommunities } from "@/features/communities/useCommunities";
 import { welcomeKickoffMarker } from "@/features/onboarding/devFreshOnboarding";
 import { resolveAgentReadiness } from "@/features/onboarding/ui/agentReadiness";
 import {
-  ensureWelcomeTeam,
   pickWelcomeTeamStarterAgentForRelay,
   WELCOME_TEAM_STARTERS,
   type WelcomeTeamStarterDefinition,
@@ -560,6 +559,7 @@ export function useWelcomeKickoff(
   );
   React.useEffect(() => {
     if (isWebClient()) return;
+    if (WELCOME_TEAM_STARTERS.length === 0) return;
     if (
       !channelId ||
       !isActiveWelcome ||
@@ -577,6 +577,12 @@ export function useWelcomeKickoff(
       focusedWelcomeChannelRef.current !== channelId;
     void (async () => {
       try {
+        if (WELCOME_TEAM_STARTERS.length === 0) {
+          return;
+        }
+        const { ensureWelcomeTeam } = await import(
+          "@/features/onboarding/welcomeGuide"
+        );
         const welcomeTeam = await ensureWelcomeTeam(
           channelId,
           activeCommunity?.relayUrl,

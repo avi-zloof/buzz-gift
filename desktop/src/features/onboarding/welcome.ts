@@ -305,6 +305,14 @@ export async function ensureWelcomeChannel(
     }
   }
 
+  const fallbackWelcome = pickCanonicalPrivateWelcomeChannel(
+    channels.filter(isPrivateWelcomeChannelCandidate),
+    options,
+  );
+  if (fallbackWelcome) {
+    return ensureCurrentWelcomeChannelMetadata(client, fallbackWelcome);
+  }
+
   return client.createChannel(welcomeChannelInput);
 }
 
