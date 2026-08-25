@@ -6,11 +6,13 @@ import {
   useChannelWebsitesQuery,
   useSetChannelWebsitesMutation,
 } from "@/features/channels/hooks";
+import { fetchChannelWebsitePageTitle } from "@/features/channels/lib/channelWebsiteTitle";
 import {
   channelWebsiteTabLabel,
   type ChannelWebsite,
   validateChannelWebsiteDraft,
 } from "@/features/channels/lib/channelWebsites";
+import { cn } from "@/shared/lib/cn";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import {
@@ -38,6 +40,8 @@ export function ChannelWebsitesSettings({
   const [draftTitle, setDraftTitle] = React.useState("");
   const [draftUrl, setDraftUrl] = React.useState("");
   const [editingId, setEditingId] = React.useState<string | null>(null);
+  const urlInputRef = React.useRef<HTMLInputElement>(null);
+  const attemptedTitleIds = React.useRef(new Set<string>());
 
   const persist = React.useCallback(
     async (next: ChannelWebsite[]) => {
@@ -72,9 +76,14 @@ export function ChannelWebsitesSettings({
       );
       return;
     }
+    const id = editingId ?? newWebsiteId();
+    let title = validated.title;
+    if (!title) {
+      title = (await fetchChannelWebsitePageTitle(validated.url)) ?? "";
+    }
     const entry: ChannelWebsite = {
-      id: editingId ?? newWebsiteId(),
-      title: validated.title,
+      id,
+      title,
       url: validated.url,
     };
     const without = editingId
@@ -88,7 +97,41 @@ export function ChannelWebsitesSettings({
     setEditingId(site.id);
     setDraftTitle(site.title);
     setDraftUrl(site.url);
+    window.setTimeout(() => {
+      urlInputRef.current?.focus();
+      urlInputRef.current?.select();
+    }, 0);
   }, []);
+
+  React.useEffect(() => {
+    if (!enabled) return;
+    const missing = websites.filter(
+      (site) => !site.title.trim() && !attemptedTitleIds.current.has(site.id),
+    );
+    if (missing.length === 0) return;
+    for (const site of missing) {
+      attemptedTitleIds.current.add(site.id);
+    }
+    let cancelled = false;
+    void (async () => {
+      const titles = new Map<string, string>();
+      await Promise.all(
+        missing.map(async (site) => {
+          const title = await fetchChannelWebsitePageTitle(site.url);
+          if (title) titles.set(site.id, title);
+        }),
+      );
+      if (cancelled || titles.size === 0) return;
+      const next = websites.map((site) => {
+        const title = titles.get(site.id);
+        return title ? { ...site, title } : site;
+      });
+      await persist(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, persist, websites]);
 
   const handleRemove = React.useCallback(
     async (siteId: string) => {
@@ -115,7 +158,10 @@ export function ChannelWebsitesSettings({
         <ul className="space-y-2">
           {websites.map((site) => (
             <li
-              className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-md border px-3 py-2",
+                editingId === site.id && "border-foreground/40 bg-muted/40",
+              )}
               data-testid={`channel-website-row-${site.id}`}
               key={site.id}
             >
@@ -130,7 +176,12 @@ export function ChannelWebsitesSettings({
               <div className="flex shrink-0 items-center gap-1">
                 <Button
                   aria-label={`Edit ${channelWebsiteTabLabel(site)}`}
-                  onClick={() => handleEdit(site)}
+                  data-testid={`channel-website-edit-${site.id}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    handleEdit(site);
+                  }}
                   size="icon"
                   type="button"
                   variant="ghost"
@@ -164,11 +215,15 @@ export function ChannelWebsitesSettings({
           </label>
           <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
             <Input
-              className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
+              className={cn(
+                CHANNEL_FORM_FIELD_CONTROL_CLASS,
+                draftUrl && "text-foreground",
+              )}
               data-testid="channel-website-url-input"
               id="channel-website-url-input"
               onChange={(event) => setDraftUrl(event.target.value)}
               placeholder="https://example.com"
+              ref={urlInputRef}
               value={draftUrl}
             />
           </div>
@@ -182,7 +237,10 @@ export function ChannelWebsitesSettings({
           </label>
           <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
             <Input
-              className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
+              className={cn(
+                CHANNEL_FORM_FIELD_CONTROL_CLASS,
+                draftTitle && "text-foreground",
+              )}
               data-testid="channel-website-title-input"
               id="channel-website-title-input"
               onChange={(event) => setDraftTitle(event.target.value)}

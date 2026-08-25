@@ -9,8 +9,24 @@ export type ChannelWebsitesDocument = {
 };
 
 const MAX_WEBSITES = 12;
-const MAX_TITLE_LEN = 80;
+export const MAX_CHANNEL_WEBSITE_TITLE_LEN = 80;
+const MAX_TITLE_LEN = MAX_CHANNEL_WEBSITE_TITLE_LEN;
 const MAX_URL_LEN = 2048;
+
+/** Chrome/Edge/Firefox error documents when X-Frame-Options / CSP blocks the iframe. */
+export function isBlockedEmbedLocation(
+  href: string | null | undefined,
+): boolean {
+  if (!href) return true;
+  const lower = href.toLowerCase();
+  return (
+    lower === "about:blank" ||
+    lower.startsWith("chrome-error:") ||
+    lower.startsWith("chrome://") ||
+    lower.startsWith("edge://") ||
+    lower.startsWith("about:neterror")
+  );
+}
 
 /** Returns true when the URL is safe to embed in an iframe src. */
 export function isEmbeddableChannelWebsiteUrl(url: string): boolean {

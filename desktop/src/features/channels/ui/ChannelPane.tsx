@@ -616,7 +616,10 @@ export const ChannelPane = React.memo(function ChannelPane({
         >
           {isHuddleTranscript ? null : header}
           {activeWebsite ? (
-            <ChannelWebsitePane website={activeWebsite} />
+            <ChannelWebsitePane
+              key={`${activeWebsite.id}:${activeWebsite.url}`}
+              website={activeWebsite}
+            />
           ) : null}
           {activeWebsite ? null : channelFind.isOpen ? (
             <div className={cn("absolute inset-x-0 z-40", channelChrome.top)}>

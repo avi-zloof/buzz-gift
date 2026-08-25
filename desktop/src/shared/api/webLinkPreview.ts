@@ -33,7 +33,10 @@ function isBlockedPreviewHost(hostname: string): boolean {
   if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
     return true;
   }
-  if (/^169\.254\./.test(host) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)) {
+  if (
+    /^169\.254\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+  ) {
     return true;
   }
   return false;
@@ -68,7 +71,10 @@ async function fetchWithTimeout(
   }
 }
 
-async function readLimitedText(response: Response, limit: number): Promise<string> {
+async function readLimitedText(
+  response: Response,
+  limit: number,
+): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) {
     const text = await response.text();
@@ -79,7 +85,8 @@ async function readLimitedText(response: Response, limit: number): Promise<strin
   while (total < limit) {
     const { done, value } = await reader.read();
     if (done || !value) break;
-    const slice = value.byteLength > limit - total ? value.slice(0, limit - total) : value;
+    const slice =
+      value.byteLength > limit - total ? value.slice(0, limit - total) : value;
     chunks.push(slice);
     total += slice.byteLength;
   }
@@ -133,7 +140,9 @@ async function fetchPreviewHtmlDirect(href: string): Promise<string | null> {
   return readLimitedText(response, PREVIEW_HTML_MAX_BYTES);
 }
 
-async function fetchPreviewAssetViaRelay(url: string): Promise<Uint8Array | null> {
+async function fetchPreviewAssetViaRelay(
+  url: string,
+): Promise<Uint8Array | null> {
   try {
     const response = await webRelayJsonRequest<{ bytes?: string | null }>(
       "/link-preview/asset",
@@ -154,7 +163,9 @@ async function fetchPreviewAssetViaRelay(url: string): Promise<Uint8Array | null
   }
 }
 
-async function fetchPreviewAssetDirect(url: string): Promise<Uint8Array | null> {
+async function fetchPreviewAssetDirect(
+  url: string,
+): Promise<Uint8Array | null> {
   const response = await fetchWithTimeout(
     url,
     {
@@ -188,7 +199,12 @@ function detectImageMime(bytes: Uint8Array): string | null {
   ) {
     return "image/png";
   }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
     return "image/jpeg";
   }
   if (
@@ -230,6 +246,22 @@ async function fetchSanitizedImageDataUrl(
     dataUrl: bytesToDataUrl(bytes, mime),
     domain: parsed.hostname,
   };
+}
+
+/** HTML title / og:title only — no image fetch (channel website tabs). */
+export async function webFetchLinkPreviewTitle(
+  href: string,
+): Promise<string | null> {
+  try {
+    validatePreviewHref(href);
+  } catch {
+    return null;
+  }
+  const html =
+    (await fetchPreviewHtmlViaRelay(href)) ??
+    (await fetchPreviewHtmlDirect(href));
+  if (!html) return null;
+  return extractLinkPreviewMetadataFromHtml(html)?.title ?? null;
 }
 
 export async function webFetchLinkPreviewMetadata(
