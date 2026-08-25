@@ -2,9 +2,9 @@
 
 **Product branch:** `eitan/medical` ← **you are on this branch for all Eitan work**  
 **Upstream mirror:** `main` (tracks `block/buzz`)  
-**Fork:** https://github.com/avi-zloof/buzz  
-**Upstream:** https://github.com/block/buzz  
-**Local path:** `~/Documents/github/Eitan-Buzz`
+**Product remote (Origin):** https://origin.cursor.com/eitanmedical/buzz.git (`eitanmedical/buzz`; CLI: `origin` / `~/.local/bin/origin`)  
+**Upstream (OSS):** https://github.com/block/buzz — fetch only; gift-back PRs land here  
+**Local path:** `~/Documents/github/Eitan-Buzz` (hub) or an `Eitan-Buzz-INT-*` worktree
 
 This checkout is the **source of truth** for a branded / customized Buzz (desktop + mobile + relay).  
 It is separate from the live relay runtime under `~/Documents/github/buzz` (Docker/`target` deploy tree).
@@ -22,15 +22,15 @@ It is separate from the live relay runtime under `~/Documents/github/buzz` (Dock
 
 ## Remotes
 
-| Remote     | URL                                      | Role                                      |
-|------------|------------------------------------------|-------------------------------------------|
-| `origin`   | `https://github.com/avi-zloof/buzz.git`  | Our fork — push product work here         |
-| `upstream` | `https://github.com/block/buzz.git`      | Block’s repo — fetch only (never push)    |
+| Remote     | URL                                                      | Role                                      |
+|------------|----------------------------------------------------------|-------------------------------------------|
+| `origin`   | `https://origin.cursor.com/eitanmedical/buzz.git`        | Product forge — push branches here          |
+| `upstream` | `https://github.com/block/buzz.git`                      | Block OSS — fetch only (never push)       |
 
 ```bash
 git remote -v
-# origin    → avi-zloof/buzz
-# upstream  → block/buzz
+# origin    → eitanmedical/buzz (Origin)
+# upstream  → block/buzz (GitHub OSS)
 ```
 
 ---
@@ -54,7 +54,7 @@ git -C ~/Documents/github/Eitan-Buzz rev-parse --abbrev-ref HEAD
 
 ---
 
-## Sync cadence (pull latest Buzz into our fork)
+## Sync cadence (pull latest Buzz into the product repo)
 
 Do this weekly / when a release you care about lands:
 
@@ -166,7 +166,7 @@ The build script reads `~/.atrium/eitan-buzz-tauri-updater.key` and sets
 `https://updates.aviz.co.il/assets/desktop-updates/latest.json`), and
 `TAURI_SIGNING_PRIVATE_KEY_PATH`.
 
-**Publish only from `origin/eitan/medical` after the feature PR is merged.**
+**Publish only from `origin/eitan/medical` after the change is merged to `eitan/medical`.**
 `EITAN_PUBLISH_UPDATES=1` (the default) and `publish-eitan-desktop-updates.sh`
 refuse to run unless HEAD is `eitan/medical` or a descendant of
 `origin/eitan/medical` that is not missing the medical tip (`git merge-base
@@ -195,7 +195,7 @@ EITAN_MESH_LLM=1 ./scripts/build-eitan-desktop.sh
 
 **Install (unsigned):** use the curl installer above into `~/Applications`. On first launch macOS Gatekeeper may block unsigned apps — **Right-click → Open** (or System Settings → Privacy & Security → Open Anyway). Installed builds auto-update from `updates.aviz.co.il`.
 
-**GitHub Release:** product builds are published on [avi-zloof/buzz releases](https://github.com/avi-zloof/buzz/releases) with tags like `eitan-YYYY.MM.DD` or `eitan-YYYY.MM.DD.N`. First install is `install-eitan-buzz.sh`; the updater fetches signed archives from the relay host above.
+**Product tags:** tag shipped builds on `origin/eitan/medical` (`eitan-YYYY.MM.DD` or `eitan-YYYY.MM.DD.N`). First install is `install-eitan-buzz.sh`; the updater fetches signed archives from the relay host above (not GitHub).
 
 ---
 
@@ -215,8 +215,8 @@ Upstream tags (`desktop-v0.5.7`) document Block’s cuts. **Our** tags document 
 
 | Path | What it is |
 |------|------------|
-| `~/Documents/github/Eitan-Buzz` | Full source fork (this repo) |
-| `~/Documents/github/buzz` | Existing relay deploy artifacts (`docker-compose`, `target`, `web`) — do not confuse with the fork |
+| `~/Documents/github/Eitan-Buzz` | Full product source (this repo; hub or INT worktree) |
+| `~/Documents/github/buzz` | Existing relay deploy artifacts (`docker-compose`, `target`, `web`) — do not confuse with the product repo |
 
 Long-term: build and deploy the relay **from `eitan/medical`** so clients and server stay aligned. Until then, treat the deploy tree as runtime-only.
 
