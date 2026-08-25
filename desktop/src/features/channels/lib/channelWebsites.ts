@@ -90,9 +90,19 @@ export function validateChannelWebsiteDraft(input: {
   title: string;
   url: string;
 }): { title: string; url: string } | null {
-  const url = normalizeChannelWebsiteUrl(input.url);
+  let rawUrl = input.url;
+  let rawTitle = input.title;
+  // URL typed in the label box (the two fields look similar when empty).
+  if (!rawUrl.trim() && rawTitle.trim()) {
+    const titleAsUrl = normalizeChannelWebsiteUrl(rawTitle);
+    if (titleAsUrl) {
+      rawUrl = rawTitle;
+      rawTitle = "";
+    }
+  }
+  const url = normalizeChannelWebsiteUrl(rawUrl);
   if (!url) return null;
-  const title = input.title.trim().slice(0, MAX_TITLE_LEN);
+  const title = rawTitle.trim().slice(0, MAX_TITLE_LEN);
   return { title, url };
 }
 

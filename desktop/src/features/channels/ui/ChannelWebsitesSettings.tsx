@@ -65,7 +65,11 @@ export function ChannelWebsitesSettings({
       url: draftUrl,
     });
     if (!validated) {
-      toast.error("Enter a valid https URL");
+      toast.error(
+        draftUrl.trim() || draftTitle.trim()
+          ? "Enter a valid https URL"
+          : "Type an https URL, then click Add website",
+      );
       return;
     }
     const entry: ChannelWebsite = {
@@ -151,23 +155,41 @@ export function ChannelWebsitesSettings({
       )}
 
       <div className="space-y-2">
-        <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
-          <Input
-            className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
-            data-testid="channel-website-title-input"
-            onChange={(event) => setDraftTitle(event.target.value)}
-            placeholder="Tab label (optional)"
-            value={draftTitle}
-          />
+        <div className="space-y-1">
+          <label
+            className="text-xs font-medium text-muted-foreground"
+            htmlFor="channel-website-url-input"
+          >
+            Website URL
+          </label>
+          <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
+            <Input
+              className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
+              data-testid="channel-website-url-input"
+              id="channel-website-url-input"
+              onChange={(event) => setDraftUrl(event.target.value)}
+              placeholder="https://example.com"
+              value={draftUrl}
+            />
+          </div>
         </div>
-        <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
-          <Input
-            className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
-            data-testid="channel-website-url-input"
-            onChange={(event) => setDraftUrl(event.target.value)}
-            placeholder="https://example.com"
-            value={draftUrl}
-          />
+        <div className="space-y-1">
+          <label
+            className="text-xs font-medium text-muted-foreground"
+            htmlFor="channel-website-title-input"
+          >
+            Tab label (optional)
+          </label>
+          <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
+            <Input
+              className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
+              data-testid="channel-website-title-input"
+              id="channel-website-title-input"
+              onChange={(event) => setDraftTitle(event.target.value)}
+              placeholder="Docs"
+              value={draftTitle}
+            />
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button

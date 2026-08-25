@@ -45,6 +45,16 @@ const draft = validateChannelWebsiteDraft({
 assert.ok(draft);
 assert.equal(draft?.url, "https://api.example.com");
 
+const urlInTitle = validateChannelWebsiteDraft({
+  title: "https://www.google.com",
+  url: "",
+});
+assert.ok(urlInTitle);
+assert.equal(urlInTitle?.url, "https://www.google.com");
+assert.equal(urlInTitle?.title, "");
+
+assert.equal(validateChannelWebsiteDraft({ title: "", url: "" }), null);
+
 const roundtrip = serializeChannelWebsites([
   { id: "1", title: "One", url: "https://one.example" },
 ]);
