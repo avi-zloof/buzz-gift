@@ -23,25 +23,31 @@ assert.deepEqual(
   ],
 );
 
-assert.equal(channelWebsiteTabLabel({ id: "a", title: "Docs", url: "https://x" }), "Docs");
+assert.equal(
+  channelWebsiteTabLabel({ id: "a", title: "Docs", url: "https://x" }),
+  "Docs",
+);
 assert.equal(
   channelWebsiteTabLabel({ id: "a", title: "", url: "https://example.com" }),
   "example.com",
 );
 
 assert.equal(normalizeChannelWebsiteUrl("javascript:alert(1)"), null);
-assert.equal(normalizeChannelWebsiteUrl("https://good.example/path"), "https://good.example/path");
+assert.equal(
+  normalizeChannelWebsiteUrl("https://good.example/path"),
+  "https://good.example/path",
+);
 
-const draft = validateChannelWebsiteDraft({ title: "API", url: "api.example.com" });
+const draft = validateChannelWebsiteDraft({
+  title: "API",
+  url: "api.example.com",
+});
 assert.ok(draft);
 assert.equal(draft?.url, "https://api.example.com");
 
 const roundtrip = serializeChannelWebsites([
   { id: "1", title: "One", url: "https://one.example" },
 ]);
-assert.equal(
-  parseChannelWebsitesContent(roundtrip).length,
-  1,
-);
+assert.equal(parseChannelWebsitesContent(roundtrip).length, 1);
 
 console.log("channelWebsites.test.mjs: ok");

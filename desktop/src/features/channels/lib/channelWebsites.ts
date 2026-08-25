@@ -62,7 +62,9 @@ export function parseChannelWebsitesContent(content: string): ChannelWebsite[] {
       if (!entry || typeof entry !== "object") continue;
       const id = typeof entry.id === "string" ? entry.id.trim() : "";
       const title =
-        typeof entry.title === "string" ? entry.title.trim().slice(0, MAX_TITLE_LEN) : "";
+        typeof entry.title === "string"
+          ? entry.title.trim().slice(0, MAX_TITLE_LEN)
+          : "";
       const url =
         typeof entry.url === "string"
           ? normalizeChannelWebsiteUrl(entry.url)

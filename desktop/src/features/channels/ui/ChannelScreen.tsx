@@ -750,12 +750,8 @@ export function ChannelScreen({
     () => setIsMembersSidebarOpen((prev) => !prev),
     [],
   );
-  const {
-    websites,
-    channelSurface,
-    setChannelSurface,
-    activeWebsite,
-  } = useChannelWebsiteSurface(activeChannelId);
+  const { websites, channelSurface, setChannelSurface, activeWebsite } =
+    useChannelWebsiteSurface(activeChannelId);
   const channelHeader = (
     <ChannelScreenHeader
       activeChannel={activeChannel}

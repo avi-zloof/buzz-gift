@@ -1,8 +1,6 @@
 import * as React from "react";
 
-import {
-  useChannelWebsitesQuery,
-} from "@/features/channels/hooks";
+import { useChannelWebsitesQuery } from "@/features/channels/hooks";
 import type { ChannelWebsite } from "@/features/channels/lib/channelWebsites";
 
 export function useChannelWebsiteSurface(channelId: string | null): {

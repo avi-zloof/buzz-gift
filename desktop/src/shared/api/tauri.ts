@@ -546,9 +546,12 @@ export async function getChannelWebsites(
       author: response.author ?? null,
     };
   }
-  const response = await invokeTauri<RawCanvasResponse>("get_channel_websites", {
-    channelId,
-  });
+  const response = await invokeTauri<RawCanvasResponse>(
+    "get_channel_websites",
+    {
+      channelId,
+    },
+  );
   return {
     content: response.content,
     updatedAt: response.updated_at ?? null,
@@ -566,10 +569,13 @@ export async function setChannelWebsites(
       eventId: response.event_id,
     };
   }
-  const response = await invokeTauri<RawSetCanvasResult>("set_channel_websites", {
-    channelId: input.channelId,
-    content: input.content,
-  });
+  const response = await invokeTauri<RawSetCanvasResult>(
+    "set_channel_websites",
+    {
+      channelId: input.channelId,
+      content: input.content,
+    },
+  );
   return {
     ok: response.ok,
     eventId: response.event_id,

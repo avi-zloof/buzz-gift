@@ -112,6 +112,7 @@ mod tests {
             definition_respond_to_allowlist: vec![],
             definition_parallelism: None,
             relay_mesh: None,
+            agent_app: None,
         }
     }
 

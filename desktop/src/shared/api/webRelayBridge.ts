@@ -96,18 +96,20 @@ function timestampToIso(unixSeconds: number): string {
 function channelDetailFromMetadataEvent(
   ev: RelayEvent,
   isMember: boolean,
-): (RawChannel & {
-  created_by: string;
-  created_at: string;
-  updated_at: string;
-  topic_set_by: string | null;
-  topic_set_at: string | null;
-  purpose_set_by: string | null;
-  purpose_set_at: string | null;
-  topic_required: boolean;
-  max_members: number | null;
-  nip29_group_id: string | null;
-}) | null {
+):
+  | (RawChannel & {
+      created_by: string;
+      created_at: string;
+      updated_at: string;
+      topic_set_by: string | null;
+      topic_set_at: string | null;
+      purpose_set_by: string | null;
+      purpose_set_at: string | null;
+      topic_required: boolean;
+      max_members: number | null;
+      nip29_group_id: string | null;
+    })
+  | null {
   const base = channelInfoFromMetadataEvent(ev, isMember);
   if (!base) {
     return null;
@@ -175,9 +177,7 @@ export async function webGetChannels(): Promise<RawChannel[]> {
   const memberChannelIds = [
     ...new Set(
       memberEvents.flatMap((ev) =>
-        (ev.tags ?? [])
-          .filter((tag) => tag[0] === "d")
-          .map((tag) => tag[1]),
+        (ev.tags ?? []).filter((tag) => tag[0] === "d").map((tag) => tag[1]),
       ),
     ),
   ];
@@ -216,7 +216,10 @@ export async function webGetChannels(): Promise<RawChannel[]> {
     if (dTag && memberDTags.has(dTag)) {
       continue;
     }
-    const info = channelInfoFromMetadataEvent(ev, dTag ? memberSet.has(dTag) : false);
+    const info = channelInfoFromMetadataEvent(
+      ev,
+      dTag ? memberSet.has(dTag) : false,
+    );
     if (info) {
       channels.push(info);
     }
@@ -415,7 +418,10 @@ export async function webAddReaction(
   const tags: string[][] = [["e", eventId]];
   const trimmed = emoji.trim();
   if (emojiUrl) {
-    const shortcode = trimmed.replace(/^:+/, "").replace(/:+$/, "").toLowerCase();
+    const shortcode = trimmed
+      .replace(/^:+/, "")
+      .replace(/:+$/, "")
+      .toLowerCase();
     tags.push(["emoji", shortcode, emojiUrl]);
   }
   const signed = await signWebRelayEvent({
@@ -553,8 +559,7 @@ export async function webGetPresence(
 
   const latest = new Map<string, { ts: number; status: PresenceStatus }>();
   for (const ev of events) {
-    const pk =
-      (ev.tags ?? []).find((tag) => tag[0] === "p")?.[1] ?? ev.pubkey;
+    const pk = (ev.tags ?? []).find((tag) => tag[0] === "p")?.[1] ?? ev.pubkey;
     const normalized = pk.toLowerCase();
     const status = ev.content.trim();
     if (status !== "online" && status !== "away" && status !== "offline") {
@@ -652,9 +657,7 @@ export async function webListRelayAgents(): Promise<RelayAgent[]> {
 export async function webOpenDm(input: OpenDmInput): Promise<RawChannel> {
   const identity = await getIdentity();
   const normalized = [
-    ...new Set(
-      input.pubkeys.map((pk) => pk.toLowerCase()).filter(Boolean),
-    ),
+    ...new Set(input.pubkeys.map((pk) => pk.toLowerCase()).filter(Boolean)),
   ].filter((pk) => pk !== identity.pubkey.toLowerCase());
 
   if (normalized.length === 0) {
@@ -744,8 +747,7 @@ export async function webGetProfile() {
         : typeof content.name === "string"
           ? content.name
           : identity.displayName) ?? identity.displayName,
-    avatarUrl:
-      typeof content.picture === "string" ? content.picture : null,
+    avatarUrl: typeof content.picture === "string" ? content.picture : null,
     about: typeof content.about === "string" ? content.about : null,
     nip05Handle: typeof content.nip05 === "string" ? content.nip05 : null,
     ownerPubkey: null,
@@ -804,8 +806,7 @@ export async function webGetUserProfile(pubkey: string) {
         : typeof content.name === "string"
           ? content.name
           : null) ?? null,
-    avatarUrl:
-      typeof content.picture === "string" ? content.picture : null,
+    avatarUrl: typeof content.picture === "string" ? content.picture : null,
     about: typeof content.about === "string" ? content.about : null,
     nip05Handle: typeof content.nip05 === "string" ? content.nip05 : null,
     ownerPubkey: null,
@@ -827,8 +828,7 @@ function profileSummaryFromEvent(ev: RelayEvent) {
           ? content.name
           : null) ?? null,
     name: typeof content.name === "string" ? content.name : null,
-    avatarUrl:
-      typeof content.picture === "string" ? content.picture : null,
+    avatarUrl: typeof content.picture === "string" ? content.picture : null,
     nip05Handle: typeof content.nip05 === "string" ? content.nip05 : null,
     ownerPubkey,
     isAgent,
@@ -1092,9 +1092,7 @@ async function submitChannelAdminEvent(tags: string[][]): Promise<void> {
   }
 }
 
-export async function webGetChannelDetails(
-  channelId: string,
-): Promise<
+export async function webGetChannelDetails(channelId: string): Promise<
   RawChannel & {
     created_by: string;
     created_at: string;
@@ -1124,9 +1122,7 @@ export async function webGetChannelDetails(
 
 export async function webUpdateChannel(
   input: UpdateChannelInput,
-): Promise<
-  Awaited<ReturnType<typeof webGetChannelDetails>>
-> {
+): Promise<Awaited<ReturnType<typeof webGetChannelDetails>>> {
   const tags: string[][] = [["h", input.channelId]];
   if (input.name !== undefined) {
     tags.push(["name", input.name]);
