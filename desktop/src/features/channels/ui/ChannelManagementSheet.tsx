@@ -64,6 +64,7 @@ import {
   PANEL_OVERLAY_CLASS,
 } from "@/shared/ui/OverlayPanelBackdrop";
 import { ChannelCanvas } from "./ChannelCanvas";
+import { ChannelWebsitesSettings } from "./ChannelWebsitesSettings";
 import {
   CHANNEL_FORM_FIELD_CONTROL_CLASS,
   CHANNEL_FORM_FIELD_SHELL_CLASS,
@@ -786,6 +787,10 @@ function ChannelManagementPanelContent({
                 testId="channel-canvas-ingress"
                 trailing={canvasQuery.isLoading ? "Loading..." : undefined}
               />
+            ) : null}
+
+            {channelId ? (
+              <ChannelWebsitesSettings channelId={channelId} />
             ) : null}
 
             <FieldGroup>

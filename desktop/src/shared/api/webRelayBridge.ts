@@ -1193,6 +1193,7 @@ export async function webDeleteChannel(channelId: string): Promise<void> {
 }
 
 const KIND_CHANNEL_CANVAS = 40100;
+const KIND_CHANNEL_WEBSITES = 40150;
 
 export async function webGetCanvas(channelId: string): Promise<{
   content: string;
@@ -1225,6 +1226,41 @@ export async function webSetCanvas(input: {
   const result = await webRelaySubmitSignedEvent(signed);
   if (!result.accepted) {
     throw new Error(result.message || "relay rejected canvas update");
+  }
+  return { ok: true, event_id: result.event_id };
+}
+
+export async function webGetChannelWebsites(channelId: string): Promise<{
+  content: string;
+  updated_at: number | null;
+  author: string | null;
+}> {
+  const events = await webRelayQuery([
+    { kinds: [KIND_CHANNEL_WEBSITES], "#h": [channelId], limit: 1 },
+  ]);
+  const event = events[0];
+  if (!event) {
+    return { content: "", updated_at: null, author: null };
+  }
+  return {
+    content: event.content ?? "",
+    updated_at: event.created_at ?? null,
+    author: event.pubkey ?? null,
+  };
+}
+
+export async function webSetChannelWebsites(input: {
+  channelId: string;
+  content: string;
+}): Promise<{ ok: boolean; event_id: string }> {
+  const signed = await signWebRelayEvent({
+    kind: KIND_CHANNEL_WEBSITES,
+    content: input.content,
+    tags: [["h", input.channelId]],
+  });
+  const result = await webRelaySubmitSignedEvent(signed);
+  if (!result.accepted) {
+    throw new Error(result.message || "relay rejected channel websites update");
   }
   return { ok: true, event_id: result.event_id };
 }

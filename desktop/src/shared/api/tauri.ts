@@ -29,6 +29,8 @@ import {
   webSendChannelMessage,
   webGetCanvas,
   webSetCanvas,
+  webGetChannelWebsites,
+  webSetChannelWebsites,
 } from "@/shared/api/webRelayBridge";
 import { webGetHomeFeed } from "@/shared/api/webHomeFeed";
 import { webUploadMediaBytes } from "@/shared/api/webMediaUpload";
@@ -64,6 +66,9 @@ import type {
   SendChannelMessageResult,
   SetCanvasInput,
   SetCanvasResult,
+  ChannelWebsitesResponse,
+  SetChannelWebsitesInput,
+  SetChannelWebsitesResult,
   ThreadCursor,
   ThreadRepliesResponse,
   CreateManagedAgentInput,
@@ -521,6 +526,47 @@ export async function setCanvas(
     };
   }
   const response = await invokeTauri<RawSetCanvasResult>("set_canvas", {
+    channelId: input.channelId,
+    content: input.content,
+  });
+  return {
+    ok: response.ok,
+    eventId: response.event_id,
+  };
+}
+
+export async function getChannelWebsites(
+  channelId: string,
+): Promise<ChannelWebsitesResponse> {
+  if (isWebClient()) {
+    const response = await webGetChannelWebsites(channelId);
+    return {
+      content: response.content,
+      updatedAt: response.updated_at ?? null,
+      author: response.author ?? null,
+    };
+  }
+  const response = await invokeTauri<RawCanvasResponse>("get_channel_websites", {
+    channelId,
+  });
+  return {
+    content: response.content,
+    updatedAt: response.updated_at ?? null,
+    author: response.author ?? null,
+  };
+}
+
+export async function setChannelWebsites(
+  input: SetChannelWebsitesInput,
+): Promise<SetChannelWebsitesResult> {
+  if (isWebClient()) {
+    const response = await webSetChannelWebsites(input);
+    return {
+      ok: response.ok,
+      eventId: response.event_id,
+    };
+  }
+  const response = await invokeTauri<RawSetCanvasResult>("set_channel_websites", {
     channelId: input.channelId,
     content: input.content,
   });

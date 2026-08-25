@@ -50,7 +50,7 @@ import {
   type WelcomeComposerBannerState,
 } from "@/features/channels/ui/WelcomeComposerBanner";
 import { mentionsKnownAgent } from "@/features/channels/ui/ChannelPane.helpers";
-import { ChannelAgentAppPane } from "@/features/channels/ui/ChannelAgentAppPane";
+import { ChannelWebsitePane } from "@/features/channels/ui/ChannelWebsitePane";
 import { HuddleStartingView, HuddleTranscriptIntro } from "@/features/huddle";
 import { useChannelIntro } from "@/features/channels/ui/useChannelIntro";
 import type { ChannelPaneProps } from "@/features/channels/ui/ChannelPane.types";
@@ -70,7 +70,7 @@ const HUDDLE_TRANSCRIPT_ROOT_STYLE = {
   "--channel-top-chrome-height": "0.25rem",
 } as React.CSSProperties;
 export const ChannelPane = React.memo(function ChannelPane({
-  activeAgentApp = null,
+  activeWebsite = null,
   activeChannel,
   agentPubkeys,
   agentPubkeysPending = false,
@@ -615,10 +615,10 @@ export const ChannelPane = React.memo(function ChannelPane({
           }
         >
           {isHuddleTranscript ? null : header}
-          {activeAgentApp ? (
-            <ChannelAgentAppPane app={activeAgentApp} />
+          {activeWebsite ? (
+            <ChannelWebsitePane website={activeWebsite} />
           ) : null}
-          {activeAgentApp ? null : channelFind.isOpen ? (
+          {activeWebsite ? null : channelFind.isOpen ? (
             <div className={cn("absolute inset-x-0 z-40", channelChrome.top)}>
               <ChannelFindBar
                 matchCount={channelFind.matchCount}
@@ -631,7 +631,7 @@ export const ChannelPane = React.memo(function ChannelPane({
               />
             </div>
           ) : null}
-          {activeAgentApp ? null : (
+          {activeWebsite ? null : (
           <MessageTimeline
             ref={messageTimelineRef}
             channelId={activeChannel?.id}
@@ -705,7 +705,7 @@ export const ChannelPane = React.memo(function ChannelPane({
             threadUnreadCounts={threadUnreadCounts}
           />
           )}
-          {activeAgentApp ? null : isNonMemberView ? (
+          {activeWebsite ? null : isNonMemberView ? (
             <div
               data-testid="join-banner"
               className="flex items-center gap-3 border-t border-border/80 bg-card/50 px-5 py-3"

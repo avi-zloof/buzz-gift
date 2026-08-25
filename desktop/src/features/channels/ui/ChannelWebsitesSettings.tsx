@@ -1,0 +1,197 @@
+import { Globe, Pencil, Plus, Trash2 } from "lucide-react";
+import * as React from "react";
+import { toast } from "sonner";
+
+import {
+  useChannelWebsitesQuery,
+  useSetChannelWebsitesMutation,
+} from "@/features/channels/hooks";
+import {
+  channelWebsiteTabLabel,
+  type ChannelWebsite,
+  validateChannelWebsiteDraft,
+} from "@/features/channels/lib/channelWebsites";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import {
+  CHANNEL_FORM_FIELD_CONTROL_CLASS,
+  CHANNEL_FORM_FIELD_SHELL_CLASS,
+} from "./channelFormStyles";
+
+type ChannelWebsitesSettingsProps = {
+  channelId: string;
+  enabled?: boolean;
+};
+
+function newWebsiteId(): string {
+  return crypto.randomUUID();
+}
+
+export function ChannelWebsitesSettings({
+  channelId,
+  enabled = true,
+}: ChannelWebsitesSettingsProps) {
+  const websitesQuery = useChannelWebsitesQuery(channelId, enabled);
+  const saveMutation = useSetChannelWebsitesMutation(channelId);
+  const websites = websitesQuery.data ?? [];
+
+  const [draftTitle, setDraftTitle] = React.useState("");
+  const [draftUrl, setDraftUrl] = React.useState("");
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+
+  const persist = React.useCallback(
+    async (next: ChannelWebsite[]) => {
+      try {
+        await saveMutation.mutateAsync(next);
+        toast.success("Channel websites updated");
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to save websites",
+        );
+      }
+    },
+    [saveMutation],
+  );
+
+  const resetDraft = React.useCallback(() => {
+    setDraftTitle("");
+    setDraftUrl("");
+    setEditingId(null);
+  }, []);
+
+  const handleAddOrUpdate = React.useCallback(async () => {
+    const validated = validateChannelWebsiteDraft({
+      title: draftTitle,
+      url: draftUrl,
+    });
+    if (!validated) {
+      toast.error("Enter a valid https URL");
+      return;
+    }
+    const entry: ChannelWebsite = {
+      id: editingId ?? newWebsiteId(),
+      title: validated.title,
+      url: validated.url,
+    };
+    const without = editingId
+      ? websites.filter((site) => site.id !== editingId)
+      : websites;
+    await persist([...without, entry]);
+    resetDraft();
+  }, [draftTitle, draftUrl, editingId, persist, resetDraft, websites]);
+
+  const handleEdit = React.useCallback((site: ChannelWebsite) => {
+    setEditingId(site.id);
+    setDraftTitle(site.title);
+    setDraftUrl(site.url);
+  }, []);
+
+  const handleRemove = React.useCallback(
+    async (siteId: string) => {
+      await persist(websites.filter((site) => site.id !== siteId));
+      if (editingId === siteId) resetDraft();
+    },
+    [editingId, persist, resetDraft, websites],
+  );
+
+  return (
+    <div className="space-y-4" data-testid="channel-websites-settings">
+      <div className="space-y-1">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <Globe className="h-4 w-4 text-muted-foreground" />
+          Websites
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Add URLs to show as tabs in the channel header. Anyone who can see
+          this channel can manage the list.
+        </p>
+      </div>
+
+      {websites.length > 0 ? (
+        <ul className="space-y-2">
+          {websites.map((site) => (
+            <li
+              className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
+              data-testid={`channel-website-row-${site.id}`}
+              key={site.id}
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">
+                  {channelWebsiteTabLabel(site)}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {site.url}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  aria-label={`Edit ${channelWebsiteTabLabel(site)}`}
+                  onClick={() => handleEdit(site)}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  aria-label={`Remove ${channelWebsiteTabLabel(site)}`}
+                  onClick={() => void handleRemove(site.id)}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">No websites yet.</p>
+      )}
+
+      <div className="space-y-2">
+        <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
+          <Input
+            className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
+            data-testid="channel-website-title-input"
+            onChange={(event) => setDraftTitle(event.target.value)}
+            placeholder="Tab label (optional)"
+            value={draftTitle}
+          />
+        </div>
+        <div className={CHANNEL_FORM_FIELD_SHELL_CLASS}>
+          <Input
+            className={CHANNEL_FORM_FIELD_CONTROL_CLASS}
+            data-testid="channel-website-url-input"
+            onChange={(event) => setDraftUrl(event.target.value)}
+            placeholder="https://example.com"
+            value={draftUrl}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            data-testid="channel-website-save"
+            disabled={saveMutation.isPending || websitesQuery.isLoading}
+            onClick={() => void handleAddOrUpdate()}
+            size="sm"
+            type="button"
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            {editingId ? "Update website" : "Add website"}
+          </Button>
+          {editingId ? (
+            <Button
+              onClick={resetDraft}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Cancel edit
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

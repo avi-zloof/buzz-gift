@@ -8,8 +8,8 @@ import { getChannelDescription } from "@/features/channels/lib/channelDescriptio
 import { getDmParticipantPreview } from "@/features/channels/lib/dmParticipantDisplay";
 import { ChannelHeaderStatusBadge } from "@/features/channels/ui/ChannelHeaderStatusBadge";
 import { ChannelMembersBar } from "@/features/channels/ui/ChannelMembersBar";
-import { ChannelAgentAppTabs } from "@/features/channels/ui/ChannelAgentAppTabs";
-import type { ChannelAgentApp } from "@/features/agents/lib/agentApp";
+import { ChannelWebsiteTabs } from "@/features/channels/ui/ChannelWebsiteTabs";
+import type { ChannelWebsite } from "@/features/channels/lib/channelWebsites";
 import {
   DEFAULT_HOVER_PROFILE_STATUS_GEOMETRY,
   ProfileAvatarWithStatus,
@@ -48,7 +48,7 @@ type ChannelScreenHeaderProps = {
   onJoinChannel?: () => Promise<void>;
   onManageChannel: () => void;
   onToggleMembers: () => void;
-  agentApps?: readonly ChannelAgentApp[];
+  websites?: readonly ChannelWebsite[];
   channelSurface?: "chat" | string;
   onChannelSurfaceChange?: (surface: "chat" | string) => void;
 };
@@ -71,7 +71,7 @@ export function ChannelScreenHeader({
   onJoinChannel,
   onManageChannel,
   onToggleMembers,
-  agentApps = [],
+  websites = [],
   channelSurface = "chat",
   onChannelSurfaceChange,
 }: ChannelScreenHeaderProps) {
@@ -192,11 +192,11 @@ export function ChannelScreenHeader({
       transparentChrome={transparentChrome}
       visibility={activeChannel?.visibility}
       belowTitle={
-        onChannelSurfaceChange && agentApps.length > 0 ? (
-          <ChannelAgentAppTabs
-            apps={agentApps}
+        onChannelSurfaceChange && websites.length > 0 ? (
+          <ChannelWebsiteTabs
             onSurfaceChange={onChannelSurfaceChange}
             surface={channelSurface}
+            websites={websites}
           />
         ) : null
       }

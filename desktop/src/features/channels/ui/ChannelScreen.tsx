@@ -76,7 +76,7 @@ import { useThreadPanelWidth } from "@/shared/hooks/useThreadPanelWidth";
 import { AUXILIARY_PANEL_SINGLE_COLUMN_BREAKPOINT_PX } from "@/shared/layout/AuxiliaryPanel";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { useChannelActivityTyping } from "./useChannelActivityTyping";
-import { useChannelAgentAppSurface } from "@/features/agents/useChannelAgentAppSurface";
+import { useChannelWebsiteSurface } from "@/features/channels/useChannelWebsiteSurface";
 import { useChannelAgentSessions } from "./useChannelAgentSessions";
 import { useMessageProfiles } from "./useMessageProfiles";
 import { useChannelPanelHistoryState } from "./useChannelPanelHistoryState";
@@ -750,14 +750,12 @@ export function ChannelScreen({
     () => setIsMembersSidebarOpen((prev) => !prev),
     [],
   );
-  const { agentApps, channelSurface, setChannelSurface, activeAgentApp } =
-    useChannelAgentAppSurface({
-      channelId: activeChannelId,
-      managedAgents,
-      relayAgents: relayAgentsQuery.data ?? [],
-      members: channelMembers,
-      memberPubkeys: activeChannel?.memberPubkeys,
-    });
+  const {
+    websites,
+    channelSurface,
+    setChannelSurface,
+    activeWebsite,
+  } = useChannelWebsiteSurface(activeChannelId);
   const channelHeader = (
     <ChannelScreenHeader
       activeChannel={activeChannel}
@@ -777,7 +775,7 @@ export function ChannelScreen({
       onToggleMembers={handleToggleMembers}
       showHeaderContent={!isSinglePanelView && !isHuddleTranscript}
       transparentChrome={activeChannel?.channelType !== "forum"}
-      agentApps={agentApps}
+      websites={websites}
       channelSurface={channelSurface}
       onChannelSurfaceChange={setChannelSurface}
     />
@@ -843,7 +841,7 @@ export function ChannelScreen({
                 }
               >
                 <ChannelPane
-                  activeAgentApp={activeAgentApp}
+                  activeWebsite={activeWebsite}
                   activeChannel={activeChannel}
                   activityAgents={channelAgentSessionAgents}
                   agentPubkeys={agentPubkeys}
