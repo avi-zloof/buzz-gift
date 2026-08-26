@@ -45,6 +45,7 @@ import {
 import { SetupStep } from "./SetupStep";
 import type { DefaultConfigDraft } from "./types";
 import { isWebClient } from "@/shared/platform/runtime";
+import { requestDesktopSsoReauth } from "@/features/onboarding/connectSso";
 import { publicAssetUrl } from "@/shared/lib/publicAssetUrl";
 
 export type MachineOnboardingPage =
@@ -154,13 +155,19 @@ export function MachineOnboardingFlow({
   }, [finishMachineOnboarding]);
 
   React.useEffect(() => {
-    if (!isWebClient()) return;
-    if (page === "identity" || page === "key-import") {
-      window.location.replace("/connect");
+    if (isWebClient()) {
+      if (page === "identity" || page === "key-import") {
+        window.location.replace("/connect");
+        return;
+      }
+      if (page === "setup" || page === "config") {
+        finishMachineOnboarding();
+      }
       return;
     }
-    if (page === "setup" || page === "config") {
-      finishMachineOnboarding();
+    // Eitan desktop never uses Block identity-key onboarding.
+    if (page === "identity" || page === "key-import") {
+      requestDesktopSsoReauth();
     }
   }, [finishMachineOnboarding, page]);
 

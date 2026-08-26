@@ -15,6 +15,7 @@ import {
   connectSsoUserFacingError,
   connectSsoWebAppVersion,
   DEFAULT_CONNECT_SSO_RELAY_WS_URL,
+  desktopSsoVouchesMachineOnboarding,
   formatConnectCodeExpiry,
   hasCompletedDesktopSsoSession,
   isCompleteConnectCode,
@@ -24,7 +25,22 @@ import {
   parseConnectSsoPublicIp,
   resolveSsoDisplayName,
   shouldShowDesktopConnectSso,
+  stampDesktopSsoMachineOnboarding,
 } from "./connectSso.ts";
+
+function createMemoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: (key) => values.delete(key),
+    clear: () => values.clear(),
+    key: (index) => Array.from(values.keys())[index] ?? null,
+    get length() {
+      return values.size;
+    },
+  };
+}
 
 test("pathname_gate_is_connect_only", () => {
   assert.equal(isConnectSsoPath("/connect"), true);
@@ -319,6 +335,81 @@ test("only_completed_sso_skips_desktop_connect", () => {
     }),
     true,
   );
+});
+
+test("desktop_sso_vouches_machine_onboarding_for_local_file_identity", () => {
+  const pubkey =
+    "4faa10d17938c90b191c6825cbfee2741f02ec966e630f4397b8b39401b1999e";
+  assert.equal(
+    desktopSsoVouchesMachineOnboarding({
+      isWebClient: false,
+      hasSsoSession: true,
+      identityStorage: "local-file",
+      currentPubkey: pubkey,
+    }),
+    true,
+  );
+  assert.equal(
+    desktopSsoVouchesMachineOnboarding({
+      isWebClient: false,
+      hasSsoSession: true,
+      identityStorage: "local-file",
+      currentPubkey: pubkey,
+      ssoLastLoginPubkey: pubkey,
+    }),
+    true,
+  );
+  assert.equal(
+    desktopSsoVouchesMachineOnboarding({
+      isWebClient: false,
+      hasSsoSession: true,
+      identityStorage: "local-file",
+      currentPubkey: pubkey,
+      ssoLastLoginPubkey: "bbbb".repeat(16),
+    }),
+    false,
+  );
+  assert.equal(
+    desktopSsoVouchesMachineOnboarding({
+      isWebClient: false,
+      hasSsoSession: false,
+      identityStorage: "local-file",
+      currentPubkey: pubkey,
+    }),
+    false,
+  );
+  assert.equal(
+    desktopSsoVouchesMachineOnboarding({
+      isWebClient: true,
+      hasSsoSession: true,
+      identityStorage: "local-file",
+      currentPubkey: pubkey,
+    }),
+    false,
+  );
+});
+
+test("stamp_desktop_sso_machine_onboarding_writes_v2_and_legacy_keys", () => {
+  const storage = createMemoryStorage({});
+  const prev = globalThis.window;
+  globalThis.window = {
+    localStorage: storage,
+    location: { href: "http://localhost/" },
+  };
+  try {
+    const pubkey = "abcd".repeat(16);
+    stampDesktopSsoMachineOnboarding(pubkey);
+    assert.equal(
+      storage.getItem(`buzz-machine-onboarding-complete.v2:${pubkey}`),
+      "true",
+    );
+    assert.equal(
+      storage.getItem(`buzz-onboarding-complete.v1:${pubkey}`),
+      "true",
+    );
+  } finally {
+    globalThis.window = prev;
+  }
 });
 
 test("sso_display_name_wins_over_npub_truncation", () => {

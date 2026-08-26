@@ -32,6 +32,7 @@ import {
   markSsoCompleted,
   persistSsoDisplayName,
   persistSsoUnlockSecret,
+  stampDesktopSsoMachineOnboarding,
   type ConnectSsoApiPath,
   type ConnectSsoJson,
   type ConnectSsoNativeResult,
@@ -125,6 +126,7 @@ async function readJson(response: Response): Promise<ConnectSsoJson> {
 async function persistSsoIdentity(
   nsec: string,
   pubkey: string,
+  email: string,
   displayName?: string,
 ): Promise<void> {
   if (isWebClient()) {
@@ -143,11 +145,18 @@ async function persistSsoIdentity(
       // Directory name still comes from local SSO storage if the relay write lags.
     }
   }
-  window.localStorage.setItem(`buzz-onboarding-complete.v1:${pubkey}`, "true");
-  window.localStorage.setItem(
-    `buzz-machine-onboarding-complete.v2:${pubkey}`,
-    "true",
-  );
+  stampDesktopSsoMachineOnboarding(pubkey);
+  if (!isWebClient()) {
+    try {
+      await invokeTauri("write_sso_last_login", {
+        email,
+        displayName,
+        pubkey,
+      });
+    } catch {
+      // Boot reconciliation still works from the SSO marker + identity.key.
+    }
+  }
   const relayUrl = defaultConnectSsoRelayWsUrl();
   markCommunityOnboardingComplete(pubkey, relayUrl);
   if (loadCommunities().length === 0) {
@@ -252,7 +261,12 @@ export function ConnectSsoPage({ onAuthenticated }: ConnectSsoPageProps = {}) {
         if (!data.nsec || !data.pubkey) {
           throw new Error("Wrong code");
         }
-        await persistSsoIdentity(data.nsec, data.pubkey, data.display_name);
+        await persistSsoIdentity(
+          data.nsec,
+          data.pubkey,
+          trimmedEmail,
+          data.display_name,
+        );
         clearSsoLoggedOut();
         if (onAuthenticated) {
           onAuthenticated();

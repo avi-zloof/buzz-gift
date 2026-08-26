@@ -156,6 +156,39 @@ test("migrate_shared_identity_grants_regardless_of_community", () => {
   });
 });
 
+test("migrate_desktop_sso_session_vouches_local_file_identity", () => {
+  withFakeWindow({}, (storage) => {
+    const result = migrateMachineOnboardingCompletion(
+      PUBKEY_A,
+      undefined,
+      false,
+      {
+        hasDesktopSsoSession: true,
+        identityStorage: "local-file",
+      },
+    );
+    assert.equal(result, true, "completed SSO + local-file must vouch");
+    assert.equal(storage.getItem(V2_KEY), "true");
+  });
+});
+
+test("migrate_desktop_sso_rejects_mismatched_last_login_pubkey", () => {
+  withFakeWindow({}, (storage) => {
+    const result = migrateMachineOnboardingCompletion(
+      PUBKEY_A,
+      undefined,
+      false,
+      {
+        hasDesktopSsoSession: true,
+        identityStorage: "local-file",
+        ssoLastLoginPubkey: PUBKEY_B,
+      },
+    );
+    assert.equal(result, false, "mismatched sso-last-login must not vouch");
+    assert.equal(storage.getItem(V2_KEY), null);
+  });
+});
+
 // ── Already-completed v2 key returns true without re-writing ─────────────────
 
 test("migrate_already_completed_pubkey_returns_true_immediately", () => {

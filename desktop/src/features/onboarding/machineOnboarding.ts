@@ -2,6 +2,13 @@ import * as React from "react";
 import { type QueryStatus, useQueryClient } from "@tanstack/react-query";
 
 import { useIdentityQuery } from "@/shared/api/hooks";
+import { invokeTauri } from "@/shared/api/tauri";
+import {
+  desktopSsoVouchesMachineOnboarding,
+  isSsoCompleted,
+  type SsoLastLogin,
+  stampDesktopSsoMachineOnboarding,
+} from "@/features/onboarding/connectSso";
 import { isWebClient } from "@/shared/platform/runtime";
 
 const MACHINE_ONBOARDING_COMPLETION_STORAGE_KEY =
@@ -43,6 +50,12 @@ function forceMachineOnboarding() {
   );
 }
 
+export type MigrateMachineOnboardingOptions = {
+  hasDesktopSsoSession?: boolean;
+  identityStorage?: string | null;
+  ssoLastLoginPubkey?: string | null;
+};
+
 /** @internal Exported for unit testing only. */
 export function migrateMachineOnboardingCompletion(
   pubkey: string,
@@ -59,6 +72,7 @@ export function migrateMachineOnboardingCompletion(
    */
   activeCommunityPubkey: string | null | undefined,
   isSharedIdentity: boolean,
+  options: MigrateMachineOnboardingOptions = {},
 ) {
   if (forceMachineOnboarding()) return false;
   if (readMachineOnboardingCompletion(pubkey)) return true;
@@ -78,18 +92,24 @@ export function migrateMachineOnboardingCompletion(
     activeCommunityPubkey !== null &&
     activeCommunityPubkey === pubkey;
 
+  const desktopSsoVouches = desktopSsoVouchesMachineOnboarding({
+    isWebClient: false,
+    hasSsoSession: options.hasDesktopSsoSession,
+    identityStorage: options.identityStorage,
+    currentPubkey: pubkey,
+    ssoLastLoginPubkey: options.ssoLastLoginPubkey,
+  });
+
   if (
     !completedLegacyOnboarding &&
     !communityVouchesForPubkey &&
-    !isSharedIdentity
+    !isSharedIdentity &&
+    !desktopSsoVouches
   ) {
     return false;
   }
 
-  window.localStorage.setItem(
-    completionKey(MACHINE_ONBOARDING_COMPLETION_STORAGE_KEY, pubkey),
-    "true",
-  );
+  stampDesktopSsoMachineOnboarding(pubkey);
   return true;
 }
 
@@ -151,19 +171,45 @@ export function useMachineOnboardingState({
     ) {
       return;
     }
-    if (
-      migrateMachineOnboardingCompletion(
-        currentPubkey,
-        activeCommunityPubkey,
-        isSharedIdentity,
-      )
-    ) {
-      setCompletedPubkey(currentPubkey);
-    }
-    setEvaluatedPubkey(currentPubkey);
+    let cancelled = false;
+    void (async () => {
+      let ssoLastLoginPubkey: string | null = null;
+      if (!isWebClient()) {
+        try {
+          const lastLogin = await invokeTauri<SsoLastLogin | null>(
+            "read_sso_last_login",
+          );
+          ssoLastLoginPubkey = lastLogin?.pubkey ?? null;
+        } catch {
+          // Missing command or unreadable file — fall back to SSO marker only.
+        }
+      }
+      if (cancelled) {
+        return;
+      }
+      if (
+        migrateMachineOnboardingCompletion(
+          currentPubkey,
+          activeCommunityPubkey,
+          isSharedIdentity,
+          {
+            hasDesktopSsoSession: isSsoCompleted(),
+            identityStorage: identity?.storage,
+            ssoLastLoginPubkey,
+          },
+        )
+      ) {
+        setCompletedPubkey(currentPubkey);
+      }
+      setEvaluatedPubkey(currentPubkey);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [
-    currentPubkey,
     activeCommunityPubkey,
+    currentPubkey,
+    identity?.storage,
     identityLost,
     identityQuery.status,
     isSharedIdentity,

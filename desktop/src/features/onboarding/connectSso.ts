@@ -24,6 +24,18 @@ export const DEFAULT_CONNECT_SSO_RELAY_WS_URL = "wss://buzz2.aviz.co.il";
 
 export const BUZZ_SSO_LOGOUT_EVENT = "buzz:sso-logout";
 export const BUZZ_SSO_AUTHENTICATED_EVENT = "buzz:sso-authenticated";
+/** Show Connect without clearing the completed-session marker (desktop recovery). */
+export const BUZZ_SSO_REAUTH_EVENT = "buzz:sso-reauth";
+
+export type SsoLastLogin = {
+  email: string;
+  display_name?: string;
+  pubkey: string;
+};
+
+const MACHINE_ONBOARDING_COMPLETION_PREFIX =
+  "buzz-machine-onboarding-complete.v2";
+const LEGACY_ONBOARDING_COMPLETION_PREFIX = "buzz-onboarding-complete.v1";
 
 /** Pathname gate for the web-only `/connect` SSO page. */
 export function isConnectSsoPath(pathname: string): boolean {
@@ -156,6 +168,70 @@ export function hasCompletedDesktopSsoSession(input: {
   hasSsoSession?: boolean;
 }): boolean {
   return Boolean(input.hasSsoSession);
+}
+
+function normalizePubkeyHex(pubkey: string | null | undefined): string | null {
+  const trimmed = pubkey?.trim().toLowerCase();
+  return trimmed && trimmed.length > 0 ? trimmed : null;
+}
+
+/** Stamp machine onboarding complete for a desktop SSO identity. */
+export function stampDesktopSsoMachineOnboarding(pubkey: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const normalized = normalizePubkeyHex(pubkey);
+  if (!normalized) {
+    return;
+  }
+  window.localStorage.setItem(
+    `${MACHINE_ONBOARDING_COMPLETION_PREFIX}:${normalized}`,
+    "true",
+  );
+  window.localStorage.setItem(
+    `${LEGACY_ONBOARDING_COMPLETION_PREFIX}:${normalized}`,
+    "true",
+  );
+}
+
+/**
+ * Eitan desktop skips Block identity onboarding when work-email SSO already
+ * owns the Application Support identity.key. A mismatched sso-last-login
+ * pubkey means the on-disk key is not the SSO identity — recover via SSO.
+ */
+export function desktopSsoVouchesMachineOnboarding(input: {
+  isWebClient: boolean;
+  hasSsoSession?: boolean;
+  identityStorage?: string | null;
+  currentPubkey?: string | null;
+  ssoLastLoginPubkey?: string | null;
+}): boolean {
+  if (input.isWebClient) {
+    return false;
+  }
+  if (!hasCompletedDesktopSsoSession(input)) {
+    return false;
+  }
+  if (input.identityStorage !== "local-file") {
+    return false;
+  }
+  const pubkey = normalizePubkeyHex(input.currentPubkey);
+  if (!pubkey) {
+    return false;
+  }
+  const lastLoginPubkey = normalizePubkeyHex(input.ssoLastLoginPubkey);
+  if (lastLoginPubkey && lastLoginPubkey !== pubkey) {
+    return false;
+  }
+  return true;
+}
+
+/** Desktop recovery: show Connect without treating it as an explicit sign-out. */
+export function requestDesktopSsoReauth(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.dispatchEvent(new Event(BUZZ_SSO_REAUTH_EVENT));
 }
 
 /**

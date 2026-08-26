@@ -1,14 +1,17 @@
 use futures_util::StreamExt;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::net::IpAddr;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+use tauri::Manager;
 use url::Url;
 
 const CONNECT_SSO_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_CONNECT_SSO_RESPONSE_BYTES: usize = 64 * 1024;
 const PUBLIC_IP_REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 const PUBLIC_EGRESS_IP_URL: &str = "https://api.ipify.org";
+const SSO_LAST_LOGIN_FILE: &str = "sso-last-login.json";
 
 fn connect_sso_url(relay_url: &str, path: &str) -> Result<Url, String> {
     if path != "/connect/email" && path != "/connect/verify" {
@@ -143,6 +146,77 @@ async fn fetch_public_egress_ip_from(url: &str) -> Result<String, String> {
         .await
         .map_err(|_| "Could not determine public IP".to_string())?;
     parse_public_egress_ip(&text)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SsoLastLogin {
+    pub email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    pub pubkey: String,
+}
+
+fn sso_last_login_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())
+        .map(|dir| dir.join(SSO_LAST_LOGIN_FILE))
+}
+
+fn read_sso_last_login_from(path: &Path) -> Result<Option<SsoLastLogin>, String> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let raw = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let parsed = serde_json::from_str::<SsoLastLogin>(&raw).map_err(|error| error.to_string())?;
+    if parsed.email.trim().is_empty() || parsed.pubkey.trim().is_empty() {
+        return Err("invalid sso-last-login.json".to_string());
+    }
+    Ok(Some(parsed))
+}
+
+fn write_sso_last_login_to(path: &Path, record: &SsoLastLogin) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let payload = serde_json::to_vec_pretty(record).map_err(|error| error.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, &payload).map_err(|error| error.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// Read the last successful desktop work-email SSO login from Application Support.
+#[tauri::command]
+pub fn read_sso_last_login(app: tauri::AppHandle) -> Result<Option<SsoLastLogin>, String> {
+    read_sso_last_login_from(&sso_last_login_path(&app)?)
+}
+
+/// Persist the verified work-email SSO identity for later boot reconciliation.
+#[tauri::command]
+pub fn write_sso_last_login(
+    app: tauri::AppHandle,
+    email: String,
+    display_name: Option<String>,
+    pubkey: String,
+) -> Result<(), String> {
+    let record = SsoLastLogin {
+        email: email.trim().to_lowercase(),
+        display_name: display_name
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty()),
+        pubkey: pubkey.trim().to_lowercase(),
+    };
+    if record.email.is_empty() || record.pubkey.is_empty() {
+        return Err("invalid SSO login record".to_string());
+    }
+    write_sso_last_login_to(&sso_last_login_path(&app)?, &record)
 }
 
 #[cfg(test)]
@@ -296,5 +370,25 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ip, "203.0.113.10");
+    }
+
+    #[test]
+    fn writes_and_reads_sso_last_login_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(SSO_LAST_LOGIN_FILE);
+        let record = SsoLastLogin {
+            email: "avi.zloof@eitanmedical.com".to_string(),
+            display_name: Some("Avi Zloof".to_string()),
+            pubkey: "abcd".repeat(16),
+        };
+        write_sso_last_login_to(&path, &record).unwrap();
+        assert_eq!(read_sso_last_login_from(&path).unwrap(), Some(record));
+    }
+
+    #[test]
+    fn missing_sso_last_login_returns_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(SSO_LAST_LOGIN_FILE);
+        assert_eq!(read_sso_last_login_from(&path).unwrap(), None);
     }
 }

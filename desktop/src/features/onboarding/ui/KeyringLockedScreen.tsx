@@ -4,6 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { importIdentity, unlockWebIdentity } from "@/shared/api/tauriIdentity";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import { isWebClient } from "@/shared/platform/runtime";
+import { requestDesktopSsoReauth } from "@/features/onboarding/connectSso";
 import { useSystemColorScheme } from "@/shared/theme/useSystemColorScheme";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -24,7 +25,9 @@ export function KeyringLockedScreen() {
   React.useEffect(() => {
     if (isWebClient()) {
       window.location.replace("/connect");
+      return;
     }
+    requestDesktopSsoReauth();
   }, []);
 
   const handleReimportClick = React.useCallback(() => {

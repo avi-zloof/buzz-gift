@@ -25,6 +25,7 @@ import { initializeFontSizePreference } from "@/shared/lib/fontSizePreference";
 import { getIdentity } from "@/shared/api/tauriIdentity";
 import {
   BUZZ_SSO_LOGOUT_EVENT,
+  BUZZ_SSO_REAUTH_EVENT,
   clearSsoLoggedOut,
   connectSsoDocumentTitle,
   isConnectSsoPath,
@@ -112,8 +113,13 @@ function DesktopSessionRoot({
 
   React.useEffect(() => {
     const onLogout = () => setScreen("sso");
+    const onReauth = () => setScreen("sso");
     window.addEventListener(BUZZ_SSO_LOGOUT_EVENT, onLogout);
-    return () => window.removeEventListener(BUZZ_SSO_LOGOUT_EVENT, onLogout);
+    window.addEventListener(BUZZ_SSO_REAUTH_EVENT, onReauth);
+    return () => {
+      window.removeEventListener(BUZZ_SSO_LOGOUT_EVENT, onLogout);
+      window.removeEventListener(BUZZ_SSO_REAUTH_EVENT, onReauth);
+    };
   }, []);
 
   if (screen === "sso") {

@@ -846,6 +846,8 @@ pub fn run() {
             fetch_join_policy,
             connect_sso_http,
             fetch_public_egress_ip,
+            read_sso_last_login,
+            write_sso_last_login,
             set_prevent_sleep_active,
             get_agent_memory,
             relay_reconnect_hook,
