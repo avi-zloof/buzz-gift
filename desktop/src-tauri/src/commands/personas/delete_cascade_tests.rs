@@ -68,6 +68,7 @@ fn make_agent(
         catalog_source: None,
         relay_mesh: None,
         agent_app: None,
+        effort_level: None,
         auto_restart_on_config_change: false,
         definition_respond_to: None,
         definition_respond_to_allowlist: vec![],

@@ -91,5 +91,6 @@ pub(super) fn fixture(
         definition_parallelism: None,
         relay_mesh: None,
         agent_app: None,
+        effort_level: None,
     }
 }

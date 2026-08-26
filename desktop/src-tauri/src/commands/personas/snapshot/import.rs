@@ -654,6 +654,7 @@ pub async fn confirm_agent_snapshot_import(
             definition_parallelism: minted_parallelism,
             relay_mesh: None,
             agent_app: None,
+            effort_level: None,
             runtime: snapshot.definition.runtime.clone(),
             name_pool: snapshot.definition.name_pool.clone(),
         };

@@ -1,7 +1,7 @@
 import { npubEncode } from "nostr-tools/nip19";
 
 import { signWebRelayEvent } from "@/shared/api/tauriIdentity";
-import type { RawChannel } from "@/shared/api/tauriChannels";
+import type { RawChannel, OpenDmInput } from "@/shared/api/tauriChannels";
 import type {
   AddChannelMembersInput,
   AddChannelMembersResult,
@@ -9,7 +9,6 @@ import type {
   ChannelMessagesPageResponse,
   ChannelPageCursor,
   CreateChannelInput,
-  OpenDmInput,
   PresenceLookup,
   SetChannelPurposeInput,
   SetChannelTopicInput,

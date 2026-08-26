@@ -157,6 +157,7 @@ impl AgentDefinition {
             definition_parallelism: self.parallelism,
             relay_mesh: None,
             agent_app: None,
+            effort_level: None,
         }
     }
 }
@@ -448,6 +449,10 @@ pub struct ManagedAgentRecord {
     /// Durable agent App surface (local origin + tunnel) for restore/self-heal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_app: Option<AgentAppConfig>,
+    /// Canonical Claude Code effort level. Injected as `BUZZ_ACP_EFFORT_LEVEL` at spawn
+    /// so the harness applies it via `session/set_config_option` at session creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort_level: Option<String>,
 }
 
 /// Typed relay-mesh configuration carried on a [`ManagedAgentRecord`].
@@ -1000,6 +1005,8 @@ pub fn resolve_mint_behavioral_defaults(
 
 mod catalog_source;
 pub use catalog_source::CatalogSource;
+mod relay_mesh;
+pub use relay_mesh::RelayMeshConfig;
 mod requests;
 pub use requests::*;
 
