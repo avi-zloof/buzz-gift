@@ -121,6 +121,18 @@ export function findStarterChannels(
   return { generalChannel, welcomeChannel };
 }
 
+/** Legacy welcome-everyone metadata still needs a Tauri ensure pass for rename. */
+export function starterWelcomeNeedsLegacyRename(
+  welcomeChannel: Channel | null | undefined,
+) {
+  return (
+    welcomeChannel !== null &&
+    welcomeChannel !== undefined &&
+    normalizeChannelName(welcomeChannel.name) ===
+      STARTER_WELCOME_CHANNEL_LEGACY_NAME
+  );
+}
+
 function hasOnlyCurrentOrAllowedMembers(
   channel: Channel,
   allowedMemberPubkeys: readonly string[] = [],
@@ -333,7 +345,10 @@ export async function ensureStarterChannels(
 ): Promise<StarterChannelsResult> {
   const existingChannels = await client.getChannels();
   const existingStarters = findStarterChannels(existingChannels);
-  if (existingStarters) {
+  if (
+    existingStarters &&
+    !starterWelcomeNeedsLegacyRename(existingStarters.welcomeChannel)
+  ) {
     return {
       channels: existingChannels,
       ...existingStarters,

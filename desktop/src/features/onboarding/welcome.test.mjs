@@ -12,6 +12,7 @@ import {
   markWelcomeChannelEnsured,
   pickCanonicalPrivateWelcomeChannel,
   rememberPendingWelcomeChannel,
+  starterWelcomeNeedsLegacyRename,
   WELCOME_CHANNEL_DESCRIPTION,
   WELCOME_CHANNEL_NAME,
 } from "./welcome.ts";
@@ -468,13 +469,64 @@ test("findStarterChannels matches legacy welcome-everyone display name", async (
     name: "welcome-everyone",
     visibility: "open",
   });
+  let ensureCalls = 0;
 
   const result = await ensureStarterChannels({
     getChannels: async () => [general, welcomeEveryone],
     ensureStarterChannels: async () => {
-      throw new Error("should not ensure when legacy welcome exists");
+      ensureCalls += 1;
+      return [
+        general,
+        makeChannel({
+          id: "welcome-everyone-channel",
+          name: "Welcome",
+          visibility: "open",
+        }),
+      ];
     },
   });
 
-  assert.equal(result.welcomeChannel, welcomeEveryone);
+  assert.equal(ensureCalls, 1);
+  assert.equal(result.welcomeChannel.name, "Welcome");
+});
+
+test("ensureStarterChannels invokes ensure when legacy welcome-everyone name remains", async () => {
+  const general = makeChannel({
+    id: "general-channel",
+    name: "general",
+    visibility: "open",
+  });
+  const legacyWelcome = makeChannel({
+    id: "welcome-everyone-channel",
+    name: "welcome-everyone",
+    visibility: "open",
+  });
+  let ensureCalls = 0;
+
+  const result = await ensureStarterChannels({
+    getChannels: async () => [general, legacyWelcome],
+    ensureStarterChannels: async () => {
+      ensureCalls += 1;
+      return [general, legacyWelcome];
+    },
+  });
+
+  assert.equal(ensureCalls, 1);
+  assert.equal(result.generalChannel, general);
+  assert.equal(result.welcomeChannel, legacyWelcome);
+});
+
+test("starterWelcomeNeedsLegacyRename is false once display name is Welcome", () => {
+  assert.equal(
+    starterWelcomeNeedsLegacyRename(
+      makeChannel({ name: "welcome-everyone", visibility: "open" }),
+    ),
+    true,
+  );
+  assert.equal(
+    starterWelcomeNeedsLegacyRename(
+      makeChannel({ name: "Welcome", visibility: "open" }),
+    ),
+    false,
+  );
 });

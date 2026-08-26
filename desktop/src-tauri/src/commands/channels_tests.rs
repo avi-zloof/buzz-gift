@@ -369,3 +369,35 @@ fn starter_welcome_matches_legacy_name_and_deterministic_id() {
     };
     assert!(is_matching_starter_channel(&by_display_name, spec, relay_scope));
 }
+
+#[test]
+fn starter_welcome_legacy_rename_gate() {
+    let spec = &STARTER_CHANNELS[1];
+    let legacy = ChannelInfo {
+        id: "welcome-id".to_string(),
+        name: "welcome-everyone".to_string(),
+        channel_type: "stream".to_string(),
+        visibility: "open".to_string(),
+        description: "".to_string(),
+        topic: None,
+        purpose: None,
+        member_count: 0,
+        member_pubkeys: Vec::new(),
+        last_message_at: None,
+        archived_at: None,
+        participants: Vec::new(),
+        participant_pubkeys: Vec::new(),
+        is_member: true,
+        ttl_seconds: None,
+        ttl_deadline: None,
+    };
+    let renamed = ChannelInfo {
+        name: "Welcome".to_string(),
+        ..legacy.clone()
+    };
+    let general_spec = &STARTER_CHANNELS[0];
+
+    assert!(starter_welcome_needs_legacy_rename(&legacy, spec));
+    assert!(!starter_welcome_needs_legacy_rename(&renamed, spec));
+    assert!(!starter_welcome_needs_legacy_rename(&legacy, general_spec));
+}

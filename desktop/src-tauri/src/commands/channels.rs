@@ -549,11 +549,7 @@ async fn maybe_rename_legacy_starter_welcome(
     channel: &ChannelInfo,
     spec: &StarterChannelSpec,
 ) -> Result<(), String> {
-    if spec.slug != "welcome-everyone" {
-        return Ok(());
-    }
-
-    if normalize_channel_name(&channel.name) != "welcome-everyone" {
+    if !starter_welcome_needs_legacy_rename(channel, spec) {
         return Ok(());
     }
 
@@ -565,8 +561,20 @@ async fn maybe_rename_legacy_starter_welcome(
         None,
         None,
     )?;
-    submit_event_with_keys(builder, state, keys, None).await?;
-    Ok(())
+    match submit_event_with_keys(builder, state, keys, None).await {
+        Ok(_) => Ok(()),
+        Err(error) => {
+            eprintln!(
+                "buzz-desktop: legacy starter Welcome rename skipped: {error}"
+            );
+            Ok(())
+        }
+    }
+}
+
+fn starter_welcome_needs_legacy_rename(channel: &ChannelInfo, spec: &StarterChannelSpec) -> bool {
+    spec.slug == "welcome-everyone"
+        && normalize_channel_name(&channel.name) == "welcome-everyone"
 }
 
 async fn fetch_starter_channel_metadata(
@@ -736,6 +744,8 @@ pub async fn ensure_starter_channels(
         &relay_scope,
     )
     .await?;
+
+    existing_channels = get_channels(state.clone()).await?;
     Ok(existing_channels)
 }
 

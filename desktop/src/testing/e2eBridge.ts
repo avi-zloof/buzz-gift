@@ -6240,6 +6240,14 @@ async function handleEnsureStarterChannels(
     if (!channel) {
       throw new Error(`Starter channel ${channelName} not found.`);
     }
+    if (
+      channelName === STARTER_WELCOME_CHANNEL_NAME &&
+      channel.name === "welcome-everyone"
+    ) {
+      channel.name = STARTER_WELCOME_CHANNEL_NAME;
+      syncMockChannel(channel);
+      touchMockChannel(channel);
+    }
     ensureMember(channel);
   }
 
