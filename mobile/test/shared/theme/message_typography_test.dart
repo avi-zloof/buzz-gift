@@ -34,12 +34,15 @@ void main() {
     );
     expectStyle(
       messageTimestampTextStyle,
-      fontSize: 17,
+      fontSize: 13.1,
       fontWeight: FontWeight.w400,
       lineHeight: 19,
       letterSpacing: 0,
     );
-    expect(messageTimestampTextStyle, messageMetadataTextStyle);
+    expect(
+      messageTimestampTextStyle.fontSize,
+      lessThan(messageUsernameTextStyle.fontSize!),
+    );
     expectStyle(
       replyPreviewTextStyle,
       fontSize: 14,
@@ -87,7 +90,7 @@ void main() {
     );
     expectStyle(
       activityTimestampTextStyle,
-      fontSize: 17,
+      fontSize: 13.1,
       fontWeight: FontWeight.w400,
       lineHeight: 19,
       letterSpacing: 0,

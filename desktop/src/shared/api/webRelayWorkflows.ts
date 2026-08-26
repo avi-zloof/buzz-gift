@@ -54,6 +54,7 @@ function workflowFromEvent(ev: RelayEvent): Workflow {
   const ts = ev.created_at;
   return {
     id,
+    revision: ev.id,
     name,
     ownerPubkey: ev.pubkey,
     channelId: channelId ?? null,
@@ -135,6 +136,7 @@ export async function webCreateWorkflow(
   return {
     workflow: {
       id: workflowId,
+      revision: signed.id,
       name,
       ownerPubkey: identity.pubkey,
       channelId,
@@ -180,6 +182,7 @@ export async function webUpdateWorkflow(
   return {
     workflow: {
       ...prior,
+      revision: signed.id,
       name,
       definition,
       updatedAt: now,

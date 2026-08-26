@@ -210,7 +210,7 @@ export function CommunityOnboardingFlow({
     void listPersonas()
       .then((personas) =>
         setStarterPersonas(
-          ["Fizz", "Honey", "Bumble"].flatMap((name) => {
+          ["Fizz", "Honey", "Pollen"].flatMap((name) => {
             const persona = personas.find(
               (candidate) => candidate.displayName === name,
             );

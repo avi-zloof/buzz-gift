@@ -635,6 +635,7 @@ function parseAgentProfileEvent(ev: RelayEvent): RelayAgent | null {
 
   return {
     pubkey,
+    ownerPubkey: null,
     name,
     agentType,
     channels,

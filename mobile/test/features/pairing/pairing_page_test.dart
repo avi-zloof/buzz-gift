@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:buzz/features/pairing/pairing_page.dart';
 import 'package:buzz/features/pairing/pairing_provider.dart';
+import 'package:buzz/shared/community/community.dart';
+import 'package:buzz/shared/security/sensitive_action_authorizer.dart';
 import 'package:buzz/shared/theme/theme.dart';
 import 'package:buzz/shared/widgets/buzz_loading_indicator.dart';
 import 'package:buzz/shared/widgets/tappable_flapping_bee.dart';
@@ -230,6 +234,104 @@ void main() {
       expect(notifier.pairedCodes, [code]);
     });
 
+    testWidgets('new identity import offers protection checked by default', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            pairingProvider.overrideWith(() => _ConfirmingSasPairingNotifier()),
+          ],
+          child: MaterialApp(theme: AppTheme.dark(), home: const PairingPage()),
+        ),
+      );
+
+      final checkbox = tester.widget<CheckboxListTile>(
+        find.byKey(const Key('protect-sensitive-actions-checkbox')),
+      );
+      expect(checkbox.value, isTrue);
+      expect(find.text('Use biometrics'), findsOneWidget);
+      expect(find.text('For secure actions'), findsOneWidget);
+    });
+
+    testWidgets('uses the native Face ID label on iOS', (tester) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              pairingProvider.overrideWith(
+                () => _ConfirmingSasPairingNotifier(),
+              ),
+              enrolledBiometricsProvider.overrideWith(
+                (_) async => const [BiometricType.face],
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.dark(),
+              home: const PairingPage(),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Use Face ID'), findsOneWidget);
+        expect(find.text('Use biometrics'), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      }
+    });
+
+    testWidgets('uses the native Touch ID label on iOS', (tester) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              pairingProvider.overrideWith(
+                () => _ConfirmingSasPairingNotifier(),
+              ),
+              enrolledBiometricsProvider.overrideWith(
+                (_) async => const [BiometricType.fingerprint],
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.dark(),
+              home: const PairingPage(),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Use Touch ID'), findsOneWidget);
+        expect(find.text('Use Face ID'), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      }
+    });
+
+    testWidgets('desktop recovery does not show protection checkbox', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            pairingProvider.overrideWith(
+              () => _ConfirmingSasPairingNotifier(sendsIdentityToDesktop: true),
+            ),
+          ],
+          child: MaterialApp(theme: AppTheme.dark(), home: const PairingPage()),
+        ),
+      );
+
+      expect(
+        find.byKey(const Key('protect-sensitive-actions-checkbox')),
+        findsNothing,
+      );
+    });
+
     testWidgets('recovery SAS warns about permanent desktop access', (
       tester,
     ) async {
@@ -266,6 +368,10 @@ class _ErrorPairingNotifier extends Notifier<PairingState>
       PairingState(status: PairingStatus.error, errorMessage: error);
 
   @override
+  Future<bool> authorizeIdentityExport({required Community community}) async =>
+      true;
+
+  @override
   Future<void> pair(String rawInput) async {}
 
   @override
@@ -273,6 +379,9 @@ class _ErrorPairingNotifier extends Notifier<PairingState>
 
   @override
   void confirmSas() {}
+
+  @override
+  void setProtectSensitiveActions(bool value) {}
 
   @override
   void denySas() {}
@@ -284,6 +393,10 @@ class _ConnectingPairingNotifier extends Notifier<PairingState>
   PairingState build() => const PairingState(status: PairingStatus.connecting);
 
   @override
+  Future<bool> authorizeIdentityExport({required Community community}) async =>
+      true;
+
+  @override
   Future<void> pair(String rawInput) async {}
 
   @override
@@ -291,6 +404,9 @@ class _ConnectingPairingNotifier extends Notifier<PairingState>
 
   @override
   void confirmSas() {}
+
+  @override
+  void setProtectSensitiveActions(bool value) {}
 
   @override
   void denySas() {}
@@ -304,6 +420,10 @@ class _RecordingPairingNotifier extends Notifier<PairingState>
   PairingState build() => const PairingState();
 
   @override
+  Future<bool> authorizeIdentityExport({required Community community}) async =>
+      true;
+
+  @override
   Future<void> pair(String rawInput) async => pairedCodes.add(rawInput);
 
   @override
@@ -311,6 +431,9 @@ class _RecordingPairingNotifier extends Notifier<PairingState>
 
   @override
   void confirmSas() {}
+
+  @override
+  void setProtectSensitiveActions(bool value) {}
 
   @override
   void denySas() {}
@@ -330,6 +453,10 @@ class _ConfirmingSasPairingNotifier extends Notifier<PairingState>
   );
 
   @override
+  Future<bool> authorizeIdentityExport({required Community community}) async =>
+      true;
+
+  @override
   Future<void> pair(String rawInput) async {}
 
   @override
@@ -337,6 +464,9 @@ class _ConfirmingSasPairingNotifier extends Notifier<PairingState>
 
   @override
   void confirmSas() {}
+
+  @override
+  void setProtectSensitiveActions(bool value) {}
 
   @override
   void denySas() {}

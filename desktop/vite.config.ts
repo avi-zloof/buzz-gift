@@ -101,6 +101,10 @@ export default defineConfig(({ mode }) => ({
     alias: {
       "@": "/src",
       "@features-manifest": path.resolve(__dirname, "../preview-features.json"),
+      "@model-capabilities-manifest": path.resolve(
+        __dirname,
+        "../scripts/model-capabilities.json",
+      ),
     },
   },
 

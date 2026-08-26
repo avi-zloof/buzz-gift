@@ -28,6 +28,7 @@ import type {
 
 type RawWorkflow = {
   id: string;
+  revision: string;
   name: string;
   owner_pubkey: string;
   channel_id: string | null;
@@ -109,6 +110,7 @@ type RawApprovalActionResponse = {
 function fromRawWorkflow(raw: RawWorkflow): Workflow {
   return {
     id: raw.id,
+    revision: raw.revision,
     name: raw.name,
     ownerPubkey: raw.owner_pubkey,
     channelId: raw.channel_id,
@@ -249,6 +251,7 @@ export async function createWorkflow(
 export async function updateWorkflow(
   workflowId: string,
   yamlDefinition: string,
+  expectedRevision: string,
 ): Promise<WorkflowSaveResult> {
   if (isWebClient()) {
     return webUpdateWorkflow(workflowId, yamlDefinition);
@@ -256,6 +259,7 @@ export async function updateWorkflow(
   const raw = await invokeTauri<RawWorkflowSaveResponse>("update_workflow", {
     workflowId,
     yamlDefinition,
+    expectedRevision,
   });
   return fromRawWorkflowSave(raw);
 }
