@@ -47,6 +47,9 @@ const _mediaPolicyUploadMessage = "We couldn't prepare this image for upload.";
 
 typedef PickGalleryImage = Future<XFile?> Function();
 
+/// Captures one image with the system camera, or returns null when cancelled.
+typedef PickCameraImage = Future<XFile?> Function();
+
 /// Selects multiple gallery images for upload in picker order.
 typedef PickGalleryImages = Future<List<XFile>> Function();
 typedef PickGalleryVideo = Future<XFile?> Function();
@@ -197,6 +200,7 @@ class MediaUploadService {
   final String _baseUrl;
   final String? _nsec;
   final PickGalleryImage _pickGalleryImage;
+  final PickCameraImage? _pickCameraImage;
   final PickGalleryImages _pickGalleryImages;
   final PickGalleryVideo _pickGalleryVideo;
   final PickAttachmentFile? _pickAttachmentFile;
@@ -213,6 +217,7 @@ class MediaUploadService {
     required String baseUrl,
     required String? nsec,
     required PickGalleryImage pickGalleryImage,
+    PickCameraImage? pickCameraImage,
     PickGalleryImages? pickGalleryImages,
     required PickGalleryVideo pickGalleryVideo,
     PickAttachmentFile? pickAttachmentFile,
@@ -226,6 +231,7 @@ class MediaUploadService {
   }) : _baseUrl = baseUrl,
        _nsec = nsec,
        _pickGalleryImage = pickGalleryImage,
+       _pickCameraImage = pickCameraImage,
        _pickGalleryImages =
            pickGalleryImages ??
            (() async {
@@ -252,6 +258,23 @@ class MediaUploadService {
 
   Future<BlobDescriptor?> pickAndUploadImage() async {
     final pickedImage = await _pickGalleryImage();
+    if (pickedImage == null) return null;
+    return uploadImage(pickedImage);
+  }
+
+  /// Opens the system photo library without uploading the selected image.
+  Future<XFile?> pickGalleryImage() => _pickGalleryImage();
+
+  /// Opens the system camera without uploading the captured image.
+  Future<XFile?> captureImage() async => _pickCameraImage?.call();
+
+  /// Produces displayable, sanitized image bytes before an upload begins.
+  Future<Uint8List> prepareImageBytes(XFile image) async =>
+      (await _prepareUploadImage(image)).bytes;
+
+  /// Opens the system camera and uploads the captured image.
+  Future<BlobDescriptor?> captureAndUploadImage() async {
+    final pickedImage = await _pickCameraImage?.call();
     if (pickedImage == null) return null;
     return uploadImage(pickedImage);
   }
@@ -914,3 +937,4 @@ final mediaUploadServiceProvider = Provider<MediaUploadService>((ref) {
   ref.onDispose(service.dispose);
   return service;
 });
+

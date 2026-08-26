@@ -17,6 +17,7 @@ export async function sendChannelMessage(
   sentFromThreadTag?: string[],
   expectedRelayUrl?: string,
   expectedSignerPubkey?: string,
+  rootEventId?: string | null,
 ): Promise<SendChannelMessageResult> {
   if (isWebClient()) {
     return webSendChannelMessage({
@@ -37,6 +38,7 @@ export async function sendChannelMessage(
       channelId,
       content,
       parentEventId,
+      rootEventId: rootEventId ?? null,
       mediaTags: mediaTags ?? null,
       emojiTags: emojiTags ?? null,
       mentionTags: mentionTags ?? null,

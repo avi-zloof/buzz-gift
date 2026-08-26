@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'features/invites/invite_join_provider.dart';
 import 'shared/deeplink/pending_deep_link_provider.dart';
 import 'shared/notifications/local_notifications_service.dart';
 import 'shared/theme/theme_provider.dart';
@@ -14,7 +15,12 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
 
   final container = ProviderContainer(
-    overrides: [savedPrefsProvider.overrideWithValue(prefs)],
+    overrides: [
+      savedPrefsProvider.overrideWithValue(prefs),
+      inviteJoinRecoveryProvider.overrideWith(
+        (ref) => (scope) => buildMobileInviteJoinRecovery(ref, scope),
+      ),
+    ],
   );
 
   await LocalNotificationsService.instance.initialize(

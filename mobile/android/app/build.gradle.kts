@@ -46,6 +46,13 @@ if (worktreeLabel != null && !worktreeLabel.matches(Regex("""[A-Za-z0-9._-]+""")
             "resources), got: " + worktreeLabel,
     )
 }
+val worktreeAppName = worktreeProps.getProperty("appName")?.takeIf { it.isNotBlank() }
+if (worktreeAppName != null && !worktreeAppName.matches(Regex("""[A-Za-z0-9._() \-]+"""))) {
+    throw GradleException(
+        "worktree.properties appName must contain only letters, numbers, spaces, ., _, -, or " +
+            "parentheses, got: " + worktreeAppName,
+    )
+}
 val worktreeIdSuffix =
     worktreeProps.getProperty("applicationIdSuffix")?.takeIf { it.isNotBlank() }
 val debugIdSuffix =
@@ -134,10 +141,16 @@ android {
             if (debugIdSuffix != null) {
                 applicationIdSuffix = debugIdSuffix
             }
-            if (worktreeLabel != null) {
-                resValue("string", "app_name", "Eitan-Buzz")
-            } else if (debugAppName != null) {
-                resValue("string", "app_name", debugAppName)
+            val resolvedAppName =
+                when {
+                    worktreeLabel != null -> "Eitan-Buzz"
+                    debugAppName != null -> debugAppName
+                    worktreeAppName != null -> worktreeAppName
+                    else -> null
+                }
+            if (resolvedAppName != null) {
+                resValue("string", "app_name", resolvedAppName)
+
             }
         }
         release {

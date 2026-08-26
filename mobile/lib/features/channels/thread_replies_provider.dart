@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../shared/relay/relay.dart';
+import 'channel_event_order.dart';
 import 'pending_local_messages_provider.dart';
 
 class ThreadRepliesArgs {
@@ -303,6 +304,12 @@ final threadRepliesWithLocalProvider = Provider.autoDispose
       final localReplies = ref.watch(threadLocalRepliesProvider(args));
       if (authoritativeIds.isNotEmpty && localReplies.isNotEmpty) {
         if (localReplies.any((event) => authoritativeIds.contains(event.id))) {
+          final localRepliesNotifier = ref.read(
+            threadLocalRepliesProvider(args).notifier,
+          );
+          final pendingMessagesNotifier = ref.read(
+            pendingLocalMessagesProvider(args.channelId).notifier,
+          );
           Future.microtask(() {
             if (!ref.mounted) return;
             ref
@@ -348,8 +355,5 @@ List<NostrEvent> _mergeReplies(
   for (final event in [...first, ...second]) {
     byId[event.id] = event;
   }
-  return byId.values.toList()..sort((a, b) {
-    final createdAt = a.createdAt.compareTo(b.createdAt);
-    return createdAt != 0 ? createdAt : a.id.compareTo(b.id);
-  });
+  return byId.values.toList()..sort(compareThreadRepliesChronologically);
 }
