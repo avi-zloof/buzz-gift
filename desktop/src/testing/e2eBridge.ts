@@ -13019,6 +13019,12 @@ export function maybeInstallE2eTauriMocks() {
         return null;
       case "set_main_webview_draws_background":
         return null;
+      case "show_channel_embed":
+        return null;
+      case "set_channel_embed_bounds":
+        return null;
+      case "hide_channel_embed":
+        return null;
       case "plugin:window|is_fullscreen":
         return false;
       // Settings reads the app version through the app plugin. Without this the
