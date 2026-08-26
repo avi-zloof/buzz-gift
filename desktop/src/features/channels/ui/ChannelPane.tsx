@@ -580,7 +580,7 @@ export const ChannelPane = React.memo(function ChannelPane({
       className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden"
       style={isHuddleTranscript ? HUDDLE_TRANSCRIPT_ROOT_STYLE : undefined}
     >
-      {!isSinglePanelView && !isHuddleTranscript ? (
+      {!isSinglePanelView && !isHuddleTranscript && !activeWebsite ? (
         <div
           aria-hidden="true"
           className={cn(

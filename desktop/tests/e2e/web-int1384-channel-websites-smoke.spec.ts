@@ -98,7 +98,7 @@ test.describe("INT-1384 web channel websites", () => {
     await expect(page.getByTestId("message-composer")).toHaveCount(0);
     await saveScreenshot(page, "04-website-pane");
 
-    await page.getByTestId("channel-surface-chat").click();
+    await page.getByTestId("chat-title").click();
     await expect(page.getByTestId("message-composer")).toBeVisible({
       timeout: 30_000,
     });

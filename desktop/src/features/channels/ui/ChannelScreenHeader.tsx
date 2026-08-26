@@ -191,7 +191,13 @@ export function ChannelScreenHeader({
       title={activeChannelTitle}
       transparentChrome={transparentChrome}
       visibility={activeChannel?.visibility}
-      belowTitle={
+      stackContentBelow={channelSurface !== "chat"}
+      onTitleClick={
+        channelSurface !== "chat" && onChannelSurfaceChange
+          ? () => onChannelSurfaceChange("chat")
+          : undefined
+      }
+      titleExtras={
         onChannelSurfaceChange && websites.length > 0 ? (
           <ChannelWebsiteTabs
             onSurfaceChange={onChannelSurfaceChange}

@@ -136,7 +136,7 @@ async function main() {
   }
   await page.waitForTimeout(10000);
 
-  await page.waitForSelector("[data-testid='channel-agent-app-tabs'], [data-testid='channel-surface-chat']", {
+  await page.waitForSelector("[data-testid='channel-agent-app-tabs']", {
     timeout: 30000,
   }).catch(() => {});
 
