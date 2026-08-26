@@ -129,10 +129,9 @@ fn non_empty_env(name: &str) -> Option<String> {
 
 /// Atrium origin for web SSO proxy (`POST /graphOps/api/run`).
 ///
-/// Prefers `BUZZ_ATRIUM_BASE` so relay SSO stays independent of `ATRIUM_BASE`,
-/// which agents and `atrium-connect` use for their own Atrium sessions.
+/// Prefers `BUZZ_SSO_MAILER_URL` so relay SSO stays independent of `ATRIUM_BASE`.
 fn atrium_base_from_env() -> String {
-    non_empty_env("BUZZ_ATRIUM_BASE")
+    non_empty_env("BUZZ_SSO_MAILER_URL")
         .or_else(|| non_empty_env("ATRIUM_BASE"))
         .unwrap_or_else(|| DEFAULT_ATRIUM_BASE.to_string())
 }
@@ -484,25 +483,25 @@ mod tests {
     #[test]
     fn atrium_base_env_precedence() {
         let _guard = ENV_MUTEX.lock().unwrap();
-        let previous_buzz = std::env::var_os("BUZZ_ATRIUM_BASE");
+        let previous_mailer = std::env::var_os("BUZZ_SSO_MAILER_URL");
         let previous_atrium = std::env::var_os("ATRIUM_BASE");
 
-        std::env::set_var("BUZZ_ATRIUM_BASE", "https://buzz-atrium.example");
+        std::env::set_var("BUZZ_SSO_MAILER_URL", "https://sso-mailer.example");
         std::env::set_var("ATRIUM_BASE", "http://127.0.0.1:18771");
         assert_eq!(
             atrium_base_from_env(),
-            "https://buzz-atrium.example"
+            "https://sso-mailer.example"
         );
 
-        std::env::remove_var("BUZZ_ATRIUM_BASE");
+        std::env::remove_var("BUZZ_SSO_MAILER_URL");
         std::env::set_var("ATRIUM_BASE", "http://127.0.0.1:18771");
         assert_eq!(atrium_base_from_env(), "http://127.0.0.1:18771");
 
-        std::env::remove_var("BUZZ_ATRIUM_BASE");
+        std::env::remove_var("BUZZ_SSO_MAILER_URL");
         std::env::remove_var("ATRIUM_BASE");
         assert_eq!(atrium_base_from_env(), DEFAULT_ATRIUM_BASE);
 
-        restore_env("BUZZ_ATRIUM_BASE", previous_buzz);
+        restore_env("BUZZ_SSO_MAILER_URL", previous_mailer);
         restore_env("ATRIUM_BASE", previous_atrium);
     }
 }
