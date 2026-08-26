@@ -85,6 +85,7 @@ mod tests {
                 }
             },
             backend_agent_id: None,
+            provider_policy_pending: false,
             provider_binary_path: None,
             team_id: None,
             persona_team_dir: None,
@@ -113,6 +114,7 @@ mod tests {
             definition_parallelism: None,
             relay_mesh: None,
             agent_app: None,
+            effort_level: None,
         }
     }
 

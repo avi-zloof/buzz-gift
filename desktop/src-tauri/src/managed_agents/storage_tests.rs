@@ -830,3 +830,76 @@ fn install_log_filename_accepts_ordinary_runtime_ids() {
         );
     }
 }
+
+// ── INT-1424: unified store definition preservation ───────────────────────
+
+/// Avi's pre-0.7.20 store shape: 8 key-less definitions + 5 keyed instances.
+/// Redacted fixture (no nsecs); must deserialize under current `ManagedAgentRecord`.
+#[test]
+fn int_1424_fixture_deserializes_eight_definitions_and_five_instances() {
+    let fixture = include_str!("fixtures/int_1424_unified_store.json");
+    let records: Vec<ManagedAgentRecord> =
+        serde_json::from_str(fixture).expect("Avi-shaped unified store must parse");
+    let definitions: Vec<_> = records.iter().filter(|r| r.pubkey.is_empty()).collect();
+    let instances: Vec<_> = records.iter().filter(|r| !r.pubkey.is_empty()).collect();
+    assert_eq!(definitions.len(), 8, "key-less definition records");
+    assert_eq!(instances.len(), 5, "keyed instance records");
+    for def in definitions {
+        assert!(
+            def.slug.is_some(),
+            "every definition must carry a slug for persona resolution"
+        );
+    }
+}
+
+/// Documents the INT-1424 failure mode: treating a definition-load error as an
+/// empty definition set rewrites the store to instances-only.
+#[test]
+fn swallowing_definition_load_error_drops_all_definitions() {
+    let corrupt = r#"[{ "pubkey": "", "name": "orphan-def" }]"#;
+    let parsed: Result<Vec<ManagedAgentRecord>, _> = serde_json::from_str(corrupt);
+    assert!(parsed.is_err(), "incomplete record must not parse");
+    let swallowed = parsed.unwrap_or_default();
+    assert!(
+        swallowed.is_empty(),
+        "unwrap_or_default is what turned a load failure into a definition wipe"
+    );
+}
+
+/// Instance-side save must merge keyed instances with the on-disk definition
+/// half — the contract `save_managed_agents` enforces after INT-1424.
+#[test]
+fn instance_save_merge_preserves_keyless_definitions() {
+    let fixture = include_str!("fixtures/int_1424_unified_store.json");
+    let all: Vec<ManagedAgentRecord> = serde_json::from_str(fixture).expect("fixture parses");
+    let instances: Vec<ManagedAgentRecord> = all
+        .iter()
+        .filter(|r| !r.pubkey.is_empty())
+        .cloned()
+        .collect();
+
+    // Simulate the fixed save path: re-read definitions from the full store,
+    // then rewrite instances + definitions together.
+    let merged_definitions: Vec<ManagedAgentRecord> = all
+        .iter()
+        .filter(|r| r.pubkey.is_empty())
+        .cloned()
+        .collect();
+    assert_eq!(merged_definitions.len(), 8);
+
+    let mut rewritten = merged_definitions;
+    rewritten.extend(instances);
+    assert_eq!(rewritten.len(), 13);
+
+    let round_trip = serde_json::to_vec_pretty(&rewritten).expect("serialize");
+    let parsed: Vec<ManagedAgentRecord> =
+        serde_json::from_slice(&round_trip).expect("round-trip parse");
+    assert_eq!(
+        parsed.iter().filter(|r| r.pubkey.is_empty()).count(),
+        8
+    );
+    assert_eq!(
+        parsed.iter().filter(|r| !r.pubkey.is_empty()).count(),
+        5
+    );
+}

@@ -108,7 +108,7 @@ pub struct UserNotesResponse {
     pub next_cursor: Option<UserNotesCursor>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ChannelInfo {
     pub id: String,
     pub name: String,

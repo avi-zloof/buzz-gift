@@ -364,7 +364,11 @@ fn hydrate_keys_with(store: &impl KeyStore, records: &mut [ManagedAgentRecord]) 
 /// before the wholesale rewrite so a definition is never dropped by an
 /// instance-side save (and vice versa via [`save_agent_definitions`]).
 pub fn save_managed_agents(app: &AppHandle, records: &[ManagedAgentRecord]) -> Result<(), String> {
-    let definitions = load_agent_definitions(app).unwrap_or_default();
+    // Never swallow a definition-load failure into an instances-only rewrite.
+    // `load_managed_agents` may have succeeded earlier in the same boot, but a
+    // parse error here must fail loud — `unwrap_or_default()` silently dropped
+    // every key-less definition on INT-1424's first 0.7.20 launch.
+    let definitions = load_agent_definitions(app)?;
     let mut sorted = records.to_vec();
     // A caller-supplied key-less record would collide with the definition
     // half re-read below; instances always carry a pubkey.
