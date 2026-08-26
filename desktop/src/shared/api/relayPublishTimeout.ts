@@ -11,8 +11,12 @@ export function raceTimeout<T>(
   timeoutMs: number,
   timeoutMessage: string,
   setTimeoutFn: (fn: () => void, ms: number) => TimeoutHandle = (fn, ms) =>
-    window.setTimeout(fn, ms) as unknown as TimeoutHandle,
-  clearTimeoutFn: (id: TimeoutHandle) => void = (id) => window.clearTimeout(id),
+    (typeof window === "undefined" ? setTimeout : window.setTimeout)(
+      fn,
+      ms,
+    ) as unknown as TimeoutHandle,
+  clearTimeoutFn: (id: TimeoutHandle) => void = (id) =>
+    (typeof window === "undefined" ? clearTimeout : window.clearTimeout)(id),
 ): Promise<T> {
   if (timeoutMs <= 0) {
     return Promise.reject(new Error(timeoutMessage));
