@@ -10,6 +10,7 @@ export async function editMessage(
   emojiTags?: string[][],
   mentionPubkeys?: string[],
   suppressLinkPreviews?: boolean,
+  mentionTags?: string[][],
 ): Promise<void> {
   if (isWebClient()) {
     await webEditMessage({
@@ -30,6 +31,7 @@ export async function editMessage(
       emojiTags: emojiTags ?? [],
       mentionPubkeys: mentionPubkeys ?? [],
       suppressLinkPreviews: suppressLinkPreviews ?? false,
+      mentionTags: mentionTags ?? null,
     },
   });
 }

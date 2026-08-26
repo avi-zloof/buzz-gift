@@ -2,30 +2,75 @@ import * as React from "react";
 import { useQueryClient, type QueryStatus } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import {
+  managedAgentsQueryKey,
+  relayAgentsQueryKey,
+} from "@/features/agents/hooks";
 import { channelsQueryKey } from "@/features/channels/hooks";
 import {
   ensureStarterChannels,
+  ensureWelcomeChannel,
   hasEnsuredWelcomeChannel,
   markWelcomeChannelEnsured,
   notifyWelcomeChannelReady,
   rememberPendingWelcomeChannel,
 } from "@/features/onboarding/welcome";
 import { forceFreshOnboarding } from "@/features/onboarding/devFreshOnboarding";
+import { ensureWelcomeCanvas } from "@/features/onboarding/welcomeCanvas";
+import { ensureWelcomeTeam } from "@/features/onboarding/welcomeGuide";
 import { useProfileQuery } from "@/features/profile/hooks";
 import { useCommunities } from "@/features/communities/useCommunities";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import type { Channel } from "@/shared/api/types";
 import {
+  createChannel,
+  deleteChannel,
   ensureStarterChannels as ensureStarterChannelsCommand,
+  getChannelMembers,
   getChannels,
+  updateChannel,
 } from "@/shared/api/tauri";
 import { isWebClient } from "@/shared/platform/runtime";
+
+// Adapter: resolves the full channel list without the not-modified short-circuit.
+// Onboarding paths run once and always need fresh data.
+const getChannelsList = (): Promise<Channel[]> =>
+  getChannels(null).then((payload) => payload.channels ?? []);
 
 const STARTER_CHANNEL_SETUP_TOAST_ID = "starter-channel-setup-error";
 
 export type ChannelInitResult =
   | { ok: true; focusChannelId?: string }
   | { ok: false; reason: string; focusChannelId?: string };
+
+const welcomeSeedPromises = new Map<string, Promise<void>>();
+
+function seedWelcomeExperience(
+  queryClient: ReturnType<typeof useQueryClient>,
+  channelId: string,
+  pubkey: string | null,
+  communityScope: string | null,
+) {
+  const key = `${communityScope ?? ""}:${channelId}`;
+  const current = welcomeSeedPromises.get(key);
+  if (current) return current;
+
+  const promise = (async () => {
+    try {
+      await ensureWelcomeTeam(channelId, communityScope);
+      await ensureWelcomeCanvas(channelId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: managedAgentsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: relayAgentsQueryKey }),
+      ]);
+      markWelcomeChannelEnsured(pubkey, communityScope);
+    } catch (error) {
+      console.warn("Failed to seed the private Welcome experience.", error);
+    }
+  })().finally(() => welcomeSeedPromises.delete(key));
+  welcomeSeedPromises.set(key, promise);
+  return promise;
+}
 
 export async function initializeStarterChannels(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -40,30 +85,66 @@ export async function initializeStarterChannels(
   },
 ): Promise<ChannelInitResult> {
   try {
-    const starterChannels = await ensureStarterChannels({
-      ensureStarterChannels: ensureStarterChannelsCommand,
-      getChannels,
-    });
-    const { welcomeChannel } = starterChannels;
+    let starterChannels: Awaited<
+      ReturnType<typeof ensureStarterChannels>
+    > | null = null;
+    try {
+      starterChannels = await ensureStarterChannels({
+        ensureStarterChannels: ensureStarterChannelsCommand,
+        getChannels: getChannelsList,
+      });
+    } catch (error) {
+      // Public starter channels are optional. Owners may have deliberately
+      // deleted their deterministic starter channels; that must not strand a
+      // new member after the required private Welcome channel succeeds.
+      console.warn("Failed to initialize public starter channels.", error);
+    }
 
+    const welcomeChannel = await ensureWelcomeChannel(
+      {
+        createChannel,
+        deleteChannel,
+        getChannelMembers,
+        getChannels: getChannelsList,
+        updateChannel,
+      },
+      {
+        replaceExisting: forceFreshOnboarding,
+      },
+    );
+
+    const starterChannelList = starterChannels?.channels ?? [];
     queryClient.setQueryData<Channel[]>(channelsQueryKey, (channels = []) => {
       const ensuredIds = new Set(
-        starterChannels.channels.map((channel) => channel.id),
+        starterChannelList.map((channel) => channel.id),
       );
+      ensuredIds.add(welcomeChannel.id);
       return [
-        ...starterChannels.channels,
+        ...starterChannelList,
+        ...(starterChannelList.some(
+          (channel) => channel.id === welcomeChannel.id,
+        )
+          ? []
+          : [welcomeChannel]),
         ...channels.filter((channel) => !ensuredIds.has(channel.id)),
       ];
     });
-    markWelcomeChannelEnsured(pubkey, communityScope);
+    void seedWelcomeExperience(
+      queryClient,
+      welcomeChannel.id,
+      pubkey,
+      communityScope,
+    );
     await queryClient.invalidateQueries({ queryKey: channelsQueryKey });
     if (focus) {
+      // Refreshing can briefly replace the optimistic cache with an older relay
+      // snapshot. Reinsert the just-ensured channels before announcing focus so
+      // the route can consume the pending private Welcome channel immediately.
       queryClient.setQueryData<Channel[]>(channelsQueryKey, (channels = []) => {
         const byId = new Map(
-          [...channels, ...starterChannels.channels].map((channel) => [
-            channel.id,
-            channel,
-          ]),
+          [...channels, ...starterChannelList, welcomeChannel].map(
+            (channel) => [channel.id, channel],
+          ),
         );
         return [...byId.values()];
       });
@@ -88,7 +169,7 @@ async function refreshChannelsCache(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
   try {
-    queryClient.setQueryData(channelsQueryKey, await getChannels());
+    queryClient.setQueryData(channelsQueryKey, await getChannelsList());
   } catch {
     // The next mounted channels query can still retry; this cache refresh is
     // only here to avoid a blank Home flash after first-run setup.
