@@ -127,7 +127,7 @@ const RETIRED_PERSONAS: &[(&str, &str)] = &[
     ),
     (
         "builtin:bumble",
-        BUMBLE_SYSTEM_PROMPT,
+        POLLEN_LEGACY_SYSTEM_PROMPT,
     ),
     (
         "builtin:reviewer",

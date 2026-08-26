@@ -495,7 +495,8 @@ pub async fn ensure_starter_channels(
     )
     .await?;
 
-    existing_channels = get_channels(state.clone()).await?;
+    existing_channels =
+        fetch_channels(&state, DirectoryScope::IncludeOpenDirectory).await?;
     Ok(existing_channels)
 }
 
