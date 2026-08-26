@@ -18,8 +18,6 @@ import 'package:buzz/features/channels/channel_management_provider.dart';
 import 'package:buzz/features/channels/compose_bar.dart';
 import 'package:buzz/features/channels/channels_provider.dart';
 import 'package:buzz/features/channels/photo_library.dart';
-import 'package:buzz/features/profile/user_cache_provider.dart';
-import 'package:buzz/features/profile/user_profile.dart';
 import 'package:buzz/shared/custom_emoji/custom_emoji.dart';
 import 'package:buzz/shared/custom_emoji/custom_emoji_provider.dart';
 import 'package:buzz/shared/mentions/agent_identity_provider.dart';
@@ -175,8 +173,10 @@ Widget _buildComposeBar({
   Future<List<ChannelMember>>? membersFuture,
   List<AgentDirectoryEntry> relayAgents = const <AgentDirectoryEntry>[],
   List<Channel> channels = const <Channel>[],
+  List<ChannelMember> cachedMembers = const <ChannelMember>[],
   String? currentPubkey,
   bool? supportsShowingSystemContextMenu,
+  bool? disableAnimations,
   TextScaler? textScaler,
   List<CustomEmoji> customEmoji = const <CustomEmoji>[],
   RelayConfigNotifier Function()? relayConfig,
@@ -200,14 +200,22 @@ Widget _buildComposeBar({
         relayConfig ?? _FakeRelayConfigNotifier.new,
       ),
       savedPrefsProvider.overrideWithValue(_testPrefs),
-      channelsProvider.overrideWith(() => _FakeChannelsNotifier(channels)),
+      channelsProvider.overrideWith(
+        () => _FakeChannelsNotifier(channels, cachedMembers: cachedMembers),
+      ),
     ],
     child: MaterialApp(
       theme: AppTheme.light(),
-      builder: supportsShowingSystemContextMenu == null && textScaler == null
+      builder:
+          supportsShowingSystemContextMenu == null &&
+              disableAnimations == null &&
+              textScaler == null
           ? null
           : (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
+                disableAnimations:
+                    disableAnimations ??
+                    MediaQuery.disableAnimationsOf(context),
                 supportsShowingSystemContextMenu:
                     supportsShowingSystemContextMenu ??
                     MediaQuery.of(context).supportsShowingSystemContextMenu,
@@ -398,8 +406,16 @@ class _RecordingRelaySocket extends RelaySocket {
 
 class _FakeChannelsNotifier extends ChannelsNotifier {
   final List<Channel> _channels;
+  final List<ChannelMember> _cachedMembers;
 
-  _FakeChannelsNotifier(this._channels);
+  _FakeChannelsNotifier(
+    this._channels, {
+    List<ChannelMember> cachedMembers = const [],
+  }) : _cachedMembers = cachedMembers;
+
+  @override
+  List<ChannelMember> cachedMembersForChannel(String channelId) =>
+      channelId == 'channel-1' ? _cachedMembers : const [];
 
   @override
   Future<List<Channel>> build() async => _channels;
@@ -408,33 +424,9 @@ class _FakeChannelsNotifier extends ChannelsNotifier {
   Future<void> refresh() async {
     state = AsyncData(_channels);
   }
-}
 
-class _MutableFakeChannelsNotifier extends ChannelsNotifier {
-  List<Channel> _channels;
-
-  _MutableFakeChannelsNotifier(this._channels);
-
-  @override
-  Future<List<Channel>> build() async => _channels;
-
-  void emitUpdate(List<Channel> channels) {
-    _channels = channels;
-    state = AsyncData(_channels);
-  }
-}
-
-class _MutableFakeUserCacheNotifier extends UserCacheNotifier {
-  Map<String, UserProfile> _users;
-
-  _MutableFakeUserCacheNotifier(this._users);
-
-  @override
-  Map<String, UserProfile> build() => _users;
-
-  void emitUpdate(Map<String, UserProfile> users) {
-    _users = users;
-    state = _users;
+  void notifyWithCopy() {
+    state = AsyncData([..._channels]);
   }
 }
 
@@ -580,6 +572,116 @@ void main() {
       expect(
         tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
         isTrue,
+      );
+    });
+
+    testWidgets('return inserts a newline and sending stays on the button', (
+      tester,
+    ) async {
+      var sendCount = 0;
+      String? sentContent;
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(nostr.Keys.generate().nsec),
+          onSend:
+              (
+                content,
+                mentionPubkeys, {
+                mediaTags = const <List<String>>[],
+              }) async {
+                sendCount += 1;
+                sentContent = content;
+              },
+        ),
+      );
+
+      await _expandComposer(tester);
+      final textField = tester.widget<TextField>(find.byType(TextField));
+      expect(textField.keyboardType, TextInputType.multiline);
+      expect(textField.textInputAction, TextInputAction.newline);
+      expect(textField.onSubmitted, isNull);
+
+      await tester.enterText(find.byType(TextField), 'First line\nSecond line');
+      await tester.pumpAndSettle();
+
+      expect(sendCount, 0);
+      expect(textField.controller!.text, 'First line\nSecond line');
+
+      final sendButton = find
+          .ancestor(
+            of: find.byIcon(LucideIcons.arrowUp),
+            matching: find.byType(IconButton),
+          )
+          .hitTestable();
+      await tester.tap(sendButton);
+      await tester.pumpAndSettle();
+
+      expect(sendCount, 1);
+      expect(sentContent, 'First line\nSecond line');
+    });
+
+    testWidgets('smoothly resizes the text field when a new line is added', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(nostr.Keys.generate().nsec),
+          onSend:
+              (
+                content,
+                mentionPubkeys, {
+                mediaTags = const <List<String>>[],
+              }) async {},
+        ),
+      );
+
+      await _expandComposer(tester);
+      await tester.enterText(find.byType(TextField), 'First line');
+      await tester.pumpAndSettle();
+
+      final heightMotion = find.byKey(
+        const ValueKey('composer-text-height-motion'),
+      );
+      final animation = tester.widget<AnimatedSize>(heightMotion);
+      expect(animation.duration, const Duration(milliseconds: 140));
+      expect(animation.curve, Curves.easeOutCubic);
+      final oneLineHeight = tester.getSize(heightMotion).height;
+
+      await tester.enterText(
+        find.byType(TextField),
+        'First line\nSecond line\nThird line',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      final midResizeHeight = tester.getSize(heightMotion).height;
+      await tester.pumpAndSettle();
+      final threeLineHeight = tester.getSize(heightMotion).height;
+
+      expect(midResizeHeight, greaterThan(oneLineHeight));
+      expect(midResizeHeight, lessThan(threeLineHeight));
+    });
+
+    testWidgets('skips composer height motion when animations are disabled', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(nostr.Keys.generate().nsec),
+          disableAnimations: true,
+          onSend:
+              (
+                content,
+                mentionPubkeys, {
+                mediaTags = const <List<String>>[],
+              }) async {},
+        ),
+      );
+
+      await _expandComposer(tester);
+      expect(find.byType(AnimatedSize), findsNothing);
+      expect(
+        find.byKey(const ValueKey('composer-text-height-motion')),
+        findsOneWidget,
       );
     });
 
@@ -732,6 +834,98 @@ void main() {
       expect(textField.focusNode!.hasFocus, isTrue);
     });
 
+    testWidgets('iOS selection handles resize a draft with the system menu', (
+      tester,
+    ) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      try {
+        await tester.pumpWidget(
+          _buildComposeBar(
+            uploadService: _testUploadService(nostr.Keys.generate().nsec),
+            supportsShowingSystemContextMenu: true,
+            onSend:
+                (
+                  content,
+                  mentionPubkeys, {
+                  mediaTags = const <List<String>>[],
+                }) async {},
+          ),
+        );
+        await _expandComposer(tester);
+        await tester.enterText(find.byType(TextField), 'abc def ghi');
+        await tester.pump();
+
+        final editableState = tester.state<EditableTextState>(
+          find.byType(EditableText),
+        );
+        final renderEditable = editableState.renderEditable;
+        Offset textPosition(int offset) {
+          final point = renderEditable
+              .getEndpointsForSelection(TextSelection.collapsed(offset: offset))
+              .single;
+          return renderEditable.localToGlobal(point.point) - const Offset(0, 2);
+        }
+
+        final wordPosition = textPosition(5);
+        await tester.tapAt(wordPosition, pointer: 7);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tapAt(wordPosition, pointer: 7);
+        await tester.pumpAndSettle();
+
+        final controller = tester
+            .widget<TextField>(find.byType(TextField))
+            .controller!;
+        expect(
+          tester
+              .widget<TextField>(find.byType(TextField))
+              .magnifierConfiguration,
+          same(TextMagnifierConfiguration.disabled),
+        );
+        expect(
+          controller.selection,
+          const TextSelection(baseOffset: 4, extentOffset: 7),
+        );
+
+        final contextMenuBuilder = tester
+            .widget<TextField>(find.byType(TextField))
+            .contextMenuBuilder;
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ComposeBar)),
+        );
+        (container.read(channelsProvider.notifier) as _FakeChannelsNotifier)
+            .notifyWithCopy();
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).contextMenuBuilder,
+          same(contextMenuBuilder),
+        );
+        expect(tester.takeException(), isNull);
+
+        final endpoint = renderEditable
+            .getEndpointsForSelection(controller.selection)
+            .last;
+        final gesture = await tester.startGesture(
+          renderEditable.localToGlobal(endpoint.point),
+          pointer: 7,
+        );
+        await tester.pump();
+        await gesture.moveTo(textPosition(11));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+
+        expect(controller.selection.baseOffset, 4);
+        expect(controller.selection.extentOffset, 11);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        tester.view.reset();
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      }
+    });
+
     testWidgets('composer controls use selection haptics', (tester) async {
       final hapticCalls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -816,6 +1010,141 @@ void main() {
         tester.widget<Text>(find.text('general')).style?.fontFamily,
         'Inter',
       );
+    });
+
+    testWidgets('shows cached member mentions before the refresh completes', (
+      tester,
+    ) async {
+      final pendingMembers = Completer<List<ChannelMember>>();
+      addTearDown(() {
+        if (!pendingMembers.isCompleted) pendingMembers.complete(const []);
+      });
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(nostr.Keys.generate().nsec),
+          membersFuture: pendingMembers.future,
+          cachedMembers: [
+            ChannelMember(
+              pubkey: 'a' * 64,
+              role: 'member',
+              joinedAt: DateTime.fromMillisecondsSinceEpoch(1000),
+              displayName: 'Alice',
+            ),
+          ],
+          channels: [_makeCurrentChannel()],
+          onSend:
+              (
+                content,
+                mentionPubkeys, {
+                mediaTags = const <List<String>>[],
+              }) async {},
+        ),
+      );
+
+      await _expandComposer(tester);
+      await tester.tap(find.byIcon(LucideIcons.atSign));
+      await tester.pump();
+
+      expect(pendingMembers.isCompleted, isFalse);
+      expect(
+        find.byKey(const ValueKey('mention-suggestions-popover')),
+        findsOneWidget,
+      );
+      expect(find.text('Alice'), findsOneWidget);
+    });
+
+    testWidgets('dismisses mention suggestions in the selection frame', (
+      tester,
+    ) async {
+      final signer = nostr.Keys.generate();
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(signer.nsec),
+          currentPubkey: signer.public,
+          relayAgents: [_testAgent('f' * 64)],
+          channels: [_makeCurrentChannel(), _makeSharedMemberChannel()],
+          onSend:
+              (
+                content,
+                mentionPubkeys, {
+                mediaTags = const <List<String>>[],
+              }) async {},
+        ),
+      );
+
+      await _expandComposer(tester);
+      await tester.enterText(find.byType(TextField), '@');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('mention-suggestions-popover')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Helper Bot'));
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('mention-suggestions-popover')),
+        findsNothing,
+      );
+      expect(find.byType(AnimatedSize), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('composer-text-height-motion')),
+        findsOneWidget,
+      );
+      final controller = tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!;
+      expect(controller.text, '@Helper Bot ');
+      expect(controller.selection, const TextSelection.collapsed(offset: 12));
+
+      // Rendering the selected agent chip notifies the editor again. That
+      // display-only update must not restart the completed mention query.
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('mention-suggestions-popover')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('reuses rich text layout for selection-only movement', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(nostr.Keys.generate().nsec),
+          onSend:
+              (
+                content,
+                mentionPubkeys, {
+                mediaTags = const <List<String>>[],
+              }) async {},
+        ),
+      );
+      await _expandComposer(tester);
+      await tester.enterText(find.byType(TextField), 'abc def ghi');
+      await tester.pump();
+
+      final textField = tester.widget<TextField>(find.byType(TextField));
+      final controller = textField.controller!;
+      final editableContext = tester.element(find.byType(EditableText));
+      final before = controller.buildTextSpan(
+        context: editableContext,
+        style: textField.style,
+        withComposing: true,
+      );
+
+      controller.selection = const TextSelection(
+        baseOffset: 4,
+        extentOffset: 7,
+      );
+      final after = controller.buildTextSpan(
+        context: editableContext,
+        style: textField.style,
+        withComposing: true,
+      );
+
+      expect(after, same(before));
     });
 
     testWidgets('native All Photos picker failures show an error', (
@@ -2298,6 +2627,108 @@ void main() {
       );
     });
 
+    testWidgets('renders all five permalink types as composer chips', (
+      tester,
+    ) async {
+      final owner = 'ab' * 32;
+      final id = 'cd' * 32;
+      const channelId = '580ca78b-9dae-46f3-8854-bd671853ba32';
+      final urls = [
+        'buzz://message?channel=$channelId&id=$id',
+        'buzz://channel/$channelId',
+        'buzz://repo?owner=$owner&d=buzz',
+        'buzz://pr?id=$id&owner=$owner&d=buzz',
+        'buzz://issue?id=$id&owner=$owner&d=buzz',
+      ];
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(nostr.Keys.generate().nsec),
+          channels: [
+            Channel(
+              id: channelId,
+              name: 'engineering',
+              channelType: 'stream',
+              visibility: 'open',
+              description: '',
+              createdBy: 'creator',
+              createdAt: DateTime(2026),
+              memberCount: 1,
+              isMember: true,
+            ),
+          ],
+          onSend: (_, _, {mediaTags = const <List<String>>[]}) async {},
+        ),
+      );
+
+      await _expandComposer(tester);
+      await tester.enterText(find.byType(TextField), urls.join(' '));
+      await tester.pump();
+
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'composer-buzz-link-chip:',
+              ),
+        ),
+        findsNWidgets(5),
+      );
+      expect(
+        find.byKey(
+          const ValueKey('composer-buzz-link-chip:engineering · cdcdcdcd'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('composer-buzz-link-chip:engineering')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('composer-buzz-link-chip:buzz')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('composer-buzz-link-chip:buzz · cdcdcdcd')),
+        findsNWidgets(2),
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        urls.join(' '),
+      );
+    });
+
+    testWidgets('preserves underscore d-tags and Markdown delimiters', (
+      tester,
+    ) async {
+      final owner = 'ab' * 32;
+      final url = 'buzz://repo?owner=$owner&d=my_repo';
+      final source = '**$url**';
+      await tester.pumpWidget(
+        _buildComposeBar(
+          uploadService: _testUploadService(nostr.Keys.generate().nsec),
+          onSend: (_, _, {mediaTags = const <List<String>>[]}) async {},
+        ),
+      );
+
+      await _expandComposer(tester);
+      await tester.enterText(find.byType(TextField), source);
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('composer-buzz-link-chip:my_repo')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('composer-buzz-link-chip:my')),
+        findsNothing,
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        source,
+      );
+    });
+
     testWidgets('uses the primary color for formatting actions', (
       tester,
     ) async {
@@ -2468,17 +2899,18 @@ void main() {
                 )
                 as SystemContextMenu;
         final pasteImage = menu.items.first as IOSSystemContextMenuItemCustom;
+        final rebuiltMenu =
+            textField.contextMenuBuilder!(
+                  tester.element(find.byType(TextField)),
+                  editableTextState,
+                )
+                as SystemContextMenu;
+        final rebuiltPasteImage =
+            rebuiltMenu.items.first as IOSSystemContextMenuItemCustom;
 
         expect(pasteImage.title, 'Paste Image');
-        for (var index = 0; index < defaultItems.length; index++) {
-          final expected = defaultItems[index];
-          final actual = menu.items[index + 1];
-          if (expected is IOSSystemContextMenuItemPaste) {
-            expect(actual, isA<IOSSystemContextMenuItemCustom>());
-          } else {
-            expect(actual, equals(expected));
-          }
-        }
+        expect(rebuiltPasteImage.onPressed, same(pasteImage.onPressed));
+        expect(menu.items.skip(1), orderedEquals(defaultItems));
         pasteImage.onPressed();
         await tester.pumpAndSettle();
 
@@ -2610,136 +3042,6 @@ void main() {
       }
     });
 
-    testWidgets('iOS PasteTextIntent attaches clipboard images in composer', (
-      tester,
-    ) async {
-      final previousPlatform = debugDefaultTargetPlatformOverride;
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      try {
-        var readAttempts = 0;
-        final uploadService = MediaUploadService(
-          baseUrl: 'https://relay.example',
-          nsec: nostr.Keys.generate().nsec,
-          pickGalleryVideo: () async => null,
-          pickGalleryImage: () async => null,
-          readClipboardImage: () async {
-            readAttempts += 1;
-            return _pngBytes;
-          },
-        );
-        await tester.pumpWidget(
-          _buildComposeBar(
-            uploadService: uploadService,
-            supportsShowingSystemContextMenu: true,
-            onSend:
-                (
-                  content,
-                  mentionPubkeys, {
-                  mediaTags = const <List<String>>[],
-                }) async {},
-          ),
-        );
-
-        await _expandComposer(tester);
-        await tester.pumpAndSettle();
-        await tester.tap(find.byType(TextField));
-        await tester.pumpAndSettle();
-
-        Actions.invoke(
-          tester.element(find.byType(TextField)),
-          const PasteTextIntent(SelectionChangedCause.keyboard),
-        );
-        await tester.pumpAndSettle();
-
-        expect(readAttempts, 1);
-        expect(find.byTooltip('Remove attachment'), findsOneWidget);
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          isEmpty,
-        );
-      } finally {
-        debugDefaultTargetPlatformOverride = previousPlatform;
-      }
-    });
-
-    testWidgets('iOS system Paste keeps text-only clipboard behavior', (
-      tester,
-    ) async {
-      final previousPlatform = debugDefaultTargetPlatformOverride;
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      try {
-        _setMockMediaUploadPlatformHandler((call) async {
-          if (call.method == 'clipboardHasImage') return false;
-          return null;
-        });
-        const pastedText = 'hello from clipboard';
-        final mockClipboard = _MockPlatformClipboard(
-          clipboardData: <String, dynamic>{'text': pastedText},
-        );
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(
-              SystemChannels.platform,
-              mockClipboard.handleMethodCall,
-            );
-        addTearDown(() {
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(SystemChannels.platform, null);
-          _setMockMediaUploadPlatformHandler((call) async {
-            switch (call.method) {
-              case 'sanitizeImageForUpload':
-                final arguments = call.arguments as Map<Object?, Object?>;
-                return arguments['bytes'] as Uint8List;
-              case 'transcodeImageToJpeg':
-                return _pngBytes;
-              case 'clipboardHasImage':
-                return true;
-              default:
-                return null;
-            }
-          });
-        });
-        final uploadService = MediaUploadService(
-          baseUrl: 'https://relay.example',
-          nsec: nostr.Keys.generate().nsec,
-          pickGalleryVideo: () async => null,
-          pickGalleryImage: () async => null,
-        );
-        await tester.pumpWidget(
-          _buildComposeBar(
-            uploadService: uploadService,
-            supportsShowingSystemContextMenu: true,
-            onSend:
-                (
-                  content,
-                  mentionPubkeys, {
-                  mediaTags = const <List<String>>[],
-                }) async {},
-          ),
-        );
-
-        await _expandComposer(tester);
-        await tester.pumpAndSettle();
-        final editableTextState = tester.state<EditableTextState>(
-          find.byType(EditableText),
-        );
-        await handleComposerPaste(
-          editableTextState: editableTextState,
-          cause: SelectionChangedCause.toolbar,
-          pasteImageFromClipboard: () async => false,
-          clipboardHasImage: () async => false,
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          pastedText,
-        );
-        expect(find.byTooltip('Remove attachment'), findsNothing);
-      } finally {
-        debugDefaultTargetPlatformOverride = previousPlatform;
-      }
-    });
-
     testWidgets('shows an error when pasted image bytes are unavailable', (
       tester,
     ) async {
@@ -2861,162 +3163,6 @@ void main() {
         isEmpty,
       );
     });
-
-    testWidgets(
-      'iOS context menu builder survives unrelated rebuilds while focused',
-      (tester) async {
-        final previousPlatform = debugDefaultTargetPlatformOverride;
-        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-        var clipboardPollCount = 0;
-        _setMockMediaUploadPlatformHandler((call) async {
-          if (call.method == 'clipboardHasImage') {
-            clipboardPollCount += 1;
-            return true;
-          }
-          return null;
-        });
-        final channelsNotifier = _MutableFakeChannelsNotifier(const []);
-        final userCacheNotifier = _MutableFakeUserCacheNotifier({});
-        final uploadService = MediaUploadService(
-          baseUrl: 'https://relay.example',
-          nsec: nostr.Keys.generate().nsec,
-          pickGalleryVideo: () async => null,
-          pickGalleryImage: () async => null,
-          readClipboardImage: () async => _pngBytes,
-        );
-        try {
-          await tester.pumpWidget(
-            ProviderScope(
-              overrides: [
-                customEmojiListProvider.overrideWithValue(const []),
-                mediaUploadServiceProvider.overrideWithValue(uploadService),
-                photoLibraryProvider.overrideWithValue(
-                  const _EmptyPhotoLibrary(),
-                ),
-                currentPubkeyProvider.overrideWith((ref) => 'pubkey-self'),
-                channelMembersProvider(
-                  'channel-1',
-                ).overrideWith((ref) => Future.value(const <ChannelMember>[])),
-                agentDirectoryProvider.overrideWith(
-                  (ref) async => const <AgentDirectoryEntry>[],
-                ),
-                agentOwnersProvider.overrideWith(
-                  (ref) async => const <String, String>{},
-                ),
-                relayClientProvider.overrideWithValue(
-                  RelayClient(baseUrl: 'http://localhost:3000'),
-                ),
-                relayConfigProvider.overrideWith(_FakeRelayConfigNotifier.new),
-                savedPrefsProvider.overrideWithValue(_testPrefs),
-                channelsProvider.overrideWith(() => channelsNotifier),
-                userCacheProvider.overrideWith(() => userCacheNotifier),
-              ],
-              child: MaterialApp(
-                theme: AppTheme.light(),
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(supportsShowingSystemContextMenu: true),
-                  child: child!,
-                ),
-                home: Scaffold(
-                  body: SafeArea(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: ComposeBar(
-                        channelId: 'channel-1',
-                        onSend:
-                            (
-                              content,
-                              mentionPubkeys, {
-                              mediaTags = const <List<String>>[],
-                            }) async {},
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-
-          await _expandComposer(tester);
-          await tester.enterText(find.byType(TextField), 'hello world');
-          await tester.pumpAndSettle();
-
-          final editableFinder = find.byType(EditableText);
-          final editableElement = tester.element(editableFinder);
-          final textFieldFinder = find.byType(TextField);
-          final initialBuilder = tester
-              .widget<TextField>(textFieldFinder)
-              .contextMenuBuilder;
-          expect(initialBuilder, isNotNull);
-
-          channelsNotifier.emitUpdate([
-            Channel(
-              id: 'channel-2',
-              name: 'random',
-              channelType: 'stream',
-              visibility: 'open',
-              description: '',
-              createdBy: 'pubkey123',
-              createdAt: DateTime(2024),
-              memberCount: 1,
-            ),
-          ]);
-          await tester.pump();
-
-          userCacheNotifier.emitUpdate({
-            'deadbeef': const UserProfile(
-              pubkey: 'deadbeef',
-              displayName: 'Alice',
-            ),
-          });
-          await tester.pump();
-
-          final textField = tester.widget<TextField>(textFieldFinder);
-          textField.controller!.selection = const TextSelection(
-            baseOffset: 0,
-            extentOffset: 5,
-          );
-          await tester.pump();
-
-          final pollsBeforeResume = clipboardPollCount;
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.inactive,
-          );
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.resumed,
-          );
-          await tester.pumpAndSettle();
-          expect(clipboardPollCount, greaterThan(pollsBeforeResume));
-
-          await tester.tap(find.byIcon(LucideIcons.aLargeSmall));
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 120));
-
-          expect(tester.element(editableFinder), same(editableElement));
-          expect(
-            tester.widget<TextField>(textFieldFinder).contextMenuBuilder,
-            same(initialBuilder),
-          );
-        } finally {
-          _setMockMediaUploadPlatformHandler((call) async {
-            switch (call.method) {
-              case 'sanitizeImageForUpload':
-                final arguments = call.arguments as Map<Object?, Object?>;
-                return arguments['bytes'] as Uint8List;
-              case 'transcodeImageToJpeg':
-                return _pngBytes;
-              case 'clipboardHasImage':
-                return true;
-              default:
-                return null;
-            }
-          });
-          debugDefaultTargetPlatformOverride = previousPlatform;
-        }
-      },
-    );
 
     testWidgets('keeps the remove button pinned to the attachment corner', (
       tester,
@@ -3757,6 +3903,29 @@ void main() {
       expect(controller.selection.baseOffset, 13); // after "@Alice "
     });
 
+    test('updates text and selection in one editor notification', () {
+      final controller = TextEditingController(text: '@ali');
+      controller.selection = const TextSelection.collapsed(offset: 4);
+      var notifications = 0;
+      controller.addListener(() => notifications += 1);
+
+      spliceAndMoveCursor(
+        controller,
+        FocusNode(),
+        start: 0,
+        replacement: '@Alice ',
+      );
+
+      expect(notifications, 1);
+      expect(
+        controller.value,
+        const TextEditingValue(
+          text: '@Alice ',
+          selection: TextSelection.collapsed(offset: 7),
+        ),
+      );
+    });
+
     test('replaces #channel query with channel name', () {
       final controller = TextEditingController(text: 'see #gen for details');
       controller.selection = const TextSelection.collapsed(offset: 8);
@@ -3929,24 +4098,4 @@ Channel _makeChannel({required String name, required String channelType}) {
     createdAt: DateTime(2024),
     memberCount: 5,
   );
-}
-
-class _MockPlatformClipboard {
-  _MockPlatformClipboard({required this.clipboardData});
-
-  dynamic clipboardData;
-
-  Future<Object?> handleMethodCall(MethodCall methodCall) async {
-    switch (methodCall.method) {
-      case 'Clipboard.getData':
-        return clipboardData;
-      case 'Clipboard.hasStrings':
-        final text =
-            (clipboardData as Map<String, dynamic>?)?['text'] as String?;
-        return <String, bool>{'value': text != null && text.isNotEmpty};
-      case 'Clipboard.setData':
-        clipboardData = methodCall.arguments;
-    }
-    return null;
-  }
 }

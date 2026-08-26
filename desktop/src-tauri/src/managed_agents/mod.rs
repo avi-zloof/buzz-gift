@@ -22,6 +22,7 @@ pub(crate) use agent_env::{
 mod backend;
 pub(crate) mod config_bridge;
 pub(crate) mod custom_harnesses;
+mod definition_validation;
 mod discovery;
 pub(crate) mod effective_config;
 mod env_vars;
@@ -66,6 +67,9 @@ pub(crate) use autostart::{
     protect_store_owned_process, store_owned_pubkeys, untracked_autostart_pubkeys,
 };
 pub use backend::*;
+pub(crate) use definition_validation::{
+    validate_agent_definition_text, validate_managed_agent_definition_text,
+};
 pub use discovery::*;
 pub use env_vars::*;
 #[cfg(windows)]

@@ -132,6 +132,7 @@ export default defineConfig({
         "**/profile-backup-settings.spec.ts",
         "**/signout-confirmation.spec.ts",
         "**/desktop-sso-screenshots.spec.ts",
+        "**/settings-section-layout.spec.ts",
         "**/agent-provider-dropdowns.spec.ts",
         "**/agent-lifecycle-feedback.spec.ts",
         "**/agent-access-warning.spec.ts",

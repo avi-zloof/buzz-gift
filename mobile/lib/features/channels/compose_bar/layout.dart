@@ -7,8 +7,8 @@ class _ComposeBarLayout extends StatelessWidget {
   final bool isExpanded;
   final TextEditingController controller;
   final FocusNode focusNode;
+  final EditableTextContextMenuBuilder contextMenuBuilder;
   final ValueChanged<KeyboardInsertedContent> onContentInserted;
-  final Future<bool> Function() onPasteImage;
   final VoidCallback onSend;
   final String resolvedHint;
   final _AttachmentSurface attachmentSurface;
@@ -19,12 +19,13 @@ class _ComposeBarLayout extends StatelessWidget {
   final bool formattingOpen;
   final VoidCallback onCloseFormatting;
   final Duration motionDuration;
+  final Duration resizeDuration;
   final void Function(String prefix, [String? suffix]) onFormat;
   final VoidCallback onMention;
   final VoidCallback onChannel;
   final VoidCallback onEmoji;
   final VoidCallback onOpenFormatting;
-  final bool hasAttachments;
+  final bool canSend;
   final bool hasPendingUploads;
   final bool isSending;
 
@@ -35,8 +36,8 @@ class _ComposeBarLayout extends StatelessWidget {
     required this.isExpanded,
     required this.controller,
     required this.focusNode,
+    required this.contextMenuBuilder,
     required this.onContentInserted,
-    required this.onPasteImage,
     required this.onSend,
     required this.resolvedHint,
     required this.attachmentSurface,
@@ -47,12 +48,13 @@ class _ComposeBarLayout extends StatelessWidget {
     required this.formattingOpen,
     required this.onCloseFormatting,
     required this.motionDuration,
+    required this.resizeDuration,
     required this.onFormat,
     required this.onMention,
     required this.onChannel,
     required this.onEmoji,
     required this.onOpenFormatting,
-    required this.hasAttachments,
+    required this.canSend,
     required this.hasPendingUploads,
     required this.isSending,
   });
@@ -63,6 +65,10 @@ class _ComposeBarLayout extends StatelessWidget {
   }
 
   Widget _buildBar(BuildContext context) {
+    final trimmedDraft = controller.text.trim();
+    final collapsedText = trimmedDraft.isEmpty
+        ? resolvedHint
+        : trimmedDraft.replaceAll(RegExp(r'\s+'), ' ');
     final composerRadius =
         Radii.dialog + Grid.quarter * (1 - expansionProgress);
     return Container(
@@ -101,222 +107,182 @@ class _ComposeBarLayout extends StatelessWidget {
           // Keep the default state out of the focus system entirely so
           // restored native focus cannot expand a newly opened channel.
           if (isExpanded)
-            _ComposeTextField(
-              controller: controller,
-              focusNode: focusNode,
-              resolvedHint: resolvedHint,
-              onSend: onSend,
-              onContentInserted: onContentInserted,
-              onPasteImage: onPasteImage,
-            )
+            resizeDuration == Duration.zero
+                ? KeyedSubtree(
+                    key: const ValueKey('composer-text-height-motion'),
+                    child: _buildTextField(context),
+                  )
+                : AnimatedSize(
+                    key: const ValueKey('composer-text-height-motion'),
+                    alignment: Alignment.topCenter,
+                    duration: resizeDuration,
+                    curve: Curves.easeOutCubic,
+                    child: _buildTextField(context),
+                  )
           else
-            ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) {
-                final trimmedDraft = controller.text.trim();
-                final collapsedText = trimmedDraft.isEmpty
-                    ? resolvedHint
-                    : trimmedDraft.replaceAll(RegExp(r'\s+'), ' ');
-                final canSend = trimmedDraft.isNotEmpty || hasAttachments;
-                return Row(
-                  children: [
-                    _AttachmentTrigger(
-                      surface: attachmentSurface,
-                      formattingOpen: false,
-                      onTap: onAttachmentTap,
-                    ),
-                    const SizedBox(width: Grid.xxs),
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        label: resolvedHint,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _runComposerAction(onExpand),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: Grid.half,
-                            ),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                collapsedText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.textTheme.bodyLarge?.copyWith(
-                                  color: trimmedDraft.isEmpty
-                                      ? context.colors.onSurfaceVariant
-                                      : context.colors.onSurface,
-                                ),
-                              ),
+            Row(
+              children: [
+                _AttachmentTrigger(
+                  surface: attachmentSurface,
+                  formattingOpen: false,
+                  onTap: onAttachmentTap,
+                ),
+                const SizedBox(width: Grid.xxs),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: resolvedHint,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _runComposerAction(onExpand),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: Grid.half,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            collapsedText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.bodyLarge?.copyWith(
+                              color: trimmedDraft.isEmpty
+                                  ? context.colors.onSurfaceVariant
+                                  : context.colors.onSurface,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: Grid.xxs),
-                    _SendButton(
-                      isDisabled: !canSend || hasPendingUploads,
-                      isSending: isSending,
-                      onTap: onSend,
-                    ),
-                  ],
-                );
-              },
+                  ),
+                ),
+                const SizedBox(width: Grid.xxs),
+                _SendButton(
+                  isDisabled: !canSend || hasPendingUploads,
+                  isSending: isSending,
+                  onTap: onSend,
+                ),
+              ],
             ),
-          _ComposeBarExpansionFooter(
-            isExpanded: isExpanded,
-            controller: controller,
-            hasAttachments: hasAttachments,
-            expansionValue: expansionValue,
-            expansionProgress: expansionProgress,
-            attachmentSurface: attachmentSurface,
-            formattingOpen: formattingOpen,
-            motionDuration: motionDuration,
-            hasPendingUploads: hasPendingUploads,
-            isSending: isSending,
-            onAttachmentTap: onAttachmentTap,
-            onCloseFormatting: onCloseFormatting,
-            onFormat: onFormat,
-            onMention: onMention,
-            onChannel: onChannel,
-            onEmoji: onEmoji,
-            onOpenFormatting: onOpenFormatting,
-            onSend: onSend,
+          ClipRect(
+            child: Align(
+              alignment: Alignment.topCenter,
+              heightFactor: expansionValue,
+              child: IgnorePointer(
+                ignoring: !isExpanded,
+                child: Opacity(
+                  opacity: expansionProgress,
+                  child: Transform.translate(
+                    offset: Offset(0, Grid.xxs * (1 - expansionProgress)),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: Grid.xxs),
+                        Row(
+                          children: [
+                            _AttachmentTrigger(
+                              surface: attachmentSurface,
+                              formattingOpen: formattingOpen,
+                              onTap: (triggerContext) {
+                                if (formattingOpen) {
+                                  onCloseFormatting();
+                                } else {
+                                  onAttachmentTap(triggerContext);
+                                }
+                              },
+                            ),
+                            const SizedBox(width: Grid.half),
+                            Expanded(
+                              child: AnimatedSwitcher(
+                                duration: motionDuration,
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                layoutBuilder:
+                                    (currentChild, previousChildren) => Stack(
+                                      alignment: Alignment.centerLeft,
+                                      children: [
+                                        ...previousChildren,
+                                        ?currentChild,
+                                      ],
+                                    ),
+                                child: formattingOpen
+                                    ? _FormattingToolbar(onFormat: onFormat)
+                                    : Row(
+                                        key: const ValueKey('standard-actions'),
+                                        children: [
+                                          _ComposeAction(
+                                            icon: LucideIcons.atSign,
+                                            onTap: onMention,
+                                          ),
+                                          _ComposeAction(
+                                            icon: LucideIcons.hash,
+                                            onTap: onChannel,
+                                          ),
+                                          _ComposeAction(
+                                            icon: LucideIcons.smilePlus,
+                                            onTap: onEmoji,
+                                          ),
+                                          _ComposeAction(
+                                            icon: LucideIcons.aLargeSmall,
+                                            onTap: onOpenFormatting,
+                                          ),
+                                          const Spacer(),
+                                          _SendButton(
+                                            isDisabled:
+                                                !canSend || hasPendingUploads,
+                                            isSending: isSending,
+                                            onTap: onSend,
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
-}
 
-class _ComposeBarExpansionFooter extends StatelessWidget {
-  final bool isExpanded;
-  final TextEditingController controller;
-  final bool hasAttachments;
-  final double expansionValue;
-  final double expansionProgress;
-  final _AttachmentSurface attachmentSurface;
-  final bool formattingOpen;
-  final Duration motionDuration;
-  final bool hasPendingUploads;
-  final bool isSending;
-  final ValueChanged<BuildContext> onAttachmentTap;
-  final VoidCallback onCloseFormatting;
-  final void Function(String prefix, [String? suffix]) onFormat;
-  final VoidCallback onMention;
-  final VoidCallback onChannel;
-  final VoidCallback onEmoji;
-  final VoidCallback onOpenFormatting;
-  final VoidCallback onSend;
-
-  const _ComposeBarExpansionFooter({
-    required this.isExpanded,
-    required this.controller,
-    required this.hasAttachments,
-    required this.expansionValue,
-    required this.expansionProgress,
-    required this.attachmentSurface,
-    required this.formattingOpen,
-    required this.motionDuration,
-    required this.hasPendingUploads,
-    required this.isSending,
-    required this.onAttachmentTap,
-    required this.onCloseFormatting,
-    required this.onFormat,
-    required this.onMention,
-    required this.onChannel,
-    required this.onEmoji,
-    required this.onOpenFormatting,
-    required this.onSend,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRect(
-      child: Align(
-        alignment: Alignment.topCenter,
-        heightFactor: expansionValue,
-        child: IgnorePointer(
-          ignoring: !isExpanded,
-          child: Opacity(
-            opacity: expansionProgress,
-            child: Transform.translate(
-              offset: Offset(0, Grid.xxs * (1 - expansionProgress)),
-              child: Column(
-                children: [
-                  const SizedBox(height: Grid.xxs),
-                  Row(
-                    children: [
-                      _AttachmentTrigger(
-                        surface: attachmentSurface,
-                        formattingOpen: formattingOpen,
-                        onTap: (triggerContext) {
-                          if (formattingOpen) {
-                            onCloseFormatting();
-                          } else {
-                            onAttachmentTap(triggerContext);
-                          }
-                        },
-                      ),
-                      const SizedBox(width: Grid.half),
-                      Expanded(
-                        child: AnimatedSwitcher(
-                          duration: motionDuration,
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          layoutBuilder: (currentChild, previousChildren) =>
-                              Stack(
-                                alignment: Alignment.centerLeft,
-                                children: [...previousChildren, ?currentChild],
-                              ),
-                          child: formattingOpen
-                              ? _FormattingToolbar(onFormat: onFormat)
-                              : Row(
-                                  key: const ValueKey('standard-actions'),
-                                  children: [
-                                    _ComposeAction(
-                                      icon: LucideIcons.atSign,
-                                      onTap: onMention,
-                                    ),
-                                    _ComposeAction(
-                                      icon: LucideIcons.hash,
-                                      onTap: onChannel,
-                                    ),
-                                    _ComposeAction(
-                                      icon: LucideIcons.smilePlus,
-                                      onTap: onEmoji,
-                                    ),
-                                    _ComposeAction(
-                                      icon: LucideIcons.aLargeSmall,
-                                      onTap: onOpenFormatting,
-                                    ),
-                                    const Spacer(),
-                                    ListenableBuilder(
-                                      listenable: controller,
-                                      builder: (context, _) {
-                                        final canSend =
-                                            controller.text.trim().isNotEmpty ||
-                                            hasAttachments;
-                                        return _SendButton(
-                                          isDisabled:
-                                              !canSend || hasPendingUploads,
-                                          isSending: isSending,
-                                          onTap: onSend,
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+  Widget _buildTextField(BuildContext context) {
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      keyboardType: TextInputType.multiline,
+      textInputAction: TextInputAction.newline,
+      contextMenuBuilder: contextMenuBuilder,
+      // Flutter's Cupertino magnifier rebuilds its overlay on every
+      // selection-handle update. Keep the iOS handles and native edit menu,
+      // but let the handles track the finger directly here.
+      magnifierConfiguration: defaultTargetPlatform == TargetPlatform.iOS
+          ? TextMagnifierConfiguration.disabled
+          : null,
+      contentInsertionConfiguration: ContentInsertionConfiguration(
+        allowedMimeTypes: _pastedImageMimeTypes,
+        onContentInserted: onContentInserted,
+      ),
+      minLines: 1,
+      maxLines: 5,
+      style: context.textTheme.bodyLarge,
+      decoration: InputDecoration(
+        hintText: resolvedHint,
+        hintStyle: context.textTheme.bodyLarge?.copyWith(
+          color: context.colors.onSurfaceVariant,
         ),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: Grid.half,
+          vertical: Grid.half,
+        ),
+        isDense: true,
       ),
     );
   }
