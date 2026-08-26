@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use buzz_core_pkg::kind::{event_is_shared, KIND_PERSONA};
+use buzz_core_pkg::kind::{
+    event_is_shared, is_identity_archive_request_kind, is_parameterized_replaceable, KIND_PERSONA,
+};
 use nostr::{EventBuilder, Kind, Tag};
 use serde::{Deserialize, Serialize};
 
@@ -307,33 +309,54 @@ pub(crate) async fn flush_pending_events_at(
         let event = nostr::Event::from_json(&current.raw_event)
             .map_err(|e| format!("failed to parse retained event '{}': {e}", current.d_tag))?;
 
-        // NIP-IA requests are freshness-checked by the relay (±120s on
-        // `created_at`), so a request retained while the relay was
-        // unreachable would be permanently stale. Re-sign with a fresh
-        // timestamp at publish time; kind, tags, and content are preserved,
-        // and `mark_synced` below still compares against the retained row's
-        // original `created_at`/`content`, which are untouched.
-        let is_archive_request =
-            buzz_core_pkg::kind::is_identity_archive_request_kind(current.kind);
-        let event = if is_archive_request {
+        // Freshness-checked kinds go permanently stale in the store while the
+        // relay is unreachable. Re-sign with a fresh `created_at` at publish
+        // time when that is protocol-valid (NIP-33 replaceables, NIP-IA
+        // requests, kind:5 tombstones). `mark_synced` still compares against
+        // the retained row's original `created_at`/`content`.
+        let event = if should_resign_pending_event(current.kind) {
             resign_with_fresh_timestamp(&event, state)?
         } else {
             event
         };
 
-        if crate::relay::submit_signed_event_at_with_keys(
+        match crate::relay::submit_signed_event_at_with_keys(
             &event,
             state,
             &relay_api_base,
             owner_keys,
         )
         .await
-        .is_err()
         {
-            if current.kind == 5 {
-                failed_tombstones.insert((current.pubkey.clone(), current.d_tag.clone()));
+            Ok(_) => {}
+            Err(error) if is_permanent_ingest_rejection(&error) => {
+                // The exact signature will never be accepted (stale timestamp
+                // after re-sign still invalid, kind:0 attestation lost, …).
+                // Clear pending_sync so the 30s flush cannot hammer POST /events.
+                eprintln!(
+                    "buzz-desktop: event-flush: dropping permanent ingest rejection for kind:{} d_tag={}: {error}",
+                    current.kind, current.d_tag
+                );
+                if current.kind == 5 {
+                    failed_tombstones.insert((current.pubkey.clone(), current.d_tag.clone()));
+                }
+                let conn = open_retention_db(db_path)?;
+                mark_synced(
+                    &conn,
+                    current.kind,
+                    &current.pubkey,
+                    &current.d_tag,
+                    current.created_at,
+                    &current.content,
+                )?;
+                continue;
             }
-            continue; // relay unreachable — stays pending for the next sweep
+            Err(_) => {
+                if current.kind == 5 {
+                    failed_tombstones.insert((current.pubkey.clone(), current.d_tag.clone()));
+                }
+                continue; // relay unreachable — stays pending for the next sweep
+            }
         }
 
         let conn = open_retention_db(db_path)?;
@@ -351,14 +374,41 @@ pub(crate) async fn flush_pending_events_at(
     Ok(flushed)
 }
 
+/// Whether a retained pending event should be re-signed with a fresh
+/// `created_at` before POST /events.
+///
+/// Parameterized replaceable kinds (30175/30177, …) are NIP-33 LWW: a new
+/// timestamp is the valid way to republish. NIP-IA requests are freshness-
+/// checked (±120s). Kind:5 tombstones are also timestamp-checked (±900s).
+pub(crate) fn should_resign_pending_event(kind: u32) -> bool {
+    is_parameterized_replaceable(kind) || is_identity_archive_request_kind(kind) || kind == 5
+}
+
+/// Relay ingest rejections that will never succeed for this signed payload.
+///
+/// Transient connectivity / 5xx / 429 must keep `pending_sync` so the next
+/// sweep retries. `invalid:` / `restricted:` / `blocked:` are protocol
+/// decisions about this event (INT-1428 retry storm).
+pub(crate) fn is_permanent_ingest_rejection(error: &str) -> bool {
+    let lower = error.to_ascii_lowercase();
+    if lower.contains("relay unreachable") || lower.contains("rate-limited") {
+        return false;
+    }
+    if lower.contains("relay returned 5") {
+        return false;
+    }
+    lower.contains("invalid:") || lower.contains("restricted:") || lower.contains("blocked:")
+}
+
 /// Re-sign a retained event with the current owner keys and a fresh
 /// `created_at`, preserving kind, tags, and content.
 ///
-/// Used for relay-freshness-checked kinds (NIP-IA 9035/9036) that would
-/// otherwise go permanently stale sitting in the retention store while the
-/// relay is unreachable. `.allow_self_tagging()` mirrors
-/// `events::build_archive_identity_request` — nostr strips `p` tags matching
-/// the signer by default, which would corrupt a self-targeted request.
+/// Used for relay-freshness-checked kinds (NIP-33 replaceables, NIP-IA
+/// 9035/9036, kind:5) that would otherwise go permanently stale sitting in
+/// the retention store while the relay is unreachable. `.allow_self_tagging()`
+/// mirrors `events::build_archive_identity_request` — nostr strips `p` tags
+/// matching the signer by default, which would corrupt a self-targeted
+/// request.
 ///
 /// Synchronous; the `state.keys` guard is dropped on return, so callers may
 /// `.await` afterwards.

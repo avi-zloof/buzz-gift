@@ -1,5 +1,6 @@
 use super::*;
 use crate::managed_agents::{BackendKind, ManagedAgentRecord, RespondTo};
+use buzz_core_pkg::kind::{KIND_IA_ARCHIVE_REQUEST, KIND_MANAGED_AGENT};
 
 /// A linked instance record with no persona-derived fields set yet — the
 /// state right after creation, before any snapshot apply.
@@ -62,6 +63,40 @@ pub(super) fn sample_record() -> ManagedAgentRecord {
         agent_app: None,
         effort_level: None,
     }
+}
+
+#[test]
+fn resigns_replaceable_archive_and_tombstone_kinds() {
+    assert!(should_resign_pending_event(KIND_PERSONA));
+    assert!(should_resign_pending_event(KIND_MANAGED_AGENT));
+    assert!(should_resign_pending_event(KIND_IA_ARCHIVE_REQUEST));
+    assert!(should_resign_pending_event(5));
+    assert!(
+        !should_resign_pending_event(9),
+        "kind:9 channel messages are not retention pending_sync rows"
+    );
+}
+
+#[test]
+fn classifies_permanent_vs_transient_ingest_errors() {
+    assert!(is_permanent_ingest_rejection(
+        "relay returned 400 Bad Request: invalid: event timestamp too far from server time"
+    ));
+    assert!(is_permanent_ingest_rejection(
+        "relay returned 400 Bad Request: invalid: live kind:0 no longer attests to request signer"
+    ));
+    assert!(is_permanent_ingest_rejection(
+        "relay rejected event: restricted: relay-only kind"
+    ));
+    assert!(!is_permanent_ingest_rejection(
+        "relay unreachable: request timed out"
+    ));
+    assert!(!is_permanent_ingest_rejection(
+        "relay rate-limited: retry in 10s"
+    ));
+    assert!(!is_permanent_ingest_rejection(
+        "relay returned 500 Internal Server Error"
+    ));
 }
 
 // ── preview_prospective_persona_snapshot (Finding 4: relay-mesh preflight
@@ -938,5 +973,165 @@ mod flush_barrier {
             !row(KIND_PERSONA, "unrelated").pending_sync,
             "unrelated row marked synced"
         );
+    }
+
+    /// INT-1428: a day-old kind:30175 is ±900s stale and would 400 forever
+    /// unless flush re-signs with a fresh `created_at`.
+    #[tokio::test]
+    async fn stale_replaceable_persona_is_resigned_and_flushed() {
+        let keys = nostr::Keys::generate();
+        let pubkey = keys.public_key().to_hex();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("retention.db");
+        let stale_at = 1_600_000_000i64;
+
+        {
+            let conn = open_retention_db(&db_path).expect("open db");
+            retain_signed(
+                &conn,
+                &keys,
+                KIND_PERSONA,
+                "stale-persona",
+                EventBuilder::new(Kind::Custom(KIND_PERSONA as u16), "{}")
+                    .tags(vec![Tag::parse(["d", "stale-persona"]).unwrap()])
+                    .custom_created_at(nostr::Timestamp::from(stale_at as u64)),
+                stale_at,
+            );
+        }
+
+        let state = build_app_state();
+        *state.keys.lock().unwrap() = keys;
+        *state.relay_url_override.lock().unwrap() = Some(spawn_freshness_checking_relay().await);
+
+        let flushed = flush_pending_events(&db_path, &state).await.expect("flush");
+        assert_eq!(flushed, 1, "re-signed 30175 must be accepted");
+
+        let conn = open_retention_db(&db_path).expect("reopen db");
+        let row = get_retained_event(&conn, KIND_PERSONA, &pubkey, "stale-persona")
+            .unwrap()
+            .unwrap();
+        assert!(
+            !row.pending_sync,
+            "accepted re-sign must clear pending_sync"
+        );
+    }
+
+    /// INT-1428: kind:9035 that the relay will never accept (kind:0 no longer
+    /// attests) must stop retrying even though flush re-signs the timestamp.
+    #[tokio::test]
+    async fn permanent_kind0_attestation_rejection_clears_pending_sync() {
+        let keys = nostr::Keys::generate();
+        let pubkey = keys.public_key().to_hex();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("retention.db");
+        let target = nostr::Keys::generate().public_key().to_hex();
+
+        {
+            let conn = open_retention_db(&db_path).expect("open db");
+            retain_signed(
+                &conn,
+                &keys,
+                KIND_IA_ARCHIVE_REQUEST,
+                &target,
+                crate::events::build_archive_identity_request(
+                    &target,
+                    "agent deleted",
+                    Some("retired"),
+                    None,
+                    None,
+                )
+                .unwrap(),
+                1_600_000_000,
+            );
+        }
+
+        let state = build_app_state();
+        *state.keys.lock().unwrap() = keys;
+        *state.relay_url_override.lock().unwrap() = Some(
+            spawn_stub_relay_rejecting("invalid: live kind:0 no longer attests to request signer")
+                .await,
+        );
+
+        let flushed = flush_pending_events(&db_path, &state).await.expect("flush");
+        assert_eq!(flushed, 0, "permanent 400 must not count as accepted");
+
+        let conn = open_retention_db(&db_path).expect("reopen db");
+        let row = get_retained_event(&conn, KIND_IA_ARCHIVE_REQUEST, &pubkey, &target)
+            .unwrap()
+            .unwrap();
+        assert!(
+            !row.pending_sync,
+            "permanent ingest rejection must clear pending_sync"
+        );
+    }
+
+    async fn spawn_stub_relay_rejecting(message: &'static str) -> String {
+        use axum::{http::StatusCode, routing::post, Router};
+
+        let app = Router::new().route(
+            "/events",
+            post(move |body: String| async move {
+                let event: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                (
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({
+                        "message": message,
+                        "event_id": event.get("id").and_then(serde_json::Value::as_str).unwrap_or(""),
+                    })
+                    .to_string(),
+                )
+            }),
+        );
+        serve_stub(app).await
+    }
+
+    /// Accepts events whose `created_at` is within ±900s of now; 400 otherwise.
+    async fn spawn_freshness_checking_relay() -> String {
+        use axum::{http::StatusCode, routing::post, Router};
+
+        let app = Router::new().route(
+            "/events",
+            post(|body: String| async move {
+                let event: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                let created_at = event
+                    .get("created_at")
+                    .and_then(serde_json::Value::as_i64)
+                    .unwrap_or(0);
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                if (created_at - now).abs() > 900 {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({
+                            "message": "invalid: event timestamp too far from server time"
+                        })
+                        .to_string(),
+                    );
+                }
+                (
+                    StatusCode::OK,
+                    serde_json::json!({
+                        "event_id": event.get("id").and_then(serde_json::Value::as_str).unwrap_or(""),
+                        "accepted": true,
+                        "message": ""
+                    })
+                    .to_string(),
+                )
+            }),
+        );
+        serve_stub(app).await
+    }
+
+    async fn serve_stub(app: axum::Router) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind stub relay");
+        let addr = listener.local_addr().expect("stub relay addr");
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        format!("http://{addr}")
     }
 }

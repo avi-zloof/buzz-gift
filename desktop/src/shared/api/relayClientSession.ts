@@ -51,12 +51,15 @@ import {
 import { RelayConnectionStateEmitter } from "@/shared/api/relayConnectionStateEmitter";
 import {
   isServiceRestartClose,
+  isSessionPublishable,
   isWebSocketClose,
   isWebSocketError,
   shouldRefuseConnect,
   shouldScheduleReconnect,
   shouldWaitForScheduledReconnect,
 } from "@/shared/api/relayReconnectPolicy";
+import { completeRelayHandshake } from "@/shared/api/relayHandshake";
+import { raceTimeout } from "@/shared/api/relayPublishTimeout";
 import { RelayReconnectWaiters } from "@/shared/api/relayReconnectWaiters";
 import { RelayStallWatchdog } from "@/shared/api/relayStallWatchdog";
 import {
@@ -103,6 +106,8 @@ export class RelayClient {
   private visibleChannelId: string | null = null;
   private authOkTracker = new AuthOkTracker();
   private terminal = false;
+  /** True only after NIP-42 AUTH succeeds on the current socket. */
+  private authenticated = false;
 
   private connectionStateEmitter = new RelayConnectionStateEmitter("idle");
   private stallWatchdog = new RelayStallWatchdog({
@@ -134,6 +139,7 @@ export class RelayClient {
     this.hasConnectedOnce = false;
     this.notifyReconnectListeners = false;
     this.terminal = false;
+    this.authenticated = false;
     this.visibleChannelId = null;
     this.authOkTracker.reset();
     this.connectionStateEmitter.set("idle");
@@ -267,6 +273,27 @@ export class RelayClient {
     mentionPubkeys: string[] = [],
     extraTags: string[][] = [],
   ) {
+    const timeoutMessage = "Timed out while sending the message.";
+    return raceTimeout(
+      this.sendMessageAfterConnect(
+        channelId,
+        content,
+        mentionPubkeys,
+        extraTags,
+        timeoutMessage,
+      ),
+      PUBLISH_TIMEOUT_MS,
+      timeoutMessage,
+    );
+  }
+
+  private async sendMessageAfterConnect(
+    channelId: string,
+    content: string,
+    mentionPubkeys: string[],
+    extraTags: string[][],
+    timeoutMessage: string,
+  ) {
     await this.ensureConnected();
 
     const tags: string[][] = [["h", channelId]];
@@ -285,7 +312,7 @@ export class RelayClient {
 
     return this.publishEvent(
       event,
-      "Timed out while sending the message.",
+      timeoutMessage,
       "Failed to send the message.",
     );
   }
@@ -501,15 +528,17 @@ export class RelayClient {
       throw new Error("Relay session is terminal; cannot reconnect.");
     }
 
-    if (this.connectPromise) {
-      return this.connectPromise;
+    if (
+      isSessionPublishable({
+        authenticated: this.authenticated,
+        hasLiveSocket: this.wsId !== null || this.browserWebSocket !== null,
+      })
+    ) {
+      return;
     }
 
-    if (this.wsId !== null) {
-      return;
-    }
-    if (this.browserWebSocket) {
-      return;
+    if (this.connectPromise) {
+      return this.connectPromise;
     }
 
     if (
@@ -598,18 +627,28 @@ export class RelayClient {
       );
 
       const drain = inbound.drain();
-      await Promise.race([drain, authentication, inbound.overflow]);
-      await drain;
-      await authentication;
+      await completeRelayHandshake({
+        drain,
+        authentication,
+        overflow: inbound.overflow,
+      });
       this.stabilityTimer = window.setTimeout(() => {
         this.stabilityTimer = null;
         this.reconnectDelayMs = RECONNECT_BASE_DELAY_MS;
       }, BACKOFF_RESET_STABLE_MS);
 
+      this.authenticated = true;
       this.connectionStateEmitter.set("connected");
-      await this.replayLiveSubscriptions();
       this.stallWatchdog.start();
       this.emitReconnectIfNeeded();
+      // Replay/backfill can take multiple HTTP query timeouts. Awaiting it
+      // here held `connectPromise` after AUTH, so sendMessage never issued
+      // kind:9 EVENT (INT-1428). Live REQ restore failures still tear the
+      // socket down from inside replayLiveSubscriptions.
+      void this.replayLiveSubscriptions().catch(() => {
+        // resetConnection already ran; don't reject the handshake that AUTH
+        // already completed.
+      });
     } catch (error) {
       const connectionError = this.normalizeRelayError(
         error,
@@ -798,8 +837,9 @@ export class RelayClient {
     timeoutMessage: string,
     sendErrorMessage: string,
   ) {
-    // Await the gate before sending EVENT; op timeout starts after the wait.
-    await waitForRateLimit();
+    // Await the gate before sending EVENT; op timeout starts after the wait
+    // but is bounded so a stuck gate cannot leave Sending… forever (INT-1428).
+    await raceTimeout(waitForRateLimit(), PUBLISH_TIMEOUT_MS, timeoutMessage);
 
     return new Promise<RelayEvent>((resolve, reject) => {
       const timeout = window.setTimeout(() => {
@@ -1108,6 +1148,7 @@ export class RelayClient {
     if (this.flushTimeout !== null) window.clearTimeout(this.flushTimeout);
     this.flushTimeout = null;
     this.eventBuffer = [];
+    this.authenticated = false;
 
     if (options?.reconnect === false) {
       this.terminal = true;

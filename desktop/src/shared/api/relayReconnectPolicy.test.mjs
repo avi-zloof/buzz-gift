@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   isServiceRestartClose,
+  isSessionPublishable,
   isWebSocketClose,
   shouldRefuseConnect,
   shouldScheduleReconnect,
@@ -94,6 +95,22 @@ test("ordinary operations wait for a scheduled reconnect instead of bypassing ba
 test("shouldRefuseConnect mirrors terminal", () => {
   assert.equal(shouldRefuseConnect({ terminal: false }), false);
   assert.equal(shouldRefuseConnect({ terminal: true }), true);
+});
+
+test("publish is allowed only after AUTH on a live socket", () => {
+  assert.equal(
+    isSessionPublishable({ authenticated: true, hasLiveSocket: true }),
+    true,
+  );
+  assert.equal(
+    isSessionPublishable({ authenticated: false, hasLiveSocket: true }),
+    false,
+    "wsId is set before AUTH; publishers must still wait",
+  );
+  assert.equal(
+    isSessionPublishable({ authenticated: true, hasLiveSocket: false }),
+    false,
+  );
 });
 
 test("only a close frame with code 1012 is a service restart", () => {

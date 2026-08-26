@@ -48,6 +48,21 @@ export function shouldRefuseConnect(inputs: { terminal: boolean }): boolean {
   return inputs.terminal;
 }
 
+/**
+ * Whether publishers / live subscribers may use the socket without waiting
+ * for the in-flight `connect()` promise.
+ *
+ * `connect()` sets `wsId` before NIP-42 AUTH finishes, so a live socket
+ * alone is not enough. After AUTH, though, replay/backfill must not block
+ * kind:9 publish — that hang left optimistic "Sending…" forever (INT-1428).
+ */
+export function isSessionPublishable(inputs: {
+  authenticated: boolean;
+  hasLiveSocket: boolean;
+}): boolean {
+  return inputs.authenticated && inputs.hasLiveSocket;
+}
+
 export function isWebSocketClose(
   message: unknown,
 ): message is { type: "Close"; data?: unknown } {
