@@ -26,7 +26,9 @@ use crate::state::{
 };
 
 /// Maximum time a new socket may hold a connection slot without completing NIP-42 auth.
-const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
+/// Must be >= desktop `AUTH_TIMEOUT_MS` (25s). A 5s server timer closed Avi's
+/// composer socket while the client was still signing AUTH (INT-1428).
+const AUTH_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// Shared mutable subscription map for a single WebSocket connection.
 pub(crate) type ConnectionSubscriptions = Arc<Mutex<HashMap<String, Vec<Filter>>>>;

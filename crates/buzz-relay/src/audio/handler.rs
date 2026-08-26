@@ -58,7 +58,7 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_MISSED_PONGS: u8 = 3;
 
 /// Auth timeout.
-const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
+const AUTH_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// WebSocket upgrade handler for `/huddle/:channel_id/audio`.
 pub async fn ws_audio_handler(
