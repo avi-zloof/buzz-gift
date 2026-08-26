@@ -18,6 +18,7 @@ import { PoofBurstProvider } from "@/shared/ui/PoofBurstProvider";
 import { Toaster } from "@/shared/ui/sonner";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { recoverLocalStorageQuotaOnStartup } from "@/shared/lib/localStorageQuota";
+import { startLocalStorageSweep } from "@/shared/lib/localStorageSweep";
 import { getIdentity } from "@/shared/api/tauriIdentity";
 import {
   BUZZ_SSO_LOGOUT_EVENT,
@@ -230,6 +231,7 @@ async function bootstrap() {
   resetDevWebviewStateFromUrl();
   configureDevE2eBridgeFromUrl();
   recoverLocalStorageQuotaOnStartup();
+  startLocalStorageSweep();
   if (import.meta.env.MODE === "web") {
     const { initBrowserKeystore, hasStoredBrowserIdentity } = await import(
       "@/shared/platform/browserKeystore"

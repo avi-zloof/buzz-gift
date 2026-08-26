@@ -1,6 +1,5 @@
 import * as React from "react";
 import type { QueryClient } from "@tanstack/react-query";
-import { ArrowUp } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
 import {
@@ -39,7 +38,10 @@ import {
   OnboardingChrome,
 } from "./OnboardingChrome";
 import { OnboardingFooterProvider } from "./OnboardingFooter";
-import { OnboardingSlideTransition } from "./OnboardingSlideTransition";
+import {
+  type OnboardingTransitionDirection,
+  OnboardingSlideTransition,
+} from "./OnboardingSlideTransition";
 import { SetupStep } from "./SetupStep";
 import type { DefaultConfigDraft } from "./types";
 import { isWebClient } from "@/shared/platform/runtime";
@@ -93,11 +95,15 @@ export function MachineOnboardingFlow({
     }
     return initialPage ?? "identity";
   });
+  const [transitionDirection, setTransitionDirection] =
+    React.useState<OnboardingTransitionDirection>("forward");
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, setIsPending] = React.useState(false);
   const [identityWasImported, setIdentityWasImported] = React.useState(false);
   const [keyImportStage, setKeyImportStage] =
     React.useState<NostrKeyImportStage>("key-entry");
+  const [isKeyImporting, setIsKeyImporting] = React.useState(false);
+  const [keyImportFormKey, setKeyImportFormKey] = React.useState(0);
   const [keyImportDialog, setKeyImportDialog] = React.useState<
     "backup" | "phone" | null
   >(null);
@@ -111,6 +117,8 @@ export function MachineOnboardingFlow({
   const [readyRuntimeIds, setReadyRuntimeIds] = React.useState<string[]>([]);
   const [defaultConfigDraft, setDefaultConfigDraft] =
     React.useState<DefaultConfigDraft | null>(null);
+  const [isDefaultConfigSaving, setIsDefaultConfigSaving] =
+    React.useState(false);
   const [backupSubview, setBackupSubview] =
     React.useState<BackupSubview>("created");
   const [backupDirection, setBackupDirection] = React.useState<
@@ -165,6 +173,7 @@ export function MachineOnboardingFlow({
       setSelectedPubkey(identity.pubkey);
       setIdentityStorage(identity.storage);
       setBackupDirection("forward");
+      setTransitionDirection("forward");
       setReturningFromSecurity(false);
       setBackupSubview("created");
       setPage("backup");
@@ -190,6 +199,7 @@ export function MachineOnboardingFlow({
       if (isWebClient()) {
         finishMachineOnboarding(identity.pubkey);
       } else {
+        setTransitionDirection("forward");
         setPage("setup");
       }
     } catch (cause) {
@@ -215,6 +225,7 @@ export function MachineOnboardingFlow({
       setSelectedPubkey(identity.pubkey);
       setIdentityStorage(identity.storage);
       setBackupDirection("forward");
+      setTransitionDirection("forward");
       setReturningFromSecurity(false);
       setBackupSubview("created");
       setPage("backup");
@@ -237,11 +248,81 @@ export function MachineOnboardingFlow({
       if (isWebClient()) {
         finishMachineOnboarding(identity.pubkey);
       } else {
+        setTransitionDirection("forward");
         setPage("setup");
       }
     },
     [continueWithIdentity, finishMachineOnboarding, queryClient],
   );
+
+  const backFromKeyImport = React.useCallback(() => {
+    if (keyImportStage === "backup-password") {
+      setKeyImportFormKey((current) => current + 1);
+      setKeyImportStage("key-entry");
+      return;
+    }
+    setTransitionDirection("backward");
+    setPage("identity");
+  }, [keyImportStage]);
+
+  const returnToCreatedKey = React.useCallback(() => {
+    setBackupDirection("backward");
+    setReturningFromSecurity(true);
+    setBackupSubview("created");
+  }, []);
+
+  const backFromPasswordBackup = React.useCallback(() => {
+    resetEncryptedBackupSession(backupSession);
+    setBackupDirection("backward");
+    setReturningFromSecurity(false);
+    setBackupSubview("options");
+  }, [backupSession]);
+
+  const backFromSetup = React.useCallback(() => {
+    if (identityWasImported) {
+      setKeyImportFormKey((current) => current + 1);
+      setKeyImportStage("key-entry");
+      setTransitionDirection("backward");
+      setPage("key-import");
+      return;
+    }
+    if (backupSubview === "password") {
+      backupSessionToPasswordEntry(backupSession);
+    }
+    setBackupDirection("backward");
+    setTransitionDirection("backward");
+    setReturningFromSecurity(false);
+    setPage("backup");
+  }, [backupSession, backupSubview, identityWasImported]);
+
+  const chromeBackAction =
+    page === "key-import" &&
+    (!identityLost || keyImportStage === "backup-password")
+      ? { disabled: isKeyImporting, onClick: backFromKeyImport }
+      : page === "backup" && backupSubview !== "created"
+        ? {
+            label: "Return to onboarding",
+            onClick: returnToCreatedKey,
+            testId: "backup-return-to-onboarding",
+          }
+        : page === "backup"
+          ? {
+              onClick: () => {
+                setTransitionDirection("backward");
+                setPage("identity");
+              },
+            }
+          : page === "setup"
+            ? { onClick: backFromSetup }
+            : page === "config"
+              ? {
+                  disabled: isDefaultConfigSaving,
+                  onClick: () => {
+                    setTransitionDirection("backward");
+                    setPage("setup");
+                  },
+                }
+              : undefined;
 
   return (
     <div
@@ -256,29 +337,12 @@ export function MachineOnboardingFlow({
     >
       <StartupWindowDragRegion />
       {page === "identity" ? <LandingBees /> : null}
-      {isSecuritySubview ? (
-        <div className="fixed inset-x-0 top-8 z-20 flex justify-center px-6">
-          <Button
-            className={`${ONBOARDING_SECONDARY_CTA_CLASS} gap-2 px-5`}
-            data-testid="backup-return-to-onboarding"
-            onClick={() => {
-              setBackupDirection("backward");
-              setReturningFromSecurity(true);
-              setBackupSubview("created");
-            }}
-            type="button"
-            variant="ghost"
-          >
-            <ArrowUp className="h-4 w-4" aria-hidden="true" />
-            Return to onboarding
-          </Button>
-        </div>
-      ) : page !== "identity" ? (
+      {page !== "identity" && !isSecuritySubview ? (
         <OnboardingChrome
           current={page === "config" ? 4 : page === "setup" ? 3 : 2}
         />
       ) : null}
-      <OnboardingFooterProvider>
+      <OnboardingFooterProvider backAction={chromeBackAction}>
         <div
           className={`relative flex w-full max-w-[1040px] flex-col items-center text-center ${
             page === "identity" ? "my-auto" : "buzz-onboarding-step-frame"
@@ -287,9 +351,8 @@ export function MachineOnboardingFlow({
           {page === "identity" ? (
             <OnboardingSlideTransition
               className="flex w-full max-w-[720px] flex-col items-center text-center"
-              direction="forward"
-              effect="mask-reveal-up"
-              transitionKey="machine-identity"
+              direction={transitionDirection}
+              transitionKey={`machine-identity-${transitionDirection}`}
             >
               <img
                 alt="Buzz"
@@ -322,6 +385,7 @@ export function MachineOnboardingFlow({
                   onClick={() => {
                     setKeyImportDialog(null);
                     setKeyImportStage("key-entry");
+                    setTransitionDirection("forward");
                     setPage("key-import");
                   }}
                   type="button"
@@ -337,9 +401,8 @@ export function MachineOnboardingFlow({
           ) : page === "key-import" ? (
             <OnboardingSlideTransition
               className="flex min-h-[calc(100dvh-13.25rem)] w-full max-w-[837px] flex-col items-center text-center"
-              direction="forward"
-              effect="fade"
-              transitionKey="machine-key-import"
+              direction={transitionDirection}
+              transitionKey={`machine-key-import-${transitionDirection}`}
             >
               <motion.div
                 animate={{ opacity: 1, y: 0 }}
@@ -390,22 +453,19 @@ export function MachineOnboardingFlow({
               <div className="buzz-onboarding-key-import-position w-full">
                 <div className="flex flex-col items-center">
                   <NostrKeyImportForm
-                    backLabel="Back"
-                    onBack={() => {
-                      setKeyImportStage("key-entry");
-                      if (identityLost) {
-                        return;
-                      }
-                      setPage("identity");
-                    }}
+                    key={keyImportFormKey}
+                    onBack={backFromKeyImport}
                     onImport={importExistingIdentity}
+                    onImportingChange={setIsKeyImporting}
                     onStageChange={setKeyImportStage}
-                    showBack={!identityLost}
+                    showBack={false}
+                    showPasswordStageBack={false}
                     variant="spotlight"
                   />
                   {identityLost && keyImportStage === "key-entry" ? (
                     <Button
                       className={`${ONBOARDING_SECONDARY_CTA_CLASS} mt-2 px-5`}
+                      disabled={isPending || isKeyImporting}
                       onClick={() => void replaceLostIdentity()}
                       type="button"
                       variant="ghost"
@@ -485,19 +545,13 @@ export function MachineOnboardingFlow({
             backupSubview === "password" ? (
               <DownloadKeyStep
                 direction={backupDirection}
-                onBack={() => {
-                  resetEncryptedBackupSession(backupSession);
-                  setBackupDirection("backward");
-                  setReturningFromSecurity(false);
-                  setBackupSubview("options");
-                }}
+                onBack={backFromPasswordBackup}
                 session={backupSession}
               />
             ) : (
               <BackupStep
                 direction={backupDirection}
                 identityStorage={identityStorage}
-                onBack={() => setPage("identity")}
                 onNext={advancePastHarnessSetup}
                 onOpenPasswordBackup={() => {
                   resetEncryptedBackupSession(backupSession);
@@ -520,17 +574,7 @@ export function MachineOnboardingFlow({
                 // Fresh-key users return to whichever identity backup subview
                 // they used to reach setup; imported keys skip backup entirely.
                 back: () => {
-                  if (identityWasImported) {
-                    setKeyImportStage("key-entry");
-                    setPage("key-import");
-                    return;
-                  }
-                  if (backupSubview === "password") {
-                    backupSessionToPasswordEntry(backupSession);
-                  }
-                  setBackupDirection("backward");
-                  setReturningFromSecurity(false);
-                  setPage("backup");
+                  backFromSetup();
                 },
                 next: (runtimeIds) => {
                   const ids = Array.from(runtimeIds);
@@ -541,6 +585,7 @@ export function MachineOnboardingFlow({
                     complete(selectedPubkey ?? undefined);
                     return;
                   }
+                  setTransitionDirection("forward");
                   setPage("config");
                 },
                 navigateToAgentSettings: () => {
@@ -555,19 +600,23 @@ export function MachineOnboardingFlow({
                   });
                 },
               }}
-              direction="forward"
+              direction={transitionDirection}
               onReadyRuntimeIdsChange={handleReadyRuntimeIdsChange}
             />
           ) : (
             <DefaultConfigStep
               actions={{
-                back: () => setPage("setup"),
+                back: () => {
+                  setTransitionDirection("backward");
+                  setPage("setup");
+                },
                 complete: () => complete(selectedPubkey ?? undefined),
                 discardDraft: () => setDefaultConfigDraft(null),
                 updateDraft: setDefaultConfigDraft,
               }}
-              direction="forward"
+              direction={transitionDirection}
               draft={defaultConfigDraft}
+              onSavingChange={setIsDefaultConfigSaving}
               readyRuntimeIds={readyRuntimeIds}
             />
           )}
