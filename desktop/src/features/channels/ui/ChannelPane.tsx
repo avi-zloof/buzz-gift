@@ -71,6 +71,7 @@ const HUDDLE_TRANSCRIPT_ROOT_STYLE = {
 } as React.CSSProperties;
 export const ChannelPane = React.memo(function ChannelPane({
   activeWebsite = null,
+  websiteReloadKey = 0,
   activeChannel,
   agentPubkeys,
   agentPubkeysPending = false,
@@ -617,7 +618,7 @@ export const ChannelPane = React.memo(function ChannelPane({
           {isHuddleTranscript ? null : header}
           {activeWebsite ? (
             <ChannelWebsitePane
-              key={`${activeWebsite.id}:${activeWebsite.url}`}
+              key={`${activeWebsite.id}:${activeWebsite.url}:${websiteReloadKey}`}
               website={activeWebsite}
             />
           ) : null}

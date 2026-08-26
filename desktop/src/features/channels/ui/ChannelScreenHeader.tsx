@@ -49,8 +49,11 @@ type ChannelScreenHeaderProps = {
   onManageChannel: () => void;
   onToggleMembers: () => void;
   websites?: readonly ChannelWebsite[];
+  activeWebsite?: ChannelWebsite | null;
   channelSurface?: "chat" | string;
   onChannelSurfaceChange?: (surface: "chat" | string) => void;
+  onRefreshWebsite?: () => void;
+  onOpenWebsiteExternal?: () => void;
 };
 
 export function ChannelScreenHeader({
@@ -72,8 +75,11 @@ export function ChannelScreenHeader({
   onManageChannel,
   onToggleMembers,
   websites = [],
+  activeWebsite = null,
   channelSurface = "chat",
   onChannelSurfaceChange,
+  onRefreshWebsite,
+  onOpenWebsiteExternal,
 }: ChannelScreenHeaderProps) {
   const isGroupDm =
     activeChannel?.channelType === "dm" &&
@@ -114,11 +120,14 @@ export function ChannelScreenHeader({
       </Button>
     ) : (
       <ChannelMembersBar
+        activeWebsite={activeWebsite}
         channel={activeChannel}
         currentPubkey={currentPubkey}
         isAddBotOpen={isAddBotOpen}
         onAddBotOpenChange={onAddBotOpenChange}
         onManageChannel={onManageChannel}
+        onOpenWebsiteExternal={onOpenWebsiteExternal}
+        onRefreshWebsite={onRefreshWebsite}
         onToggleMembers={onToggleMembers}
         variant={actionsVariant}
       />
@@ -200,6 +209,8 @@ export function ChannelScreenHeader({
       titleExtras={
         onChannelSurfaceChange && websites.length > 0 ? (
           <ChannelWebsiteTabs
+            onOpenExternal={onOpenWebsiteExternal}
+            onRefresh={onRefreshWebsite}
             onSurfaceChange={onChannelSurfaceChange}
             surface={channelSurface}
             websites={websites}

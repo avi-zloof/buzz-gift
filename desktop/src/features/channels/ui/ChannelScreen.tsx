@@ -752,6 +752,14 @@ export function ChannelScreen({
   );
   const { websites, channelSurface, setChannelSurface, activeWebsite } =
     useChannelWebsiteSurface(activeChannelId);
+  const [websiteReloadKey, setWebsiteReloadKey] = React.useState(0);
+  const handleRefreshWebsite = React.useCallback(() => {
+    setWebsiteReloadKey((key) => key + 1);
+  }, []);
+  const handleOpenWebsiteExternal = React.useCallback(() => {
+    if (!activeWebsite?.url) return;
+    window.open(activeWebsite.url, "_blank", "noopener,noreferrer");
+  }, [activeWebsite?.url]);
   const channelHeader = (
     <ChannelScreenHeader
       activeChannel={activeChannel}
@@ -761,6 +769,7 @@ export function ChannelScreen({
       activeDmAvatarUrl={activeDmAvatarUrl}
       activeDmHeaderParticipants={activeDmHeaderParticipants}
       activeDmPresenceStatus={activeDmPresenceStatus}
+      activeWebsite={activeWebsite}
       chromeWrapperRef={channelHeaderChromeRef}
       currentPubkey={currentPubkey}
       isAddBotOpen={isAddBotOpen}
@@ -768,6 +777,8 @@ export function ChannelScreen({
       onAddBotOpenChange={setIsAddBotOpen}
       onJoinChannel={joinChannelMutation.mutateAsync}
       onManageChannel={handleManageChannel}
+      onOpenWebsiteExternal={handleOpenWebsiteExternal}
+      onRefreshWebsite={handleRefreshWebsite}
       onToggleMembers={handleToggleMembers}
       showHeaderContent={!isSinglePanelView && !isHuddleTranscript}
       transparentChrome={activeChannel?.channelType !== "forum"}
@@ -838,6 +849,7 @@ export function ChannelScreen({
               >
                 <ChannelPane
                   activeWebsite={activeWebsite}
+                  websiteReloadKey={websiteReloadKey}
                   activeChannel={activeChannel}
                   activityAgents={channelAgentSessionAgents}
                   agentPubkeys={agentPubkeys}
