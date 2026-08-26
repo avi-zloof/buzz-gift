@@ -1048,7 +1048,9 @@ export async function webEnsureStarterChannels(): Promise<RawChannel[]> {
       channel.channel_type === "stream" &&
       channel.visibility === "open" &&
       !channel.archived_at &&
-      (channel.name === "general" || channel.name === "welcome-everyone"),
+      (channel.name === "general" ||
+        channel.name === "welcome-everyone" ||
+        channel.name === "Welcome"),
   );
   if (starters.length === 0) {
     throw new Error("starter channels not available on this relay");

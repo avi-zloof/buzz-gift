@@ -27,7 +27,7 @@ const STARTER_CHANNELS: &[StarterChannelSpec] = &[
     },
     StarterChannelSpec {
         slug: "welcome-everyone",
-        name: "welcome-everyone",
+        name: "Welcome",
         description: "Say hi, ask a question, or share what brought you here.",
     },
 ];
@@ -478,18 +478,41 @@ fn is_duplicate_channel_rejection(error: &str) -> bool {
     error.contains("relay rejected event:") && error.contains("duplicate: channel already exists")
 }
 
-fn is_matching_starter_channel(channel: &ChannelInfo, spec: &StarterChannelSpec) -> bool {
-    normalize_channel_name(&channel.name) == normalize_channel_name(spec.name)
-        && channel.channel_type == "stream"
-        && channel.visibility == "open"
-        && channel.archived_at.is_none()
+fn is_matching_starter_channel(
+    channel: &ChannelInfo,
+    spec: &StarterChannelSpec,
+    relay_scope: &str,
+) -> bool {
+    if channel.channel_type != "stream"
+        || channel.visibility != "open"
+        || channel.archived_at.is_some()
+    {
+        return false;
+    }
+
+    if channel.id == starter_channel_uuid(relay_scope, spec.slug).to_string() {
+        return true;
+    }
+
+    let normalized = normalize_channel_name(&channel.name);
+    let spec_normalized = normalize_channel_name(spec.name);
+    if normalized == spec_normalized {
+        return true;
+    }
+
+    // Live relays may still carry the pre-INT-1392 welcome-everyone display name.
+    if spec.slug == "welcome-everyone" && normalized == "welcome-everyone" {
+        return true;
+    }
+
+    false
 }
 
-fn has_all_starter_channels(channels: &[ChannelInfo]) -> bool {
+fn has_all_starter_channels(channels: &[ChannelInfo], relay_scope: &str) -> bool {
     STARTER_CHANNELS.iter().all(|spec| {
         channels
             .iter()
-            .any(|channel| is_matching_starter_channel(channel, spec))
+            .any(|channel| is_matching_starter_channel(channel, spec, relay_scope))
     })
 }
 
@@ -497,11 +520,12 @@ async fn ensure_starter_channel_memberships(
     state: &AppState,
     keys: &nostr::Keys,
     channels: &mut [ChannelInfo],
+    relay_scope: &str,
 ) -> Result<(), String> {
     for spec in STARTER_CHANNELS {
         let Some(channel) = channels
             .iter_mut()
-            .find(|channel| is_matching_starter_channel(channel, spec))
+            .find(|channel| is_matching_starter_channel(channel, spec, relay_scope))
         else {
             continue;
         };
@@ -516,6 +540,32 @@ async fn ensure_starter_channel_memberships(
         channel.is_member = true;
     }
 
+    Ok(())
+}
+
+async fn maybe_rename_legacy_starter_welcome(
+    state: &AppState,
+    keys: &nostr::Keys,
+    channel: &ChannelInfo,
+    spec: &StarterChannelSpec,
+) -> Result<(), String> {
+    if spec.slug != "welcome-everyone" {
+        return Ok(());
+    }
+
+    if normalize_channel_name(&channel.name) != "welcome-everyone" {
+        return Ok(());
+    }
+
+    let channel_uuid = parse_channel_uuid(&channel.id)?;
+    let builder = events::build_update_channel(
+        channel_uuid,
+        Some(spec.name),
+        None,
+        None,
+        None,
+    )?;
+    submit_event_with_keys(builder, state, keys, None).await?;
     Ok(())
 }
 
@@ -620,10 +670,11 @@ pub async fn ensure_starter_channels(
     let mut created_ids = std::collections::HashSet::new();
 
     for spec in STARTER_CHANNELS {
-        if existing_channels
+        if let Some(channel) = existing_channels
             .iter()
-            .any(|channel| is_matching_starter_channel(channel, spec))
+            .find(|channel| is_matching_starter_channel(channel, spec, &relay_scope))
         {
+            maybe_rename_legacy_starter_welcome(&state, &creator_keys, channel, spec).await?;
             continue;
         }
 
@@ -664,21 +715,27 @@ pub async fn ensure_starter_channels(
                 existing_channels.push(channel);
             }
         }
-        if has_all_starter_channels(&existing_channels) {
+        if has_all_starter_channels(&existing_channels, &relay_scope) {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     }
 
-    if !has_all_starter_channels(&existing_channels) {
+    if !has_all_starter_channels(&existing_channels, &relay_scope) {
         existing_channels = get_channels(state.clone()).await?;
     }
 
-    if !has_all_starter_channels(&existing_channels) {
+    if !has_all_starter_channels(&existing_channels, &relay_scope) {
         return Err("starter channels created but metadata not yet available".to_string());
     }
 
-    ensure_starter_channel_memberships(&state, &creator_keys, &mut existing_channels).await?;
+    ensure_starter_channel_memberships(
+        &state,
+        &creator_keys,
+        &mut existing_channels,
+        &relay_scope,
+    )
+    .await?;
     Ok(existing_channels)
 }
 

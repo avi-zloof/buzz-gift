@@ -301,7 +301,7 @@ test("pickCanonicalPrivateWelcomeChannel prefers solo then latest activity", () 
   );
 });
 
-test("collapseDuplicatePrivateWelcomeChannels keeps one Welcome and other channels", () => {
+test("collapseDuplicatePrivateWelcomeChannels hides all private Welcome channels", () => {
   const general = makeChannel({
     id: "general",
     name: "general",
@@ -318,7 +318,7 @@ test("collapseDuplicatePrivateWelcomeChannels keeps one Welcome and other channe
     collapseDuplicatePrivateWelcomeChannels([general, shared, solo]).map(
       (channel) => channel.id,
     ),
-    ["general", "solo-welcome"],
+    ["general"],
   );
 });
 
@@ -376,7 +376,7 @@ test("ensureStarterChannels reuses existing open starter channels", async () => 
   });
   const welcomeEveryone = makeChannel({
     id: "welcome-everyone-channel",
-    name: "welcome-everyone",
+    name: "Welcome",
     visibility: "open",
   });
   let ensureCalls = 0;
@@ -403,7 +403,7 @@ test("ensureStarterChannels resumes when one starter channel is missing", async 
   });
   const welcomeEveryone = makeChannel({
     id: "welcome-everyone-channel",
-    name: "welcome-everyone",
+    name: "Welcome",
     visibility: "open",
   });
   let ensureCalls = 0;
@@ -422,8 +422,13 @@ test("ensureStarterChannels resumes when one starter channel is missing", async 
   assert.equal(ensureCalls, 1);
 });
 
-test("isWelcomeExperienceChannel matches legacy Welcome and starter welcome-everyone", () => {
-  assert.equal(isWelcomeExperienceChannel(makeChannel()), true);
+test("isWelcomeExperienceChannel matches shared starter Welcome only", () => {
+  assert.equal(
+    isWelcomeExperienceChannel(
+      makeChannel({ name: "Welcome", visibility: "open" }),
+    ),
+    true,
+  );
   assert.equal(
     isWelcomeExperienceChannel(
       makeChannel({ name: "welcome-everyone", visibility: "open" }),
@@ -436,6 +441,7 @@ test("isWelcomeExperienceChannel matches legacy Welcome and starter welcome-ever
     ),
     true,
   );
+  assert.equal(isWelcomeExperienceChannel(makeChannel()), false);
   assert.equal(
     isWelcomeExperienceChannel(
       makeChannel({ name: "welcome-everyone", visibility: "private" }),
@@ -449,4 +455,26 @@ test("isWelcomeExperienceChannel matches legacy Welcome and starter welcome-ever
     false,
   );
   assert.equal(isWelcomeExperienceChannel(null), false);
+});
+
+test("findStarterChannels matches legacy welcome-everyone display name", async () => {
+  const general = makeChannel({
+    id: "general-channel",
+    name: "general",
+    visibility: "open",
+  });
+  const welcomeEveryone = makeChannel({
+    id: "welcome-everyone-channel",
+    name: "welcome-everyone",
+    visibility: "open",
+  });
+
+  const result = await ensureStarterChannels({
+    getChannels: async () => [general, welcomeEveryone],
+    ensureStarterChannels: async () => {
+      throw new Error("should not ensure when legacy welcome exists");
+    },
+  });
+
+  assert.equal(result.welcomeChannel, welcomeEveryone);
 });

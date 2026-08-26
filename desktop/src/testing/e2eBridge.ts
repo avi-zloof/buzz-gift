@@ -1441,7 +1441,7 @@ const MOCK_IDENTITY_PUBKEY = DEFAULT_MOCK_IDENTITY.pubkey;
 const STARTER_GENERAL_CHANNEL_ID = "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50";
 const STARTER_WELCOME_CHANNEL_ID = "5f0b1b3c-2a37-5366-9b8c-31a4b21d8e77";
 const STARTER_GENERAL_CHANNEL_NAME = "general";
-const STARTER_WELCOME_CHANNEL_NAME = "welcome-everyone";
+const STARTER_WELCOME_CHANNEL_NAME = "Welcome";
 
 // Tracks whether `persist_current_identity` or `import_identity` has cleared
 // the lost flag set by `mock.identityLost`. Reset to false on each fresh page
@@ -6230,10 +6230,12 @@ async function handleEnsureStarterChannels(
   ]) {
     const channel = mockChannels.find(
       (candidate) =>
-        candidate.name === channelName &&
         candidate.channel_type === "stream" &&
         candidate.visibility === "open" &&
-        candidate.archived_at === null,
+        candidate.archived_at === null &&
+        (candidate.name === channelName ||
+          (channelName === STARTER_WELCOME_CHANNEL_NAME &&
+            candidate.name === "welcome-everyone")),
     );
     if (!channel) {
       throw new Error(`Starter channel ${channelName} not found.`);

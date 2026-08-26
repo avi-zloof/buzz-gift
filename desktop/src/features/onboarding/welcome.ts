@@ -11,7 +11,10 @@ export const WELCOME_CHANNEL_DESCRIPTION =
 export const STARTER_GENERAL_CHANNEL_NAME = "general";
 export const STARTER_GENERAL_CHANNEL_DESCRIPTION =
   "General conversation and community updates.";
-export const STARTER_WELCOME_CHANNEL_NAME = "welcome-everyone";
+/** Starter slug — must stay `welcome-everyone` so deterministic UUIDs match live relays. */
+export const STARTER_WELCOME_CHANNEL_SLUG = "welcome-everyone";
+/** Legacy metadata name on relays before INT-1392 renamed display to Welcome. */
+export const STARTER_WELCOME_CHANNEL_LEGACY_NAME = "welcome-everyone";
 export const STARTER_WELCOME_CHANNEL_DESCRIPTION =
   "Say hi, ask a question, or share what brought you here.";
 export const WELCOME_CHANNEL_READY_EVENT =
@@ -77,7 +80,22 @@ function isOpenStreamStarterChannel(channel: Channel, name: string) {
   );
 }
 
+function isOpenStreamStarterWelcomeChannel(channel: Channel) {
+  const normalized = normalizeChannelName(channel.name);
+  return (
+    (normalized === STARTER_WELCOME_CHANNEL_LEGACY_NAME ||
+      normalized === normalizeChannelName(WELCOME_CHANNEL_NAME)) &&
+    channel.channelType === "stream" &&
+    channel.visibility === "open" &&
+    channel.archivedAt === null &&
+    channel.isMember
+  );
+}
+
 function findStarterChannel(channels: Channel[], name: string) {
+  if (name === STARTER_WELCOME_CHANNEL_LEGACY_NAME) {
+    return channels.find(isOpenStreamStarterWelcomeChannel) ?? null;
+  }
   return (
     channels.find((channel) => isOpenStreamStarterChannel(channel, name)) ??
     null
@@ -93,7 +111,7 @@ export function findStarterChannels(
   );
   const welcomeChannel = findStarterChannel(
     channels,
-    STARTER_WELCOME_CHANNEL_NAME,
+    STARTER_WELCOME_CHANNEL_LEGACY_NAME,
   );
 
   if (!generalChannel || !welcomeChannel) {
@@ -135,24 +153,23 @@ export function isWelcomeChannel(channel: Channel | null | undefined) {
 }
 
 export function isStarterWelcomeChannel(channel: Channel | null | undefined) {
+  if (channel === null || channel === undefined) {
+    return false;
+  }
+  const normalized = normalizeChannelName(channel.name);
   return (
-    channel !== null &&
-    channel !== undefined &&
-    normalizeChannelName(channel.name) === STARTER_WELCOME_CHANNEL_NAME &&
+    (normalized === STARTER_WELCOME_CHANNEL_LEGACY_NAME ||
+      normalized === normalizeChannelName(WELCOME_CHANNEL_NAME)) &&
     channel.channelType === "stream" &&
     channel.visibility === "open"
   );
 }
 
-/**
- * Channels that get the welcome experience (intro action cards, guide
- * composer banner, chat-first agent creation): the starter
- * #welcome-everyone channel, plus the legacy private Welcome channel.
- */
+/** Shared starter Welcome — intro cards and composer guide, not private leftovers. */
 export function isWelcomeExperienceChannel(
   channel: Channel | null | undefined,
 ) {
-  return isWelcomeChannel(channel) || isStarterWelcomeChannel(channel);
+  return isStarterWelcomeChannel(channel);
 }
 
 function isPrivateWelcomeChannelCandidate(channel: Channel) {
@@ -211,17 +228,12 @@ export function pickCanonicalPrivateWelcomeChannel(
   );
 }
 
-/** Keep a single private Welcome in list UIs. Extra memberships stay on the relay. */
+/** Hide legacy private Welcome rows in the sidebar. Relay events are not deleted. */
 export function collapseDuplicatePrivateWelcomeChannels(
   channels: Channel[],
 ): Channel[] {
-  const canonical = pickCanonicalPrivateWelcomeChannel(channels);
-  if (!canonical) {
-    return channels;
-  }
   return channels.filter(
-    (channel) =>
-      !isPrivateWelcomeChannelCandidate(channel) || channel.id === canonical.id,
+    (channel) => !isPrivateWelcomeChannelCandidate(channel),
   );
 }
 

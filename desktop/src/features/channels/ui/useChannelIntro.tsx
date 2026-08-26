@@ -5,10 +5,7 @@ import {
   getChannelIntroDescription,
   getChannelIntroKind,
 } from "@/features/channels/ui/ChannelPane.helpers";
-import {
-  isWelcomeChannel,
-  isWelcomeExperienceChannel,
-} from "@/features/onboarding/welcome";
+import { isWelcomeExperienceChannel } from "@/features/onboarding/welcome";
 import type { Channel } from "@/shared/api/types";
 import { isWebClient } from "@/shared/platform/runtime";
 import { HashSearch } from "@/shared/ui/icons";
@@ -78,13 +75,9 @@ export function useChannelIntro({
 
       return {
         actions,
-        channelKindLabel: isWelcomeChannel(activeChannel)
-          ? "private welcome channel"
-          : getChannelIntroKind(activeChannel),
+        channelKindLabel: getChannelIntroKind(activeChannel),
         channelName: activeChannel.name,
-        description: isWelcomeChannel(activeChannel)
-          ? null
-          : getChannelIntroDescription(activeChannel),
+        description: getChannelIntroDescription(activeChannel),
         icon: <Sparkles aria-hidden className="h-7 w-7" />,
       };
     }

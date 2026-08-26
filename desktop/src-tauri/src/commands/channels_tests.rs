@@ -268,6 +268,7 @@ fn duplicate_channel_rejection_is_ensure_success_only() {
 
 #[test]
 fn starter_match_requires_open_unarchived_stream_by_normalized_name() {
+    let relay_scope = "https://relay-a.example";
     let spec = &STARTER_CHANNELS[0];
     let mut channel = ChannelInfo {
         id: "chan-1".to_string(),
@@ -288,16 +289,83 @@ fn starter_match_requires_open_unarchived_stream_by_normalized_name() {
         ttl_deadline: None,
     };
 
-    assert!(is_matching_starter_channel(&channel, spec));
+    assert!(is_matching_starter_channel(&channel, spec, relay_scope));
 
     channel.visibility = "private".to_string();
-    assert!(!is_matching_starter_channel(&channel, spec));
+    assert!(!is_matching_starter_channel(&channel, spec, relay_scope));
 
     channel.visibility = "open".to_string();
     channel.channel_type = "forum".to_string();
-    assert!(!is_matching_starter_channel(&channel, spec));
+    assert!(!is_matching_starter_channel(&channel, spec, relay_scope));
 
     channel.channel_type = "stream".to_string();
     channel.archived_at = Some("2026-07-16T00:00:00Z".to_string());
-    assert!(!is_matching_starter_channel(&channel, spec));
+    assert!(!is_matching_starter_channel(&channel, spec, relay_scope));
+}
+
+#[test]
+fn starter_welcome_matches_legacy_name_and_deterministic_id() {
+    let relay_scope = "https://relay-a.example";
+    let spec = &STARTER_CHANNELS[1];
+    let welcome_id = starter_channel_uuid(relay_scope, spec.slug).to_string();
+
+    let by_id = ChannelInfo {
+        id: welcome_id,
+        name: "welcome-everyone".to_string(),
+        channel_type: "stream".to_string(),
+        visibility: "open".to_string(),
+        description: "".to_string(),
+        topic: None,
+        purpose: None,
+        member_count: 0,
+        member_pubkeys: Vec::new(),
+        last_message_at: None,
+        archived_at: None,
+        participants: Vec::new(),
+        participant_pubkeys: Vec::new(),
+        is_member: true,
+        ttl_seconds: None,
+        ttl_deadline: None,
+    };
+    assert!(is_matching_starter_channel(&by_id, spec, relay_scope));
+
+    let by_legacy_name = ChannelInfo {
+        id: "other-id".to_string(),
+        name: "welcome-everyone".to_string(),
+        channel_type: "stream".to_string(),
+        visibility: "open".to_string(),
+        description: "".to_string(),
+        topic: None,
+        purpose: None,
+        member_count: 0,
+        member_pubkeys: Vec::new(),
+        last_message_at: None,
+        archived_at: None,
+        participants: Vec::new(),
+        participant_pubkeys: Vec::new(),
+        is_member: true,
+        ttl_seconds: None,
+        ttl_deadline: None,
+    };
+    assert!(is_matching_starter_channel(&by_legacy_name, spec, relay_scope));
+
+    let by_display_name = ChannelInfo {
+        id: "other-id".to_string(),
+        name: "Welcome".to_string(),
+        channel_type: "stream".to_string(),
+        visibility: "open".to_string(),
+        description: "".to_string(),
+        topic: None,
+        purpose: None,
+        member_count: 0,
+        member_pubkeys: Vec::new(),
+        last_message_at: None,
+        archived_at: None,
+        participants: Vec::new(),
+        participant_pubkeys: Vec::new(),
+        is_member: true,
+        ttl_seconds: None,
+        ttl_deadline: None,
+    };
+    assert!(is_matching_starter_channel(&by_display_name, spec, relay_scope));
 }

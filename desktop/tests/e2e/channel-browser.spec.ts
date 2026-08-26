@@ -87,7 +87,7 @@ test("channel browser sorts alphabetically or by member count", async ({
     /#random/,
     /#sales/,
     /#secret-projects/,
-    /#welcome-everyone/,
+    /#Welcome/,
   ]);
 
   await page.getByTestId("channel-browser-sort").click();
@@ -103,7 +103,7 @@ test("channel browser sorts alphabetically or by member count", async ({
     /#design/,
     /#sales/,
     /#secret-projects/,
-    /#welcome-everyone/,
+    /#Welcome/,
   ]);
   await expect(page.getByTestId("channel-browser-sort")).toHaveAttribute(
     "aria-label",
@@ -130,7 +130,7 @@ test("channel browser sorts by recent activity", async ({ page }) => {
     /#design/,
     /#random/,
     /#secret-projects/,
-    /#welcome-everyone/,
+    /#Welcome/,
   ]);
   await expect(page.getByTestId("channel-browser-sort")).toHaveAttribute(
     "aria-label",

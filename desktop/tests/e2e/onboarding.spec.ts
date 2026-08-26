@@ -357,22 +357,25 @@ async function expectWelcomePersonaMention(page: Page) {
   await expect(banner).toContainText("Mention");
 }
 
-async function expectPrivateWelcomeLanding(page: Page) {
+async function expectSharedWelcomeLanding(page: Page) {
   await expect(page).toHaveURL(/#\/channels\/[^/?#]+$/);
   await expect(page.getByTestId("channel-Welcome")).toBeVisible();
+  await expect(page.getByTestId("channel-welcome-everyone")).toHaveCount(0);
   await expect(page.getByTestId("chat-title")).toContainText("Welcome");
 }
 
 async function expectWelcomeView(page: Page) {
-  await expectPrivateWelcomeLanding(page);
+  await expectSharedWelcomeLanding(page);
   await expect(page.getByTestId("channel-general")).toBeVisible();
-  await expect(page.getByTestId("channel-welcome-everyone")).toBeVisible();
   await expect(page.getByTestId("channel-ephemeral-Welcome")).toHaveCount(0);
   await expect(page.getByTestId("chat-ephemeral-badge")).toHaveCount(0);
   await expect(page.getByTestId("message-unread-pill")).toHaveCount(0);
   await expect(page.getByTestId("message-channel-intro")).toBeVisible();
   await expect(page.getByTestId("message-channel-intro")).toContainText(
-    "private welcome channel",
+    "regular channel",
+  );
+  await expect(page.getByTestId("message-channel-intro")).toContainText(
+    "Say hi, ask a question, or share what brought you here.",
   );
   await expect(
     page.getByTestId("message-channel-intro").getByRole("button"),
@@ -559,7 +562,7 @@ async function getWelcomeChannelId(page: Page) {
   return (
     channels.find(
       (channel) =>
-        channel.name === "Welcome" && channel.visibility === "private",
+        channel.name === "Welcome" && channel.visibility === "open",
     )?.id ?? null
   );
 }
@@ -568,7 +571,7 @@ async function expectStarterChannels(page: Page) {
   await expect
     .poll(async () => {
       const channels = await getMockChannels(page);
-      return ["general", "welcome-everyone"].map((name) => {
+      return ["general", "Welcome"].map((name) => {
         const channel = channels.find(
           (candidate) =>
             candidate.name === name && candidate.visibility === "open",
@@ -2957,7 +2960,7 @@ test("avatar upload accepts a file whose server-detected MIME is an image", asyn
   await expect(page.getByTestId("onboarding-avatar-error")).toHaveCount(0);
 });
 
-test("first-run onboarding keeps the shell hidden and lands on private Welcome after profile setup", async ({
+test("first-run onboarding keeps the shell hidden and lands on shared Welcome after profile setup", async ({
   page,
 }) => {
   await seedActiveIdentity(page, FIRST_RUN_ALICE);
@@ -2986,7 +2989,7 @@ async function commandCount(page: Page, command: string) {
   );
 }
 
-test("failed public starter channel setup does not show a retry toast", async ({
+test("failed starter channel setup shows a retry toast and does not land on Welcome", async ({
   page,
 }) => {
   const starterError = "Mock starter channel setup failed.";
@@ -3001,12 +3004,12 @@ test("failed public starter channel setup does not show a retry toast", async ({
   await page.getByTestId("onboarding-display-name").fill("Morty QA");
   await completeProfileOnboarding(page);
 
-  await expectPrivateWelcomeLanding(page);
+  await expect(page.getByTestId("channel-Welcome")).toHaveCount(0);
   await expect(
     page
       .locator("[data-sonner-toast][data-removed='false']")
       .filter({ hasText: "Couldn't set up starter channels" }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   expect(await commandCount(page, "ensure_starter_channels")).toBe(2);
 });
 
@@ -3030,7 +3033,7 @@ test("first-run onboarding does not post a starter-team kickoff", async ({
   await page.getByTestId("onboarding-display-name").fill("Morty QA");
   await completeProfileOnboarding(page);
 
-  await expectPrivateWelcomeLanding(page);
+  await expectSharedWelcomeLanding(page);
   await expect(page.getByTestId("message-timeline")).not.toContainText(
     "I'm Fizz. Welcome to Buzz.",
   );
@@ -3053,7 +3056,7 @@ test("first-run onboarding lands without provisioning welcome starter agents", a
   await page.getByTestId("onboarding-display-name").fill("Morty QA");
   await completeProfileOnboarding(page);
 
-  await expectPrivateWelcomeLanding(page);
+  await expectSharedWelcomeLanding(page);
   await expect(page.getByTestId("app-loading-gate")).toHaveCount(0);
   await page.waitForTimeout(1_500);
   expect(await commandCount(page, "create_managed_agent")).toBe(0);
@@ -3111,12 +3114,13 @@ test("completed onboarding backfills missing starter channels", async ({
   await expect(page.getByTestId("onboarding-gate")).toHaveCount(0);
   await expectHomeView(page);
   await expect(page.getByTestId("channel-general")).toBeVisible();
-  await expect(page.getByTestId("channel-welcome-everyone")).toBeVisible();
+  await expect(page.getByTestId("channel-Welcome")).toBeVisible();
+  await expect(page.getByTestId("channel-welcome-everyone")).toHaveCount(0);
   await expectStarterChannels(page);
   await expectWelcomeGuideIntro(page, { expectVisible: false });
 });
 
-test("finishing onboarding creates starter channels and focuses welcome-everyone for a new member", async ({
+test("finishing onboarding creates starter channels and focuses shared Welcome for a new member", async ({
   page,
 }) => {
   await seedActiveIdentity(page, BLANK_TYLER_IDENTITY);
