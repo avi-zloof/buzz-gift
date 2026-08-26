@@ -18,7 +18,8 @@
 | `BUZZ_WEB_SPA=full` | Yes | SPA for `/` and `/connect`. |
 | `BUZZ_WEB_DIR` | Yes | `desktop/dist` from `pnpm build:web`, with a real `index.html`. Missing file → HTTP 500. |
 | `BUZZ_SSO_PEPPER` | Yes for SSO | HMAC key. Same email → same pubkey. Unset → 503. Do not print it. |
-| `ATRIUM_BASE` | No | Default `https://atrium.deveitaninsights.com`. |
+| `BUZZ_ATRIUM_BASE` | No | Relay web SSO proxy URL. Default `https://atrium.deveitaninsights.com`. |
+| `ATRIUM_BASE` | No | Deprecated alias for `BUZZ_ATRIUM_BASE` on the relay only. Agents and `atrium-connect` own `ATRIUM_BASE` for their sessions. |
 
 Never put the pepper, an nsec, or a live code in tickets, PR bodies, screenshots, or logs.
 

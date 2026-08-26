@@ -120,11 +120,20 @@ fn sso_pepper_from_env() -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn atrium_base_from_env() -> String {
-    std::env::var("ATRIUM_BASE")
+fn non_empty_env(name: &str) -> Option<String> {
+    std::env::var(name)
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
+}
+
+/// Atrium origin for web SSO proxy (`POST /graphOps/api/run`).
+///
+/// Prefers `BUZZ_ATRIUM_BASE` so relay SSO stays independent of `ATRIUM_BASE`,
+/// which agents and `atrium-connect` use for their own Atrium sessions.
+fn atrium_base_from_env() -> String {
+    non_empty_env("BUZZ_ATRIUM_BASE")
+        .or_else(|| non_empty_env("ATRIUM_BASE"))
         .unwrap_or_else(|| DEFAULT_ATRIUM_BASE.to_string())
 }
 
@@ -356,6 +365,18 @@ async fn pubkey_already_known(state: &AppState, headers: &HeaderMap, pubkey_byte
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    // Mutex to serialize tests that mutate process environment variables.
+    static ENV_MUTEX: Mutex<()> = Mutex::new(());
+
+    fn restore_env(name: &str, previous: Option<std::ffi::OsString>) {
+        if let Some(value) = previous {
+            std::env::set_var(name, value);
+        } else {
+            std::env::remove_var(name);
+        }
+    }
 
     #[test]
     fn rejects_implausible_email() {
@@ -458,5 +479,30 @@ mod tests {
             atrium_run_url("https://atrium.deveitaninsights.com/"),
             "https://atrium.deveitaninsights.com/graphOps/api/run"
         );
+    }
+
+    #[test]
+    fn atrium_base_env_precedence() {
+        let _guard = ENV_MUTEX.lock().unwrap();
+        let previous_buzz = std::env::var_os("BUZZ_ATRIUM_BASE");
+        let previous_atrium = std::env::var_os("ATRIUM_BASE");
+
+        std::env::set_var("BUZZ_ATRIUM_BASE", "https://buzz-atrium.example");
+        std::env::set_var("ATRIUM_BASE", "http://127.0.0.1:18771");
+        assert_eq!(
+            atrium_base_from_env(),
+            "https://buzz-atrium.example"
+        );
+
+        std::env::remove_var("BUZZ_ATRIUM_BASE");
+        std::env::set_var("ATRIUM_BASE", "http://127.0.0.1:18771");
+        assert_eq!(atrium_base_from_env(), "http://127.0.0.1:18771");
+
+        std::env::remove_var("BUZZ_ATRIUM_BASE");
+        std::env::remove_var("ATRIUM_BASE");
+        assert_eq!(atrium_base_from_env(), DEFAULT_ATRIUM_BASE);
+
+        restore_env("BUZZ_ATRIUM_BASE", previous_buzz);
+        restore_env("ATRIUM_BASE", previous_atrium);
     }
 }
