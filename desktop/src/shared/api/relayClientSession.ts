@@ -592,17 +592,16 @@ export class RelayClient {
         this.relayUrl = await getRelayWsUrl();
       }
 
+      // Queue every inbound frame until AUTH is armed, then drain. Bypassing
+      // this buffer (web onmessage / native Channel → handleWsMessage) drops
+      // the NIP-42 challenge when it arrives before authRequest exists — the
+      // socket stays unauthenticated, the UI stays on "Can't reach the relay",
+      // and reconnect opens more dead sockets. HTTP /query still works.
       if (isWebClient()) {
-        await this.connectBrowserWebSocket(generation);
-      } else {
-        this.onMessageChannel = new Channel<unknown>((message) => {
-          void this.handleWsMessage(message, generation).catch((error) => {
-            if (generation !== this.connectionGeneration) return;
-            this.resetConnection(
-              this.normalizeRelayError(error, "Relay connection errored."),
-            );
-          });
+        await this.connectBrowserWebSocket(generation, (message) => {
+          inbound.receive(message);
         });
+      } else {
         const wsId = await invoke<number>("plugin:websocket|connect", {
           url: this.relayUrl,
           onMessage: this.onMessageChannel,
@@ -714,7 +713,10 @@ export class RelayClient {
     };
   }
 
-  private async connectBrowserWebSocket(generation: number): Promise<void> {
+  private async connectBrowserWebSocket(
+    generation: number,
+    receive: (message: unknown) => void,
+  ): Promise<void> {
     if (!this.relayUrl) {
       throw new Error("Relay URL is not configured.");
     }
@@ -734,12 +736,7 @@ export class RelayClient {
       };
 
       socket.onmessage = (event) => {
-        void this.handleWsMessage(event.data, generation).catch((error) => {
-          if (generation !== this.connectionGeneration) return;
-          this.resetConnection(
-            this.normalizeRelayError(error, "Relay connection errored."),
-          );
-        });
+        receive(event.data);
       };
 
       socket.onerror = () => {
@@ -753,7 +750,7 @@ export class RelayClient {
         if (generation !== this.connectionGeneration) {
           return;
         }
-        void this.handleWsMessage({ type: "Close" }, generation);
+        receive({ type: "Close" });
       };
     });
   }

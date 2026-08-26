@@ -28,6 +28,18 @@ test("drains queued frames in order, including frames received during drain", as
   assert.deepEqual(handled, ["first", "second", "live"]);
 });
 
+test("AUTH challenge queued before drain is delivered once drain starts", async () => {
+  const handled = [];
+  const inbound = createRelayInboundBuffer(async (message) => {
+    handled.push(message);
+  }, assert.fail);
+
+  inbound.receive('["AUTH","challenge-before-arm"]');
+  assert.deepEqual(handled, []);
+  await inbound.drain();
+  assert.deepEqual(handled, ['["AUTH","challenge-before-arm"]']);
+});
+
 test("rejects, resets, and stops accepting frames when the cap is exceeded", async () => {
   let overflowError;
   const inbound = createRelayInboundBuffer(
