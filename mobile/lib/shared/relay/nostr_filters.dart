@@ -27,6 +27,15 @@ abstract final class NostrFilters {
     limit: 1,
   );
 
+  /// Channel website list (kind:40150) scoped to a channel.
+  static NostrFilter channelWebsites(String channelId) => NostrFilter(
+    kinds: [EventKind.channelWebsites],
+    tags: {
+      '#h': [channelId],
+    },
+    limit: 1,
+  );
+
   /// A single user's profile (kind:0).
   static NostrFilter profile(String pubkey) =>
       NostrFilter(kinds: [0], authors: [pubkey], limit: 1);

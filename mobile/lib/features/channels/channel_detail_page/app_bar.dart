@@ -19,6 +19,97 @@ double _dmAppBarTitleContentHeight(BuildContext context) {
   return textHeight > 30 ? textHeight : 30;
 }
 
+class _StreamChannelAppBarTitle extends StatelessWidget {
+  final Channel channel;
+  final String? currentPubkey;
+  final List<ChannelWebsite> websites;
+  final List<ChannelAgentApp> agentApps;
+  final String surface;
+  final ValueChanged<String> onSurfaceChange;
+  final VoidCallback? onTitleTap;
+  final VoidCallback? onRefreshWebsite;
+  final VoidCallback? onOpenWebsiteExternal;
+
+  const _StreamChannelAppBarTitle({
+    required this.channel,
+    required this.currentPubkey,
+    required this.websites,
+    required this.agentApps,
+    required this.surface,
+    required this.onSurfaceChange,
+    this.onTitleTap,
+    this.onRefreshWebsite,
+    this.onOpenWebsiteExternal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSurfaceTabs = websites.isNotEmpty || agentApps.isNotEmpty;
+    return Row(
+      children: [
+        SizedBox.square(
+          dimension: 22,
+          child: Center(child: Icon(channelIcon(channel), size: 18)),
+        ),
+        const SizedBox(width: Grid.half),
+        Flexible(
+          flex: hasSurfaceTabs ? 0 : 1,
+          child: _TappableChannelTitle(
+            label: channel.name,
+            onTap: onTitleTap,
+            trailing: channel.isEphemeral
+                ? _HeaderEphemeralBadge(channel: channel)
+                : null,
+          ),
+        ),
+        if (hasSurfaceTabs) ...[
+          const SizedBox(width: Grid.quarter),
+          Expanded(
+            child: ChannelSurfaceTabs(
+              websites: websites,
+              apps: agentApps,
+              surface: surface,
+              onSurfaceChange: onSurfaceChange,
+              onRefreshWebsite: onRefreshWebsite,
+              onOpenWebsiteExternal: onOpenWebsiteExternal,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TappableChannelTitle extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  const _TappableChannelTitle({required this.label, this.onTap, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final title = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final child = trailing == null
+        ? title
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: title),
+              const SizedBox(width: Grid.quarter),
+              trailing!,
+            ],
+          );
+
+    if (onTap == null) return child;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(onTap: onTap, child: child),
+    );
+  }
+}
+
 class _MembersButton extends ConsumerWidget {
   final String channelId;
   final Channel channel;
@@ -75,8 +166,25 @@ class _MembersButton extends ConsumerWidget {
 class _DmAppBarTitle extends ConsumerWidget {
   final Channel channel;
   final String? currentPubkey;
+  final List<ChannelWebsite> websites;
+  final List<ChannelAgentApp> agentApps;
+  final String surface;
+  final ValueChanged<String> onSurfaceChange;
+  final VoidCallback? onTitleTap;
+  final VoidCallback? onRefreshWebsite;
+  final VoidCallback? onOpenWebsiteExternal;
 
-  const _DmAppBarTitle({required this.channel, required this.currentPubkey});
+  const _DmAppBarTitle({
+    required this.channel,
+    required this.currentPubkey,
+    required this.websites,
+    required this.agentApps,
+    required this.surface,
+    required this.onSurfaceChange,
+    this.onTitleTap,
+    this.onRefreshWebsite,
+    this.onOpenWebsiteExternal,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -115,6 +223,8 @@ class _DmAppBarTitle extends ConsumerWidget {
       'away' => 'Away',
       _ => 'Offline',
     };
+
+    final hasSurfaceTabs = websites.isNotEmpty || agentApps.isNotEmpty;
 
     return Row(
       children: [
@@ -160,40 +270,69 @@ class _DmAppBarTitle extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: Grid.xxs),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      resolveDmChannelDisplayLabel(
-                        channel,
-                        currentPubkey: currentPubkey,
+        if (!hasSurfaceTabs)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: _TappableChannelTitle(
+                        label: resolveDmChannelDisplayLabel(
+                          channel,
+                          currentPubkey: currentPubkey,
+                        ),
+                        onTap: onTitleTap,
+                        trailing: channel.isEphemeral
+                            ? _HeaderEphemeralBadge(channel: channel)
+                            : null,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: channelTitleTextStyle,
                     ),
-                  ),
-                  if (channel.isEphemeral) ...[
-                    const SizedBox(width: Grid.quarter),
-                    _HeaderEphemeralBadge(channel: channel),
                   ],
-                ],
-              ),
-              Text(
-                presenceLabel,
-                style: context.textTheme.bodySmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
                 ),
-              ),
-            ],
+                Text(
+                  presenceLabel,
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  flex: 0,
+                  child: _TappableChannelTitle(
+                    label: resolveDmChannelDisplayLabel(
+                      channel,
+                      currentPubkey: currentPubkey,
+                    ),
+                    onTap: onTitleTap,
+                    trailing: channel.isEphemeral
+                        ? _HeaderEphemeralBadge(channel: channel)
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: Grid.quarter),
+                Expanded(
+                  child: ChannelSurfaceTabs(
+                    websites: websites,
+                    apps: agentApps,
+                    surface: surface,
+                    onSurfaceChange: onSurfaceChange,
+                    onRefreshWebsite: onRefreshWebsite,
+                    onOpenWebsiteExternal: onOpenWebsiteExternal,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
       ],
     );
   }

@@ -41,6 +41,7 @@ abstract final class EventKind {
   static const huddleParticipantLeft = 48102;
   static const huddleEnded = 48103;
   static const agentProfile = 10100;
+  static const channelWebsites = 40150;
 
   /// Event kinds that represent user-visible channel messages.
   static const channelMessageEventKinds = [

@@ -29,6 +29,8 @@ Future<bool?> showChannelActionsSheet({
   required bool isUnread,
   VoidCallback? onMarkRead,
   String? sectionId,
+  VoidCallback? onRefreshWebsite,
+  VoidCallback? onOpenWebsiteExternal,
 }) => showBuzzModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
@@ -42,6 +44,8 @@ Future<bool?> showChannelActionsSheet({
     isUnread: isUnread,
     onMarkRead: onMarkRead,
     sectionId: sectionId,
+    onRefreshWebsite: onRefreshWebsite,
+    onOpenWebsiteExternal: onOpenWebsiteExternal,
   ),
 );
 
@@ -54,12 +58,16 @@ class ChannelActionsSheet extends ConsumerWidget {
     required this.isUnread,
     this.onMarkRead,
     this.sectionId,
+    this.onRefreshWebsite,
+    this.onOpenWebsiteExternal,
   });
 
   final Channel channel;
   final bool isUnread;
   final VoidCallback? onMarkRead;
   final String? sectionId;
+  final VoidCallback? onRefreshWebsite;
+  final VoidCallback? onOpenWebsiteExternal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -119,6 +127,28 @@ class ChannelActionsSheet extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (onRefreshWebsite != null &&
+                  onOpenWebsiteExternal != null) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(LucideIcons.rotateCw),
+                  title: const Text('Refresh'),
+                  onTap: () {
+                    close();
+                    onRefreshWebsite!();
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(LucideIcons.externalLink),
+                  title: const Text('Open in external browser'),
+                  onTap: () {
+                    close();
+                    onOpenWebsiteExternal!();
+                  },
+                ),
+                const SheetDivider(),
+              ],
               if (!channel.isDm) ...[
                 _ChannelQuickActionsRow(
                   isStarred: isStarred,

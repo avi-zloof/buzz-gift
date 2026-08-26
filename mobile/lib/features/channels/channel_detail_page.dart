@@ -26,8 +26,10 @@ import '../profile/user_cache_provider.dart';
 import '../profile/user_profile.dart';
 import '../forum/forum_posts_view.dart';
 import 'channel_agent_app_pane.dart';
-import 'channel_agent_app_tabs.dart';
 import 'channel_agent_apps_provider.dart';
+import 'channel_surface_tabs.dart';
+import 'channel_website_pane.dart';
+import 'channel_websites_provider.dart';
 import 'channel.dart';
 import 'channel_actions_sheet.dart';
 import 'channel_link_navigation.dart';
@@ -247,29 +249,50 @@ class ChannelDetailPage extends HookConsumerWidget {
       messagesState: messagesState,
     );
     final agentApps = ref.watch(channelAgentAppsProvider(channel.id));
+    final websites =
+        ref.watch(channelWebsitesProvider(channel.id)).value ??
+        const <ChannelWebsite>[];
     final channelSurface = useState('chat');
+    final websiteReloadKey = useState(0);
     final surfaceChannelId = useRef(channel.id);
     if (surfaceChannelId.value != channel.id) {
       surfaceChannelId.value = channel.id;
       channelSurface.value = 'chat';
+      websiteReloadKey.value = 0;
     }
     useEffect(() {
-      if (channelSurface.value != 'chat' &&
-          !agentApps.any((app) => app.pubkey == channelSurface.value)) {
+      if (channelSurface.value == 'chat') return null;
+      final isWebsite = websites.any((site) => site.id == channelSurface.value);
+      final isAgentApp = agentApps.any(
+        (app) => app.pubkey == channelSurface.value,
+      );
+      if (!isWebsite && !isAgentApp) {
         channelSurface.value = 'chat';
       }
       return null;
-    }, [agentApps, channelSurface.value]);
-    final activeAgentApp = channelSurface.value == 'chat'
+    }, [agentApps, websites, channelSurface.value]);
+    final activeWebsite = channelSurface.value == 'chat'
+        ? null
+        : websites.where((site) => site.id == channelSurface.value).firstOrNull;
+    final activeAgentApp =
+        channelSurface.value == 'chat' || activeWebsite != null
         ? null
         : agentApps
               .where((app) => app.pubkey == channelSurface.value)
               .firstOrNull;
-    final agentAppTabsHeight = agentApps.isNotEmpty
-        ? channelAgentAppTabsHeight
-        : 0.0;
+    final onReturnToChat = channelSurface.value != 'chat'
+        ? () => channelSurface.value = 'chat'
+        : null;
+    final onRefreshWebsite = activeWebsite != null
+        ? () => websiteReloadKey.value++
+        : null;
+    final activeWebsiteUrl = activeWebsite?.url;
+    final onOpenWebsiteExternal = activeWebsiteUrl != null
+        ? () => unawaited(openChannelWebsiteExternal(activeWebsiteUrl))
+        : null;
     final showsComposer =
         activeAgentApp == null &&
+        activeWebsite == null &&
         !resolvedChannel.isForum &&
         resolvedChannel.isMember &&
         !resolvedChannel.isArchived;
@@ -343,38 +366,24 @@ class ChannelDetailPage extends HookConsumerWidget {
             ? _DmAppBarTitle(
                 channel: resolvedChannel,
                 currentPubkey: currentPubkey,
+                websites: websites,
+                agentApps: agentApps,
+                surface: channelSurface.value,
+                onSurfaceChange: (surface) => channelSurface.value = surface,
+                onTitleTap: onReturnToChat,
+                onRefreshWebsite: onRefreshWebsite,
+                onOpenWebsiteExternal: onOpenWebsiteExternal,
               )
-            : Row(
-                children: [
-                  SizedBox.square(
-                    dimension: 22,
-                    child: Center(
-                      child: Icon(channelIcon(resolvedChannel), size: 18),
-                    ),
-                  ),
-                  const SizedBox(width: Grid.half),
-                  Expanded(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            resolveDmChannelDisplayLabel(
-                              resolvedChannel,
-                              currentPubkey: currentPubkey,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (resolvedChannel.isEphemeral) ...[
-                          const SizedBox(width: Grid.quarter),
-                          _HeaderEphemeralBadge(channel: resolvedChannel),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+            : _StreamChannelAppBarTitle(
+                channel: resolvedChannel,
+                currentPubkey: currentPubkey,
+                websites: websites,
+                agentApps: agentApps,
+                surface: channelSurface.value,
+                onSurfaceChange: (surface) => channelSurface.value = surface,
+                onTitleTap: onReturnToChat,
+                onRefreshWebsite: onRefreshWebsite,
+                onOpenWebsiteExternal: onOpenWebsiteExternal,
               ),
         actions: [
           _MembersButton(
@@ -393,6 +402,8 @@ class ChannelDetailPage extends HookConsumerWidget {
                     .read(channelSectionsProvider)
                     .store
                     .assignments[resolvedChannel.id],
+                onRefreshWebsite: onRefreshWebsite,
+                onOpenWebsiteExternal: onOpenWebsiteExternal,
               );
               if (shouldClose == true && context.mounted) {
                 Navigator.of(context).pop();
@@ -402,14 +413,6 @@ class ChannelDetailPage extends HookConsumerWidget {
             icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
           ),
         ],
-        bottom: agentApps.isNotEmpty
-            ? ChannelAgentAppTabs(
-                apps: agentApps,
-                surface: channelSurface.value,
-                onSurfaceChange: (surface) => channelSurface.value = surface,
-              )
-            : null,
-        bottomHeight: agentAppTabsHeight,
       ),
       body: Stack(
         fit: StackFit.expand,
@@ -417,13 +420,27 @@ class ChannelDetailPage extends HookConsumerWidget {
           Column(
             children: [
               Expanded(
-                child: activeAgentApp != null
+                child: activeWebsite != null
                     ? Padding(
                         padding: EdgeInsets.only(
                           top: frostedAppBarHeight(
                             context,
                             titleContentHeight: appBarTitleContentHeight,
-                            bottomHeight: agentAppTabsHeight,
+                          ),
+                        ),
+                        child: ChannelWebsitePane(
+                          key: ValueKey(
+                            '${activeWebsite.id}:${activeWebsite.url}:${websiteReloadKey.value}',
+                          ),
+                          website: activeWebsite,
+                        ),
+                      )
+                    : activeAgentApp != null
+                    ? Padding(
+                        padding: EdgeInsets.only(
+                          top: frostedAppBarHeight(
+                            context,
+                            titleContentHeight: appBarTitleContentHeight,
                           ),
                         ),
                         child: ChannelAgentAppPane(app: activeAgentApp),
@@ -443,7 +460,6 @@ class ChannelDetailPage extends HookConsumerWidget {
                                     context,
                                     titleContentHeight:
                                         appBarTitleContentHeight,
-                                    bottomHeight: agentAppTabsHeight,
                                   ) +
                                   Grid.xs,
                               left: Grid.gutter,
@@ -463,7 +479,7 @@ class ChannelDetailPage extends HookConsumerWidget {
                             sessionStatus != SessionStatus.disconnected,
                         skeleton: _MessageTimelineSkeleton(
                           appBarTitleContentHeight: appBarTitleContentHeight,
-                          appBarBottomHeight: agentAppTabsHeight,
+                          appBarBottomHeight: 0,
                           status: sessionStatus,
                         ),
                         content: messagesState.when(
@@ -473,7 +489,7 @@ class ChannelDetailPage extends HookConsumerWidget {
                               top: frostedAppBarHeight(
                                 context,
                                 titleContentHeight: appBarTitleContentHeight,
-                                bottomHeight: agentAppTabsHeight,
+                                bottomHeight: 0,
                               ),
                             ),
                             child: Center(
@@ -523,7 +539,7 @@ class ChannelDetailPage extends HookConsumerWidget {
                               isArchived: resolvedChannel.isArchived,
                               appBarTitleContentHeight:
                                   appBarTitleContentHeight,
-                              appBarBottomHeight: agentAppTabsHeight,
+                              appBarBottomHeight: 0,
                               composerBottomInset: showsComposer
                                   ? composerDockHeight.value
                                   : 0,
