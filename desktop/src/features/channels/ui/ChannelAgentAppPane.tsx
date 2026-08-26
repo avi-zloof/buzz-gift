@@ -4,6 +4,7 @@ import {
   isSafeAgentAppUrl,
   type ChannelAgentApp,
 } from "@/features/agents/lib/agentApp";
+import { RemoteEmbedFrame } from "@/features/channels/ui/RemoteEmbedFrame";
 
 type ChannelAgentAppPaneProps = {
   app: ChannelAgentApp;
@@ -20,10 +21,9 @@ export function ChannelAgentAppPane({ app }: ChannelAgentAppPaneProps) {
       data-testid="channel-agent-app-pane"
     >
       {embedUrl ? (
-        <iframe
-          className="min-h-0 w-full flex-1 border-0 bg-background"
-          data-testid="channel-agent-app-frame"
+        <RemoteEmbedFrame
           src={embedUrl}
+          testId="channel-agent-app-frame"
           title={app.title}
         />
       ) : (

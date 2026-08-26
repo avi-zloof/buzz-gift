@@ -67,3 +67,48 @@ pub fn set_window_vibrancy(
         Ok(())
     }
 }
+
+/// Toggle WKWebView `drawsBackground` while a channel website / agent-app iframe
+/// is showing.
+///
+/// The main window is transparent (`drawsBackground = false`) so sidebar
+/// vibrancy can show through. WKWebView does not composite cross-origin
+/// iframes in that mode, so the desktop website tab paints blank white while
+/// Chrome and Flutter (opaque webviews) show the site. Flip the flag only for
+/// the embed lifetime; restore it on leave so glass returns.
+#[tauri::command]
+pub fn set_main_webview_draws_background(
+    #[allow(unused_variables)] draws: bool,
+    #[allow(unused_variables)] app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        use objc2_foundation::{ns_string, NSNumber};
+
+        let window = app_handle
+            .get_webview_window("main")
+            .ok_or_else(|| "main window not found".to_string())?;
+
+        window
+            .with_webview(move |webview| {
+                let ptr = webview.inner() as *mut AnyObject;
+                if ptr.is_null() {
+                    return;
+                }
+                unsafe {
+                    let value = NSNumber::numberWithBool(draws);
+                    let _: () =
+                        msg_send![ptr, setValue: &*value, forKey: ns_string!("drawsBackground")];
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+}

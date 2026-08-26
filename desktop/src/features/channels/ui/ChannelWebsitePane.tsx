@@ -6,6 +6,7 @@ import {
   channelWebsiteTabLabel,
   isBlockedEmbedLocation,
 } from "@/features/channels/lib/channelWebsites";
+import { RemoteEmbedFrame } from "@/features/channels/ui/RemoteEmbedFrame";
 import { Button } from "@/shared/ui/button";
 
 type ChannelWebsitePaneProps = {
@@ -56,11 +57,10 @@ export function ChannelWebsitePane({ website }: ChannelWebsitePaneProps) {
           </Button>
         </div>
       ) : (
-        <iframe
-          className="min-h-0 w-full flex-1 border-0 bg-background"
-          data-testid="channel-website-frame"
+        <RemoteEmbedFrame
           onLoad={handleFrameLoad}
           src={website.url}
+          testId="channel-website-frame"
           title={label}
         />
       )}
