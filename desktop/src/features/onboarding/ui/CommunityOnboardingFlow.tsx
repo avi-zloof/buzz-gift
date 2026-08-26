@@ -861,6 +861,7 @@ export function CommunityOnboardingFlow({
               </>
             ) : null}
           </div>
+        </OnboardingSlideTransition>
       </OnboardingFooterProvider>
     </div>
   );
