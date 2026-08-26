@@ -58,6 +58,7 @@ import {
   shouldScheduleReconnect,
   shouldWaitForScheduledReconnect,
 } from "@/shared/api/relayReconnectPolicy";
+import { connectBrowserWebSocket } from "@/shared/api/relayBrowserSocket";
 import { completeRelayHandshake } from "@/shared/api/relayHandshake";
 import { raceTimeout } from "@/shared/api/relayPublishTimeout";
 import { RelayReconnectWaiters } from "@/shared/api/relayReconnectWaiters";
@@ -598,9 +599,15 @@ export class RelayClient {
       // socket stays unauthenticated, the UI stays on "Can't reach the relay",
       // and reconnect opens more dead sockets. HTTP /query still works.
       if (isWebClient()) {
-        await this.connectBrowserWebSocket(generation, (message) => {
-          inbound.receive(message);
-        });
+        await connectBrowserWebSocket(
+          this.relayUrl,
+          generation,
+          () => this.connectionGeneration,
+          (message) => inbound.receive(message),
+          (socket) => {
+            this.browserWebSocket = socket;
+          },
+        );
       } else {
         const wsId = await invoke<number>("plugin:websocket|connect", {
           url: this.relayUrl,
@@ -711,48 +718,6 @@ export class RelayClient {
       clearClosedRetry(active);
       await this.closeSubscription(subId);
     };
-  }
-
-  private async connectBrowserWebSocket(
-    generation: number,
-    receive: (message: unknown) => void,
-  ): Promise<void> {
-    if (!this.relayUrl) {
-      throw new Error("Relay URL is not configured.");
-    }
-    const relayUrl = this.relayUrl;
-
-    await new Promise<void>((resolve, reject) => {
-      const socket = new WebSocket(relayUrl);
-      this.browserWebSocket = socket;
-
-      socket.onopen = () => {
-        if (generation !== this.connectionGeneration) {
-          socket.close();
-          reject(new Error("Relay connection attempt was superseded."));
-          return;
-        }
-        resolve();
-      };
-
-      socket.onmessage = (event) => {
-        receive(event.data);
-      };
-
-      socket.onerror = () => {
-        if (generation !== this.connectionGeneration) {
-          return;
-        }
-        reject(new Error("Failed to connect to relay."));
-      };
-
-      socket.onclose = () => {
-        if (generation !== this.connectionGeneration) {
-          return;
-        }
-        receive({ type: "Close" });
-      };
-    });
   }
 
   private async sendRaw(payload: unknown[]) {
