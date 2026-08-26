@@ -589,15 +589,30 @@ pub fn resolve_command(command: &str) -> Option<PathBuf> {
 /// which spawns a login shell on the channel-switch / composer hot path — the
 /// freeze the cheap path exists to avoid. `resolve_command` (the forced path)
 /// is the sole prober and cache populator.
+///
+/// Path commands (`/abs/bin`, `./rel`) are an `exists()` check, not a spawn.
+/// Cheap discovery after a cold start (post-upgrade) must still see custom
+/// harnesses such as Atrium that store an absolute command.
 pub fn resolve_command_cached(command: &str) -> Option<PathBuf> {
     if let Some(managed) = resolve_buzz_managed_command(command) {
         return Some(managed);
+    }
+    if let Some(path) = resolve_existing_path_command(command) {
+        return Some(path);
     }
     resolve_cache()
         .lock()
         .ok()
         .and_then(|guard| guard.get(command).cloned())
         .flatten()
+}
+
+fn resolve_existing_path_command(command: &str) -> Option<PathBuf> {
+    if !command_looks_like_path(command) {
+        return None;
+    }
+    let path = PathBuf::from(command);
+    path.exists().then_some(path)
 }
 
 /// Clear the resolve_command cache so that newly-installed binaries are detected.
@@ -710,9 +725,8 @@ fn resolve_command_uncached(command: &str) -> Option<PathBuf> {
 
     let basenames = command_basenames(command);
 
-    if command_looks_like_path(command) {
-        let path = PathBuf::from(command);
-        return path.exists().then_some(path);
+    if let Some(path) = resolve_existing_path_command(command) {
+        return Some(path);
     }
 
     if let Some(managed) = resolve_buzz_managed_command(command) {

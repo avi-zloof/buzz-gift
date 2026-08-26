@@ -1,4 +1,6 @@
-use crate::managed_agents::discovery::{clear_resolve_cache, resolve_command};
+use crate::managed_agents::discovery::{
+    clear_resolve_cache, resolve_command, resolve_command_cached,
+};
 
 /// A login-shell command lookup must treat its argument as pure data — a
 /// payload containing shell metacharacters must never execute.
@@ -185,5 +187,112 @@ fn cheap_discovery_never_spawns_login_shell_even_when_cold() {
     assert!(
         forced >= 1,
         "the forced path must probe the absent command via login shell at least once, got {forced}"
+    );
+}
+
+/// After an upgrade the resolve cache is cold. Custom harnesses that store an
+/// absolute command (Atrium) must still show as installed on the cheap path —
+/// `exists()` is not a login-shell spawn, so it belongs on cheap discovery.
+#[cfg(unix)]
+#[test]
+fn cheap_discovery_marks_absolute_path_custom_harness_available_when_cold() {
+    use crate::managed_agents::custom_harnesses::registry_test_lock;
+    use crate::managed_agents::discovery::{
+        discover_acp_runtimes_from, login_shell_spawn_probe,
+    };
+    use crate::managed_agents::AcpAvailabilityStatus;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use tempfile::tempdir;
+
+    let _path_guard = crate::managed_agents::lock_path_mutex();
+    let _registry = registry_test_lock();
+
+    let dir = tempdir().unwrap();
+    let binary = dir.path().join("atrium-buzz-acp-dispatch");
+    fs::write(&binary, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        dir.path().join("atrium.json"),
+        format!(
+            r#"{{
+                "id": "atrium",
+                "label": "Atrium",
+                "command": "{}",
+                "args": []
+            }}"#,
+            binary.display()
+        ),
+    )
+    .unwrap();
+
+    clear_resolve_cache();
+    login_shell_spawn_probe::reset();
+
+    let cheap = discover_acp_runtimes_from(Some(dir.path()), false);
+    let atrium = cheap
+        .iter()
+        .find(|e| e.id == "atrium")
+        .expect("atrium custom harness present");
+    assert_eq!(
+        atrium.availability,
+        AcpAvailabilityStatus::Available,
+        "cold cheap discovery must see an absolute-path harness that exists on disk"
+    );
+    assert_eq!(
+        login_shell_spawn_probe::count(),
+        0,
+        "statting an absolute path must not spawn a login shell"
+    );
+
+    clear_resolve_cache();
+    let resolved = resolve_command_cached(binary.to_str().expect("utf8 path"));
+    assert_eq!(
+        resolved.as_deref(),
+        Some(binary.as_path()),
+        "cached resolver must stat absolute paths without a prior forced probe"
+    );
+}
+
+/// A missing absolute path stays NotInstalled on cheap discovery — the
+/// exception is "stat the path", not "invent Available".
+#[cfg(unix)]
+#[test]
+fn cheap_discovery_marks_missing_absolute_path_custom_harness_not_installed() {
+    use crate::managed_agents::custom_harnesses::registry_test_lock;
+    use crate::managed_agents::discovery::discover_acp_runtimes_from;
+    use crate::managed_agents::AcpAvailabilityStatus;
+    use std::fs;
+    use tempfile::tempdir;
+
+    let _path_guard = crate::managed_agents::lock_path_mutex();
+    let _registry = registry_test_lock();
+
+    let dir = tempdir().unwrap();
+    let missing = dir.path().join("does-not-exist");
+    fs::write(
+        dir.path().join("atrium.json"),
+        format!(
+            r#"{{
+                "id": "atrium",
+                "label": "Atrium",
+                "command": "{}",
+                "args": []
+            }}"#,
+            missing.display()
+        ),
+    )
+    .unwrap();
+
+    clear_resolve_cache();
+    let cheap = discover_acp_runtimes_from(Some(dir.path()), false);
+    let atrium = cheap
+        .iter()
+        .find(|e| e.id == "atrium")
+        .expect("atrium custom harness present");
+    assert_eq!(
+        atrium.availability,
+        AcpAvailabilityStatus::NotInstalled,
+        "a missing absolute path must stay NotInstalled"
     );
 }
