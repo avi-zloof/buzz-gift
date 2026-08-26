@@ -4,6 +4,7 @@ pub mod admin;
 pub mod bridge;
 pub mod connect;
 pub mod events;
+pub mod gifs;
 pub mod git;
 pub mod invites;
 pub mod link_preview;
