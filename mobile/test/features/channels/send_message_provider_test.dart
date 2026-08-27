@@ -106,7 +106,7 @@ void main() {
       content: 'hello without a visible mention',
       // Metadata still names the replaced agent. Delivery must follow the
       // authoritative current membership snapshot instead.
-      channel: _dmChannel([sender, staleAgent, human]),
+      channel: _dmChannel(participantPubkeys: [sender, staleAgent, human]),
       mentionPubkeys: const [],
     );
     await session.published;
@@ -140,7 +140,7 @@ void main() {
     final result = send(
       channelId: _channelId,
       content: 'hello human',
-      channel: _dmChannel([sender, human]),
+      channel: _dmChannel(participantPubkeys: [sender, human]),
       mentionPubkeys: const [],
     );
     await session.published;
@@ -174,7 +174,7 @@ void main() {
       final result = send(
         channelId: _channelId,
         content: 'hello from an unavailable roster',
-        channel: _dmChannel([sender, recipient]),
+        channel: _dmChannel(participantPubkeys: [sender, recipient]),
         mentionPubkeys: const [],
       );
       await session.published;
@@ -208,7 +208,7 @@ void main() {
     final result = send(
       channelId: _channelId,
       content: 'hello group',
-      channel: _dmChannel([sender, recipientOne, recipientTwo]),
+      channel: _dmChannel(participantPubkeys: [sender, recipientOne, recipientTwo]),
       mentionPubkeys: [recipientOne.toUpperCase()],
     );
     await session.published;
@@ -484,19 +484,6 @@ Channel _streamChannel() {
     isMember: true,
   );
 }
-
-Channel _dmChannel(List<String> participantPubkeys) => Channel(
-  id: _channelId,
-  name: 'DM',
-  channelType: 'dm',
-  visibility: 'private',
-  description: '',
-  createdBy: participantPubkeys.first,
-  createdAt: DateTime(2025),
-  memberCount: participantPubkeys.length,
-  participantPubkeys: participantPubkeys,
-  isMember: true,
-);
 
 ChannelMember _member(String pubkey, {String role = 'member'}) =>
     ChannelMember(pubkey: pubkey, role: role, joinedAt: DateTime(2025));

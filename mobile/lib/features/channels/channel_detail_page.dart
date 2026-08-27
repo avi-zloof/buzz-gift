@@ -11,7 +11,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
-import '../../shared/animated_avatar.dart';
 import '../../shared/emoji/emoji_burst.dart';
 import '../../shared/huddle/huddle.dart';
 import '../../shared/mentions/agent_identity_provider.dart';
@@ -25,14 +24,13 @@ import '../../shared/widgets/frosted_app_bar.dart';
 import '../../shared/widgets/frosted_scaffold.dart';
 import '../../shared/widgets/flapping_bee.dart';
 import '../../shared/widgets/keyboard_dismiss_on_drag.dart';
-import '../../shared/widgets/masked_avatar_badge.dart';
 import '../../shared/widgets/message_author_meta.dart';
 import '../../shared/widgets/modal_presentation.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../profile/presence_cache_provider.dart';
+import '../../shared/profile/user_cache_provider.dart';
+import '../../shared/profile/user_profile.dart';
 import '../profile/profile_provider.dart';
-import '../profile/user_cache_provider.dart';
-import '../profile/user_profile.dart';
 import '../forum/forum_posts_view.dart';
 import 'channel_agent_app_pane.dart';
 import 'channel_agent_apps_provider.dart';
@@ -78,6 +76,7 @@ import 'recent_emoji_provider.dart';
 import 'send_message_provider.dart';
 import '../profile/user_profile_sheet.dart';
 import 'small_avatar.dart';
+import 'sticky_date_header.dart';
 import 'thread_detail_page.dart';
 import 'timeline_message.dart';
 
@@ -94,6 +93,9 @@ part 'channel_detail_page/huddle_reactions.dart';
 part 'channel_detail_page/message_bubble.dart';
 part 'channel_detail_page/banners.dart';
 part 'channel_detail_page/app_bar.dart';
+
+bool _showsMembersAction(Channel channel) =>
+    !channel.isDm && channel.isMember && !channel.isArchived;
 
 /// Fetch deep-link targets that may be outside the loaded channel window.
 Future<void> _loadDeepLinkEvents(
@@ -255,12 +257,14 @@ class ChannelDetailPage extends HookConsumerWidget {
   final Channel channel;
   final String? initialMessageId;
   final String? initialThreadRootId;
+  final InitialThreadRouteBehavior initialThreadRouteBehavior;
 
   const ChannelDetailPage({
     super.key,
     required this.channel,
     this.initialMessageId,
     this.initialThreadRootId,
+    this.initialThreadRouteBehavior = InitialThreadRouteBehavior.push,
   });
 
   @override
@@ -352,6 +356,54 @@ class ChannelDetailPage extends HookConsumerWidget {
         .toSet()
         .length;
     final isOneToOneDm = resolvedChannel.isDm && participantCount == 2;
+    final agentApps = ref.watch(channelAgentAppsProvider(channel.id));
+    final websites =
+        ref.watch(channelWebsitesProvider(channel.id)).value ??
+        const <ChannelWebsite>[];
+    final channelSurface = useState('chat');
+    final websiteReloadKey = useState(0);
+    final surfaceChannelId = useRef(channel.id);
+    if (surfaceChannelId.value != channel.id) {
+      surfaceChannelId.value = channel.id;
+      channelSurface.value = 'chat';
+      websiteReloadKey.value = 0;
+    }
+    useEffect(() {
+      if (channelSurface.value == 'chat') return null;
+      final isWebsite = websites.any((site) => site.id == channelSurface.value);
+      final isAgentApp = agentApps.any(
+        (app) => app.pubkey == channelSurface.value,
+      );
+      if (!isWebsite && !isAgentApp) {
+        channelSurface.value = 'chat';
+      }
+      return null;
+    }, [agentApps, websites, channelSurface.value]);
+    final activeWebsite = channelSurface.value == 'chat'
+        ? null
+        : websites.where((site) => site.id == channelSurface.value).firstOrNull;
+    final activeAgentApp =
+        channelSurface.value == 'chat' || activeWebsite != null
+        ? null
+        : agentApps
+              .where((app) => app.pubkey == channelSurface.value)
+              .firstOrNull;
+    final onReturnToChat = channelSurface.value != 'chat'
+        ? () => channelSurface.value = 'chat'
+        : null;
+    final onRefreshWebsite = activeWebsite != null
+        ? () => websiteReloadKey.value++
+        : null;
+    final activeWebsiteUrl = activeWebsite?.url;
+    final onOpenWebsiteExternal = activeWebsiteUrl != null
+        ? () => unawaited(openChannelWebsiteExternal(activeWebsiteUrl))
+        : null;
+    final showsComposer =
+        activeAgentApp == null &&
+        activeWebsite == null &&
+        !resolvedChannel.isForum &&
+        resolvedChannel.isMember &&
+        !resolvedChannel.isArchived;
     final memberProfilesPreload = useMemoized(
       () => _preloadMembers(
         ref,
@@ -367,10 +419,6 @@ class ChannelDetailPage extends HookConsumerWidget {
       ],
     );
     final memberProfilesPreloadState = useFuture(memberProfilesPreload);
-    final showsComposer =
-        !resolvedChannel.isForum &&
-        resolvedChannel.isMember &&
-        !resolvedChannel.isArchived;
     final profileOwnedAgentPubkeys = <String>[];
     for (final participantPubkey in resolvedChannel.participantPubkeys) {
       final normalized = participantPubkey.trim().toLowerCase();
@@ -468,25 +516,6 @@ class ChannelDetailPage extends HookConsumerWidget {
         unsubscribe?.call();
       };
     }, [sessionStatus, resolvedChannel.id, identitySubscriptionKey]);
-    final isAgentIdentityUnresolved =
-        isOneToOneDm &&
-        (sessionStatus != SessionStatus.connected ||
-            !isIdentitySubscriptionReady ||
-            agentDirectoryState.isLoading ||
-            agentDirectoryState.hasError ||
-            agentOwnersState.isLoading ||
-            agentOwnersState.hasError ||
-            !channelMembershipUpdateState.isReady ||
-            channelMembershipUpdateState.error != null ||
-            channelBotPubkeysState.isLoading ||
-            channelBotPubkeysState.hasError ||
-            memberProfilesPreloadState.connectionState !=
-                ConnectionState.done ||
-            memberProfilesPreloadState.data != true);
-    final showsHuddleAction =
-        showsComposer &&
-        !isAgentIdentityUnresolved &&
-        !_isOneToOneAgentDm(resolvedChannel, agentPubkeys);
     final messagesNotifier = ref.read(
       channelMessagesProvider(channel.id).notifier,
     );
@@ -518,54 +547,26 @@ class ChannelDetailPage extends HookConsumerWidget {
       channel: resolvedChannel,
       messagesState: messagesState,
     );
-    final agentApps = ref.watch(channelAgentAppsProvider(channel.id));
-    final websites =
-        ref.watch(channelWebsitesProvider(channel.id)).value ??
-        const <ChannelWebsite>[];
-    final channelSurface = useState('chat');
-    final websiteReloadKey = useState(0);
-    final surfaceChannelId = useRef(channel.id);
-    if (surfaceChannelId.value != channel.id) {
-      surfaceChannelId.value = channel.id;
-      channelSurface.value = 'chat';
-      websiteReloadKey.value = 0;
-    }
-    useEffect(() {
-      if (channelSurface.value == 'chat') return null;
-      final isWebsite = websites.any((site) => site.id == channelSurface.value);
-      final isAgentApp = agentApps.any(
-        (app) => app.pubkey == channelSurface.value,
-      );
-      if (!isWebsite && !isAgentApp) {
-        channelSurface.value = 'chat';
-      }
-      return null;
-    }, [agentApps, websites, channelSurface.value]);
-    final activeWebsite = channelSurface.value == 'chat'
-        ? null
-        : websites.where((site) => site.id == channelSurface.value).firstOrNull;
-    final activeAgentApp =
-        channelSurface.value == 'chat' || activeWebsite != null
-        ? null
-        : agentApps
-              .where((app) => app.pubkey == channelSurface.value)
-              .firstOrNull;
-    final onReturnToChat = channelSurface.value != 'chat'
-        ? () => channelSurface.value = 'chat'
-        : null;
-    final onRefreshWebsite = activeWebsite != null
-        ? () => websiteReloadKey.value++
-        : null;
-    final activeWebsiteUrl = activeWebsite?.url;
-    final onOpenWebsiteExternal = activeWebsiteUrl != null
-        ? () => unawaited(openChannelWebsiteExternal(activeWebsiteUrl))
-        : null;
-    final showsComposer =
-        activeAgentApp == null &&
-        activeWebsite == null &&
-        !resolvedChannel.isForum &&
-        resolvedChannel.isMember &&
-        !resolvedChannel.isArchived;
+
+    final isAgentIdentityUnresolved =
+        isOneToOneDm &&
+        (sessionStatus != SessionStatus.connected ||
+            !isIdentitySubscriptionReady ||
+            agentDirectoryState.isLoading ||
+            agentDirectoryState.hasError ||
+            agentOwnersState.isLoading ||
+            agentOwnersState.hasError ||
+            !channelMembershipUpdateState.isReady ||
+            channelMembershipUpdateState.error != null ||
+            channelBotPubkeysState.isLoading ||
+            channelBotPubkeysState.hasError ||
+            memberProfilesPreloadState.connectionState !=
+                ConnectionState.done ||
+            memberProfilesPreloadState.data != true);
+    final showsHuddleAction =
+        showsComposer &&
+        !isAgentIdentityUnresolved &&
+        !_isOneToOneAgentDm(resolvedChannel, agentPubkeys);
 
     useEffect(() {
       final session = ref.read(relaySessionProvider.notifier);
@@ -586,7 +587,12 @@ class ChannelDetailPage extends HookConsumerWidget {
 
     // Preload channel member profiles so @mentions resolve correctly.
     useEffect(() {
-      _preloadMembers(ref, channel.id);
+      _preloadMembers(
+        ref,
+        channel.id,
+        resolvedChannel.participantPubkeys,
+        refreshDmParticipants: resolvedChannel.isDm,
+      );
       return null;
     }, [channel.id]);
 
@@ -659,6 +665,16 @@ class ChannelDetailPage extends HookConsumerWidget {
                 onOpenWebsiteExternal: onOpenWebsiteExternal,
               ),
         actions: [
+          if (resolvedChannel.isDm
+              ? showsHuddleAction
+              : showsComposer)
+            _HuddleButton(
+              channel: resolvedChannel,
+              events: [
+                ...messagesState.value ?? const [],
+                ...huddleLifecycle,
+              ],
+            ),
           if (_showsMembersAction(resolvedChannel))
             _MembersButton(
               channelId: resolvedChannel.id,
@@ -686,76 +702,7 @@ class ChannelDetailPage extends HookConsumerWidget {
             tooltip: 'Channel actions',
             icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
           ),
-          child: resolvedChannel.isDm
-              ? _DmAppBarTitle(
-                  channel: resolvedChannel,
-                  currentPubkey: currentPubkey,
-                )
-              : _ChannelAppBarTitle(
-                  channel: resolvedChannel,
-                  onTap: () async {
-                    final shouldClose = await showChannelDetailsPage(
-                      context: context,
-                      channel: resolvedChannel,
-                      currentPubkey: currentPubkey,
-                      onMemberTap: showUserProfileSheet,
-                      sectionId: ref
-                          .read(channelSectionsProvider)
-                          .store
-                          .assignments[resolvedChannel.id],
-                    );
-                    if (shouldClose == true && context.mounted) {
-                      Navigator.of(context).pop();
-                    }
-                  },
-                ),
-        ),
-        actions: resolvedChannel.isDm
-            ? [
-                if (showsHuddleAction)
-                  _HuddleButton(
-                    channel: resolvedChannel,
-                    events: [
-                      ...messagesState.value ?? const [],
-                      ...huddleLifecycle,
-                    ],
-                  ),
-                if (_showsMembersAction(resolvedChannel))
-                  _MembersButton(
-                    channelId: resolvedChannel.id,
-                    channel: resolvedChannel,
-                    currentPubkey: currentPubkey,
-                  ),
-                IconButton(
-                  color: context.colors.primary,
-                  onPressed: () async {
-                    final shouldClose = await showChannelActionsSheet(
-                      context: context,
-                      channel: resolvedChannel,
-                      isUnread: false,
-                      sectionId: ref
-                          .read(channelSectionsProvider)
-                          .store
-                          .assignments[resolvedChannel.id],
-                    );
-                    if (shouldClose == true && context.mounted) {
-                      Navigator.of(context).pop();
-                    }
-                  },
-                  tooltip: 'Channel actions',
-                  icon: const Icon(LucideIcons.ellipsisVertical, size: 22),
-                ),
-              ]
-            : [
-                if (showsComposer)
-                  _HuddleButton(
-                    channel: resolvedChannel,
-                    events: [
-                      ...messagesState.value ?? const [],
-                      ...huddleLifecycle,
-                    ],
-                  ),
-              ],
+        ],
       ),
       body: Stack(
         fit: StackFit.expand,
@@ -863,6 +810,8 @@ class ChannelDetailPage extends HookConsumerWidget {
                               allMessages: messages,
                               initialMessageId: initialMessageId,
                               initialThreadRootId: initialThreadRootId,
+                              initialThreadRouteBehavior:
+                                  initialThreadRouteBehavior,
                               initialOrdinaryUnreadMessageIds:
                                   initialOrdinaryUnreadMessageIds,
                               initialOldestOrdinaryUnreadMessageId:
@@ -946,7 +895,6 @@ class ChannelDetailPage extends HookConsumerWidget {
                               channelId: channel.id,
                               content: content,
                               mentionPubkeys: mentionPubkeys,
-                              channel: resolvedChannel,
                               mediaTags: mediaTags,
                             ),
                       ),

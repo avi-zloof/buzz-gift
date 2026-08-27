@@ -17,8 +17,6 @@ class _MessageList extends HookConsumerWidget {
   final double appBarTitleContentHeight;
   final double appBarBottomHeight;
   final double composerBottomInset;
-  final FocusNode? composerFocusNode;
-  final VoidCallback? restoreComposerFocus;
 
   const _MessageList({
     required this.entries,
@@ -37,8 +35,6 @@ class _MessageList extends HookConsumerWidget {
     required this.appBarTitleContentHeight,
     this.appBarBottomHeight = 0,
     required this.composerBottomInset,
-    this.composerFocusNode,
-    this.restoreComposerFocus,
   });
 
   @override
@@ -855,8 +851,6 @@ class _MessageList extends HookConsumerWidget {
                             allMessages: allMessages,
                             isMember: isMember,
                             isArchived: isArchived,
-                            composerFocusNode: composerFocusNode,
-                            restoreComposerFocus: restoreComposerFocus,
                           ),
                           if (entry.summary != null)
                             _ThreadSummaryRow(

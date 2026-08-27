@@ -67,6 +67,7 @@ class SendMessage {
     String? rootEventId,
     List<String>? mentionPubkeys,
     List<NostrEvent>? threadEvents,
+    Channel? channel,
     List<List<String>> mediaTags = const [],
   }) async {
     _ensureDeliveryValid();
@@ -89,14 +90,14 @@ class SendMessage {
       );
     }
 
-    final channel = _resolveChannel?.call(channelId);
-    var isDm = channel?.isDm ?? false;
+    final effectiveChannel = channel ?? _resolveChannel?.call(channelId);
+    var isDm = effectiveChannel?.isDm ?? false;
     var memberPubkeys = const <String>[];
-    if (isDm || channel == null) {
+    if (isDm || effectiveChannel == null) {
       try {
         final members = await _fetchMembers(channelId);
         memberPubkeys = [for (final member in members) member.pubkey];
-        if (!isDm && memberPubkeys.isNotEmpty && channel == null) {
+        if (!isDm && memberPubkeys.isNotEmpty && effectiveChannel == null) {
           isDm = true;
         }
       } catch (_) {
@@ -108,7 +109,7 @@ class SendMessage {
       isDm: isDm,
       senderPubkey: authorPubkey ?? '',
       explicitMentions: mentionList,
-      participantPubkeys: channel?.participantPubkeys ?? const [],
+      participantPubkeys: effectiveChannel?.participantPubkeys ?? const [],
       memberPubkeys: memberPubkeys,
     );
 

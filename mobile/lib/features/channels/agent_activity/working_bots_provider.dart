@@ -1,7 +1,7 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../shared/mentions/agent_identity_provider.dart';
-import '../../profile/user_cache_provider.dart';
+import '../../../shared/profile/user_cache_provider.dart';
 import '../channel_management_provider.dart';
 import '../channel_typing_provider.dart';
 

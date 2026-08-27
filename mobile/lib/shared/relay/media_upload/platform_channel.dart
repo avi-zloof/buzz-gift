@@ -14,17 +14,6 @@ final _mediaUploadPlatformChannel = MethodChannel(
   _mediaUploadPlatformChannelName,
 );
 
-/// Whether saving media needs Android's pre-scoped-storage runtime permission.
-Future<bool> requiresLegacyMediaStoragePermission() async {
-  if (defaultTargetPlatform != TargetPlatform.android) {
-    return false;
-  }
-  return await _mediaUploadPlatformChannel.invokeMethod<bool>(
-        _requiresLegacyMediaStoragePermissionMethod,
-      ) ??
-      false;
-}
-
 Future<Uint8List?> _readPlatformClipboardImage() async {
   return _mediaUploadPlatformChannel.invokeMethod<Uint8List>(
     _readClipboardImageMethod,

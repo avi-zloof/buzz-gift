@@ -8,7 +8,7 @@ import '../../shared/theme/theme_provider.dart';
 import '../channels/channel.dart';
 import '../channels/channel_mutes/channel_mutes_provider.dart';
 import '../channels/channels_provider.dart';
-import '../profile/user_cache_provider.dart';
+import '../../shared/profile/user_cache_provider.dart';
 import 'activity_provider.dart';
 import 'feed_item.dart';
 import 'inbox_notification_eligibility.dart';

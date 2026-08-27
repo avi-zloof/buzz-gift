@@ -304,12 +304,6 @@ final threadRepliesWithLocalProvider = Provider.autoDispose
       final localReplies = ref.watch(threadLocalRepliesProvider(args));
       if (authoritativeIds.isNotEmpty && localReplies.isNotEmpty) {
         if (localReplies.any((event) => authoritativeIds.contains(event.id))) {
-          final localRepliesNotifier = ref.read(
-            threadLocalRepliesProvider(args).notifier,
-          );
-          final pendingMessagesNotifier = ref.read(
-            pendingLocalMessagesProvider(args.channelId).notifier,
-          );
           Future.microtask(() {
             if (!ref.mounted) return;
             ref

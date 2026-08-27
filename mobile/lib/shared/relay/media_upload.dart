@@ -18,6 +18,7 @@ import 'mp4_fast_start.dart';
 import 'relay_provider.dart';
 
 part 'media_upload/platform_channel.dart';
+part 'media_upload/platform_bindings.dart';
 
 const _mediaUploadPath = '/upload';
 const _legacyMediaUploadPath = '/media/upload';
@@ -919,22 +920,4 @@ int _readUint32LittleEndian(Uint8List bytes, int offset) {
       (bytes[offset + 2] << 16) |
       (bytes[offset + 3] << 24);
 }
-
-final mediaUploadServiceProvider = Provider<MediaUploadService>((ref) {
-  final config = ref.watch(relayConfigProvider);
-  final picker = ImagePicker();
-  final service = MediaUploadService(
-    baseUrl: config.baseUrl,
-    nsec: config.nsec,
-    pickGalleryImage: () => picker.pickImage(
-      source: ImageSource.gallery,
-      requestFullMetadata: false,
-    ),
-    pickGalleryImages: () => picker.pickMultiImage(requestFullMetadata: false),
-    pickGalleryVideo: () => picker.pickVideo(source: ImageSource.gallery),
-    pickAttachmentFile: file_selector.openFile,
-  );
-  ref.onDispose(service.dispose);
-  return service;
-});
 

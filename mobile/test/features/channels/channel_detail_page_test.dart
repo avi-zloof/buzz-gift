@@ -179,6 +179,33 @@ NostrEvent _deletion({
   sig: '',
 );
 
+class _StaticThreadRepliesNotifier extends ThreadRepliesNotifier {
+  final List<NostrEvent> _staticReplies;
+
+  _StaticThreadRepliesNotifier(super.args, this._staticReplies);
+
+  @override
+  Future<List<NostrEvent>> build() async => _staticReplies;
+}
+
+class _PendingThreadRepliesNotifier extends ThreadRepliesNotifier {
+  final Future<List<NostrEvent>> _pendingReplies;
+
+  _PendingThreadRepliesNotifier(super.args, this._pendingReplies);
+
+  @override
+  Future<List<NostrEvent>> build() => _pendingReplies;
+}
+
+class _LoaderThreadRepliesNotifier extends ThreadRepliesNotifier {
+  final Future<List<NostrEvent>> Function() _loader;
+
+  _LoaderThreadRepliesNotifier(super.args, this._loader);
+
+  @override
+  Future<List<NostrEvent>> build() => _loader();
+}
+
 NostrEvent _edit({
   required String id,
   required String targetId,
@@ -319,15 +346,30 @@ Widget _buildTestable({
       for (final entry in threadReplies.entries)
         threadRepliesProvider(
           ThreadRepliesArgs(channelId: _channelId, rootId: entry.key),
-        ).overrideWith((ref) async => entry.value),
+        ).overrideWith(
+          () => _StaticThreadRepliesNotifier(
+            ThreadRepliesArgs(channelId: _channelId, rootId: entry.key),
+            entry.value,
+          ),
+        ),
       for (final entry in pendingThreadReplies.entries)
         threadRepliesProvider(
           ThreadRepliesArgs(channelId: _channelId, rootId: entry.key),
-        ).overrideWith((ref) => entry.value),
+        ).overrideWith(
+          () => _PendingThreadRepliesNotifier(
+            ThreadRepliesArgs(channelId: _channelId, rootId: entry.key),
+            entry.value,
+          ),
+        ),
       for (final entry in threadReplyLoaders.entries)
         threadRepliesProvider(
           ThreadRepliesArgs(channelId: _channelId, rootId: entry.key),
-        ).overrideWith((ref) => entry.value()),
+        ).overrideWith(
+          () => _LoaderThreadRepliesNotifier(
+            ThreadRepliesArgs(channelId: _channelId, rootId: entry.key),
+            entry.value,
+          ),
+        ),
       for (final entry in localThreadReplies.entries)
         threadLocalRepliesProvider(
           ThreadRepliesArgs(channelId: _channelId, rootId: entry.key),
