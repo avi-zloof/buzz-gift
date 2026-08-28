@@ -166,14 +166,16 @@ export function listSidebarProjects({
   projects: readonly Project[];
   sort: SidebarProjectsSort;
 }): Project[] {
-  // The two modes are independent views: "added" lists explicit sidebar
-  // membership, while "owned" must surface every project the viewer owns —
-  // including ones never added to the sidebar.
+  // If the user hasn't explicitly added specific projects, show all available projects
+  // by default so the section isn't empty on a clean workspace / web client.
+  const hasExplicitMembership = addedProjectAddresses.size > 0;
   const matchesFilter =
     filter === "owned"
       ? (project: Project) =>
           isProjectOwnedByCurrentUser(project, currentPubkey)
-      : (project: Project) => addedProjectAddresses.has(project.projectAddress);
+      : (project: Project) =>
+          !hasExplicitMembership ||
+          addedProjectAddresses.has(project.projectAddress);
   return projects.filter(matchesFilter).sort((left, right) => {
     if (sort === "created") {
       return (

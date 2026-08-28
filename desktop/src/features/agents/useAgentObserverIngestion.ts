@@ -59,7 +59,7 @@ export function combineObserverIngestionAgents(
 
     let canInstruct = isOwned;
     if (!canInstruct && typeof item !== "string") {
-      if (item.respondTo === "anyone") {
+      if (item.respondTo === "anyone" || !item.respondTo) {
         canInstruct = true;
       } else if (item.respondTo === "allowlist" && item.respondToAllowlist) {
         canInstruct = item.respondToAllowlist.some(

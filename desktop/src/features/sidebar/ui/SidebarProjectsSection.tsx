@@ -36,7 +36,7 @@ import { useIdentityQuery } from "@/shared/api/hooks";
 import { FeatureGate } from "@/shared/features";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { cn } from "@/shared/lib/cn";
-import { getCachedRelayOrigin } from "@/shared/lib/mediaUrl";
+import { useRelayOrigin } from "@/shared/lib/useRelayOrigin";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -133,7 +133,7 @@ function SidebarProjectsSectionContent() {
     },
   });
   const routeProjectId = selectedProjectRouteId(pathname);
-  const relayOrigin = getCachedRelayOrigin();
+  const relayOrigin = useRelayOrigin();
   const [collapsed, setCollapsed] = React.useState(false);
   const [actionsOpen, setActionsOpen] = React.useState(false);
   const [browserOpen, setBrowserOpen] = React.useState(false);

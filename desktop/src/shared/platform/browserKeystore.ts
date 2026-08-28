@@ -459,6 +459,26 @@ export async function nip44DecryptFromSelfBrowser(
   return nip44v2.decrypt(ciphertext, conversationKey);
 }
 
+export async function nip44DecryptFromOtherBrowser(
+  otherPubkey: string,
+  ciphertext: string,
+): Promise<string> {
+  ensureSessionSecretKey();
+  const secretKey = sessionSecretKey as Uint8Array;
+  const conversationKey = getConversationKey(secretKey, otherPubkey);
+  return nip44v2.decrypt(ciphertext, conversationKey);
+}
+
+export async function nip44EncryptToOtherBrowser(
+  otherPubkey: string,
+  plaintext: string,
+): Promise<string> {
+  ensureSessionSecretKey();
+  const secretKey = sessionSecretKey as Uint8Array;
+  const conversationKey = getConversationKey(secretKey, otherPubkey);
+  return nip44v2.encrypt(plaintext, conversationKey);
+}
+
 export async function verifyBrowserNcryptsecBackup(
   _ncryptsec: string,
   password: string,

@@ -798,6 +798,8 @@ export async function webGetUserProfile(pubkey: string) {
     string,
     unknown
   >;
+  const authTag = events[0].tags?.find((tag) => tag[0] === "auth");
+  const ownerPubkey = authTag?.[1] ?? null;
   return {
     pubkey,
     displayName:
@@ -809,7 +811,7 @@ export async function webGetUserProfile(pubkey: string) {
     avatarUrl: typeof content.picture === "string" ? content.picture : null,
     about: typeof content.about === "string" ? content.about : null,
     nip05Handle: typeof content.nip05 === "string" ? content.nip05 : null,
-    ownerPubkey: null,
+    ownerPubkey,
     hasProfileEvent: true,
   };
 }
@@ -817,9 +819,9 @@ export async function webGetUserProfile(pubkey: string) {
 function profileSummaryFromEvent(ev: RelayEvent) {
   const content = JSON.parse(ev.content ?? "{}") as Record<string, unknown>;
   const tags = ev.tags ?? [];
-  const ownerPubkey =
-    tags.find((tag) => tag[0] === "auth" && tag.length === 4)?.[1] ?? null;
-  const isAgent = tags.some((tag) => tag[0] === "auth" && tag.length === 4);
+  const authTag = tags.find((tag) => tag[0] === "auth");
+  const ownerPubkey = authTag?.[1] ?? null;
+  const isAgent = Boolean(authTag);
   return {
     displayName:
       (typeof content.display_name === "string"
