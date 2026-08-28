@@ -59,10 +59,7 @@ test("resolveAllowlistChipLabel resolves batch profiles when hint is missing", (
 });
 
 test("resolveAllowlistChipLabel truncates pubkey when nothing else is known", () => {
-  assert.equal(
-    resolveAllowlistChipLabel({ pubkey: PUBKEY }),
-    "abcdef01…6789",
-  );
+  assert.equal(resolveAllowlistChipLabel({ pubkey: PUBKEY }), "abcdef01…6789");
 });
 
 test("resolveAllowlistChipLabel prefers hint over stale batch profile", () => {

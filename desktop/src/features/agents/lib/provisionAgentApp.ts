@@ -6,7 +6,10 @@ import {
 } from "./agentApp";
 import { intendedAgentAppHostname } from "./agentAppHostname";
 
-export { intendedAgentAppHostname, ownerPubkeyPrefix8 } from "./agentAppHostname";
+export {
+  intendedAgentAppHostname,
+  ownerPubkeyPrefix8,
+} from "./agentAppHostname";
 
 /** Confluence SoT: aviz.co.il intranet tunnel policy (page 2583199790). */
 export const AGENT_APP_TUNNEL_POLICY = {
@@ -45,7 +48,10 @@ export function provisionAgentApp(input: {
     };
   }
   if (input.tunnelUrl) {
-    if (isPolicyAgentAppUrl(input.tunnelUrl) || isPublicAgentAppUrl(input.tunnelUrl)) {
+    if (
+      isPolicyAgentAppUrl(input.tunnelUrl) ||
+      isPublicAgentAppUrl(input.tunnelUrl)
+    ) {
       return { status: "provisioned", tunnelUrl: input.tunnelUrl };
     }
     return {

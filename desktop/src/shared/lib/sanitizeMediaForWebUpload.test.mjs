@@ -174,7 +174,10 @@ function pngWithPhysChunk() {
     Uint8Array.of(0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0),
   );
   // Chrome canvas PNG: pixels-per-meter. Relay rejects this chunk.
-  const phys = pngChunk("pHYs", Uint8Array.of(0, 0, 0x0e, 0xc3, 0, 0, 0x0e, 0xc3, 1));
+  const phys = pngChunk(
+    "pHYs",
+    Uint8Array.of(0, 0, 0x0e, 0xc3, 0, 0, 0x0e, 0xc3, 1),
+  );
   const idat = pngChunk("IDAT", Uint8Array.of(0x78, 0x9c, 0x63, 0x00, 0x00));
   const iend = pngChunk("IEND", new Uint8Array());
   return concat(signature, ihdr, phys, idat, iend);

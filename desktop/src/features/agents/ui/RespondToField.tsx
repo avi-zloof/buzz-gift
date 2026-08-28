@@ -14,9 +14,16 @@ import {
 import { truncatePubkey } from "@/shared/lib/pubkey";
 import { PubKey } from "@/shared/ui/PubKey";
 import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
-import { useUserSearchQuery, useUsersBatchQuery } from "@/features/profile/hooks";
+import {
+  useUserSearchQuery,
+  useUsersBatchQuery,
+} from "@/features/profile/hooks";
 import { rankUserCandidatesBySearch } from "@/features/profile/lib/userCandidateSearch";
-import type { RespondToMode, UserProfileSummary, UserSearchResult } from "@/shared/api/types";
+import type {
+  RespondToMode,
+  UserProfileSummary,
+  UserSearchResult,
+} from "@/shared/api/types";
 import { cn } from "@/shared/lib/cn";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
@@ -158,12 +165,7 @@ export function CreateAgentRespondToField({
       limit: ALLOWLIST_SEARCH_LIMIT,
       query: deferredQuery,
     });
-  }, [
-    allowlistSet,
-    deferredQuery,
-    isArchivedDiscovery,
-    userSearchQuery.data,
-  ]);
+  }, [allowlistSet, deferredQuery, isArchivedDiscovery, userSearchQuery.data]);
 
   const pasteParsed = React.useMemo(
     () => parsePubkeyInput(pasteText),

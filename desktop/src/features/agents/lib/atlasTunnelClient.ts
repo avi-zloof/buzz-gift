@@ -18,7 +18,8 @@ export type TunnelRegisterResult =
   | { status: "failed"; reason: string };
 
 function tunnelProvisionUrl(): string | null {
-  const configured = import.meta.env.VITE_AGENT_APP_TUNNEL_PROVISION_URL?.trim();
+  const configured =
+    import.meta.env.VITE_AGENT_APP_TUNNEL_PROVISION_URL?.trim();
   if (configured) return configured;
   return "https://atlas.aviz.co.il/api/tunnel/provision";
 }
@@ -57,8 +58,7 @@ async function atlasPost<T>(
   url: string,
   payload: Record<string, unknown>,
 ): Promise<
-  | { ok: true; body: T }
-  | { ok: false; status: number; error: string }
+  { ok: true; body: T } | { ok: false; status: number; error: string }
 > {
   const body = JSON.stringify(payload);
   const authorization = await nip98PostHeader(url, body);

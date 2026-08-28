@@ -6,6 +6,7 @@ import {
   webFetchRelayMediaBytes,
 } from "@/shared/api/webDownload";
 import { webUploadMediaFile } from "@/shared/api/webMediaUpload";
+import { promptWebFilePicker } from "@/shared/lib/webFilePicker";
 
 function encodeRawIpcHeader(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -65,6 +66,11 @@ export async function releaseMediaUpload(progressId: string): Promise<void> {
  * reach the relay. Resolves to `null` when the user cancels the dialog.
  */
 export async function pickAndUploadImage(): Promise<BlobDescriptor | null> {
+  if (isWebClient()) {
+    const files = await promptWebFilePicker("image/*", false);
+    if (files.length === 0) return null;
+    return webUploadMediaFile(files[0]);
+  }
   return invokeTauri<BlobDescriptor | null>("pick_and_upload_image", {});
 }
 

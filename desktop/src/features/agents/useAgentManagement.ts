@@ -103,8 +103,9 @@ export function useAgentManagement() {
       }
       setIsAutoProvisioning(true);
       setError(null);
-      let appConfig: Awaited<ReturnType<typeof resolveProvisionerAppConfig>> | null =
-        null;
+      let appConfig: Awaited<
+        ReturnType<typeof resolveProvisionerAppConfig>
+      > | null = null;
       try {
         const runtimes = await availableRuntimesForStart(runtimesQuery);
         const runtime = getDefaultPersonaRuntime(runtimes);
@@ -293,8 +294,9 @@ export function useAgentManagement() {
       return false;
     }
     setError(null);
-    let appConfig: Awaited<ReturnType<typeof resolveProvisionerAppConfig>> | null =
-      null;
+    let appConfig: Awaited<
+      ReturnType<typeof resolveProvisionerAppConfig>
+    > | null = null;
     try {
       assertAgentCanActFromOrigin(request.request.channelId);
       const runtimes = await availableRuntimesForStart(runtimesQuery);

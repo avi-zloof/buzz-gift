@@ -1,8 +1,6 @@
 import * as React from "react";
 
-import {
-  type UserProfileLookup,
-} from "@/features/profile/lib/identity";
+import type { UserProfileLookup } from "@/features/profile/lib/identity";
 import {
   activateDesktopNotificationTarget,
   createDesktopNotificationActivationQueue,

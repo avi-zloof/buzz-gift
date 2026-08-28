@@ -14,7 +14,6 @@ import {
   traverseHistory,
 } from "@/app/navigation/navigationGuard";
 import type { SearchHit } from "@/shared/api/types";
-import { isWebClient } from "@/shared/platform/runtime";
 
 type NavigationBehavior = {
   force?: boolean;
@@ -87,7 +86,7 @@ export function useAppNavigation() {
     (behavior?: NavigationBehavior) =>
       commitNavigation(
         {
-          to: isWebClient() ? "/" : "/agents",
+          to: "/agents",
         },
         behavior,
       ),

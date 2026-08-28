@@ -11,7 +11,15 @@ import type {
   ProjectRepoSyncStatus,
   RelayEvent,
 } from "@/shared/api/types";
-import { invokeTauri, TauriInvokeError } from "@/shared/api/tauri";
+import {
+  invokeTauri,
+  signRelayEvent,
+  TauriInvokeError,
+} from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
+import { isTauri } from "@tauri-apps/api/core";
+import { copyTextToSystemClipboard } from "@/shared/api/tauriMedia";
+import { relayClient } from "@/shared/api/relayClient";
 
 type RawProjectRepoCommit = {
   hash: string;
@@ -154,6 +162,9 @@ export type GitIdentity = {
 
 /** The viewer's configured git identity (`git config user.name/user.email`). */
 export async function getGitIdentity(): Promise<GitIdentity> {
+  if (isWebClient() || !isTauri()) {
+    return { name: null, email: null };
+  }
   return invokeTauri<GitIdentity>("get_git_identity");
 }
 
@@ -164,6 +175,14 @@ export async function getProjectRepoSnapshot(input: {
   targetRef?: string | null;
   targetCommit?: string | null;
 }): Promise<ProjectRepoSnapshot> {
+  if (isWebClient() || !isTauri()) {
+    return {
+      latestCommit: null,
+      commits: [],
+      files: [],
+      contributors: [],
+    };
+  }
   const snapshot = await invokeTauri<RawProjectRepoSnapshot>(
     "get_project_repo_snapshot",
     {
@@ -184,6 +203,9 @@ export async function getProjectRepoFileContent(input: {
   targetCommit?: string | null;
   path: string;
 }): Promise<string | null> {
+  if (isWebClient() || !isTauri()) {
+    return null;
+  }
   return invokeTauri<string | null>("get_project_repo_file_content", {
     cloneUrl: input.cloneUrl,
     defaultBranch: input.defaultBranch ?? null,
@@ -200,6 +222,14 @@ export async function getProjectRepoDiff(input: {
   targetRef?: string | null;
   targetCommit?: string | null;
 }): Promise<ProjectRepoDiff> {
+  if (isWebClient() || !isTauri()) {
+    return {
+      additions: 0,
+      deletions: 0,
+      commitBody: null,
+      files: [],
+    };
+  }
   const diff = await invokeTauri<RawProjectRepoDiff>("get_project_repo_diff", {
     cloneUrl: input.cloneUrl,
     defaultBranch: input.defaultBranch ?? null,
@@ -230,6 +260,9 @@ export async function getProjectLocalRepoDiff(input: {
   baseCommit?: string | null;
   targetCommit?: string | null;
 }): Promise<ProjectRepoDiff | null> {
+  if (isWebClient() || !isTauri()) {
+    return null;
+  }
   const diff = await invokeTauri<RawProjectRepoDiff | null>(
     "get_project_local_repo_diff",
     {
@@ -264,6 +297,9 @@ export async function getProjectLocalRepoSnapshot(input: {
   defaultBranch?: string | null;
   baseBranch?: string | null;
 }): Promise<ProjectLocalRepoSnapshot | null> {
+  if (isWebClient() || !isTauri()) {
+    return null;
+  }
   const localSnapshot = await invokeTauri<RawProjectLocalRepoSnapshot | null>(
     "get_project_local_repo_snapshot",
     {
@@ -287,6 +323,9 @@ export async function getProjectLocalRepoFileContent(input: {
   cloneUrl?: string | null;
   path: string;
 }): Promise<string | null> {
+  if (isWebClient() || !isTauri()) {
+    return null;
+  }
   return invokeTauri<string | null>("get_project_local_repo_file_content", {
     reposDir: input.reposDir ?? null,
     projectDtag: input.projectDtag,
@@ -298,6 +337,9 @@ export async function getProjectLocalRepoFileContent(input: {
 export async function listProjectLocalRepositories(input: {
   reposDir?: string | null;
 }): Promise<ProjectLocalRepository[]> {
+  if (isWebClient() || !isTauri()) {
+    return [];
+  }
   const repositories = await invokeTauri<RawProjectLocalRepository[]>(
     "list_project_local_repositories",
     {
@@ -341,6 +383,27 @@ export async function getProjectRepoSyncStatus(input: {
   branchName?: string | null;
   baseBranch?: string | null;
 }): Promise<ProjectRepoSyncStatus> {
+  if (isWebClient() || !isTauri()) {
+    return {
+      localPath: null,
+      localBranch: null,
+      localBranches: [],
+      localHead: null,
+      localShortHead: null,
+      remoteBranch: input.branchName ?? null,
+      remoteHead: null,
+      remoteShortHead: null,
+      mergeBase: null,
+      aheadCount: 0,
+      behindCount: 0,
+      hasUncommittedChanges: false,
+      hasUntrackedFiles: false,
+      canPush: false,
+      pushBlockReason: null,
+      canPull: false,
+      pullBlockReason: null,
+    };
+  }
   const status = await invokeTauri<RawProjectRepoSyncStatus>(
     "get_project_repo_sync_status",
     {
@@ -359,6 +422,12 @@ export async function openProjectRepositoryFolder(input: {
   projectDtag: string;
   cloneUrl: string;
 }): Promise<void> {
+  if (isWebClient() || !isTauri()) {
+    if (input.cloneUrl) {
+      await copyTextToSystemClipboard(input.cloneUrl);
+    }
+    return;
+  }
   await invokeTauri("open_project_repository_folder", {
     reposDir: input.reposDir ?? null,
     projectDtag: input.projectDtag,
@@ -377,6 +446,14 @@ export async function openProjectTerminal(input: {
   cloneUrl?: string | null;
   defaultBranch?: string | null;
 }): Promise<{ path: string; cloned: boolean }> {
+  if (isWebClient() || !isTauri()) {
+    if (input.cloneUrl) {
+      await copyTextToSystemClipboard(`git clone ${input.cloneUrl}`);
+    }
+    throw new Error(
+      "Terminal actions are available in Buzz desktop. Clone command copied to clipboard.",
+    );
+  }
   const result = await invokeTauri<RawProjectTerminalResult>(
     "open_project_terminal",
     {
@@ -648,6 +725,30 @@ export async function publishProjectOwnerAnnouncement(input: {
   createdAt?: number;
   tags: string[][];
 }): Promise<{ event: RelayEvent; publicationError: string | null }> {
+  if (isWebClient() || !isTauri()) {
+    const event = await signRelayEvent({
+      kind: input.kind,
+      content: input.content,
+      createdAt: input.createdAt,
+      tags: input.tags,
+    });
+    try {
+      await relayClient.publishEvent(
+        event,
+        "Timed out while publishing project announcement.",
+        "Failed to publish project announcement.",
+      );
+      return { event, publicationError: null };
+    } catch (error) {
+      return {
+        event,
+        publicationError:
+          error instanceof Error
+            ? error.message
+            : "Failed to publish announcement",
+      };
+    }
+  }
   const result = await invokeTauri<{
     event: string;
     publication_error: string | null;

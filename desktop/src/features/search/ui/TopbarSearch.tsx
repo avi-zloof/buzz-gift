@@ -20,7 +20,6 @@ import {
 import { HighlightedSearchText } from "@/features/search/ui/HighlightedSearchText";
 import { useSearchMenuKeyboardNavigation } from "@/features/search/ui/useSearchMenuKeyboardNavigation";
 import type { Channel, SearchHit, UserSearchResult } from "@/shared/api/types";
-import { isWebClient } from "@/shared/platform/runtime";
 import { cn } from "@/shared/lib/cn";
 import { normalizePubkey, truncatePubkey } from "@/shared/lib/pubkey";
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
@@ -471,7 +470,7 @@ export function TopbarSearch({
       });
     }
 
-    if (onCreateAgent && !isWebClient()) {
+    if (onCreateAgent) {
       actions.push({
         kind: "action",
         action: {

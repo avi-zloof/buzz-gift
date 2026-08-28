@@ -15,7 +15,9 @@ async function sha256Hex(body: string): Promise<string> {
     .join("");
 }
 
-async function fetchBody(url: string): Promise<
+async function fetchBody(
+  url: string,
+): Promise<
   | { ok: true; body: string; status: number }
   | { ok: false; status: number; reason: string }
 > {

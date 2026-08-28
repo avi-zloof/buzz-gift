@@ -91,9 +91,7 @@
     "respond_to_allowlist": [],
     "display_name": "Bumble (retired)",
     "slug": "builtin:bumble",
-    "name_pool": [
-      "Bumble"
-    ],
+    "name_pool": ["Bumble"],
     "is_builtin": false,
     "is_active": false,
     "private_key_nsec": ""
@@ -200,9 +198,7 @@
     "respond_to_allowlist": [],
     "display_name": "Honey (retired)",
     "slug": "builtin:honey",
-    "name_pool": [
-      "Honey"
-    ],
+    "name_pool": ["Honey"],
     "is_builtin": false,
     "is_active": false,
     "private_key_nsec": ""

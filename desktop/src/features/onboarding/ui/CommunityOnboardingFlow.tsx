@@ -325,7 +325,7 @@ export function CommunityOnboardingFlow({
         // Discovery is best-effort. Staying on the profile step preserves the
         // existing path when the relay cannot answer the lookup.
       });
-  }, [finalize, isProfileStage, transaction, update]);
+  }, [finalize, isProfileStage, transaction]);
 
   // Defense in depth: starter-team intro was retired — skip if reached.
   React.useEffect(() => {
@@ -527,7 +527,7 @@ export function CommunityOnboardingFlow({
           direction={transitionDirection}
           transitionKey={`community-${isProfileStage ? "profile" : isTeamStage ? "team" : transaction.stage}-${transitionDirection}`}
         >
-                    <div
+          <div
             className={cn(
               "relative mx-auto w-full text-center",
               isProfileStage

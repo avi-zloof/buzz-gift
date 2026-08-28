@@ -19,8 +19,7 @@ test("extractLinkPreviewMetadataFromHtml prefers OpenGraph fields", () => {
 });
 
 test("extractImageUrl resolves relative OpenGraph image URLs", () => {
-  const html =
-    '<meta content="/assets/preview.png" property="og:image">';
+  const html = '<meta content="/assets/preview.png" property="og:image">';
   assert.equal(
     extractImageUrl(html, "https://example.com/docs/page"),
     "https://example.com/assets/preview.png",

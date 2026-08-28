@@ -258,6 +258,7 @@ export function InviteRedeemForm({
       agreementConfirmed,
       bareCodeRelayUrl,
       joinPolicy,
+      joinPolicyTransport,
       normalizedRelayUrl,
       onConnect,
       onRedeem,

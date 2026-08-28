@@ -12,9 +12,7 @@ export async function publishAgentDirectoryProfile(
   input: PublishAgentDirectoryProfileInput,
 ): Promise<void> {
   if (!isTauri()) {
-    throw new Error(
-      "Publishing agent App URLs requires Buzz desktop (Tauri).",
-    );
+    throw new Error("Publishing agent App URLs requires Buzz desktop (Tauri).");
   }
   await invoke("publish_managed_agent_directory_profile", {
     agentPubkey: input.agentPubkey,

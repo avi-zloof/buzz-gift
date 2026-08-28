@@ -115,16 +115,10 @@ function SettingsSectionButton({
 
 const WEB_HIDDEN_SETTINGS_SECTIONS = new Set<SettingsSection>([
   "voice",
-  "experimental",
-  "agents",
-  "channel-templates",
   "compute",
-  "shortcuts",
-  "custom-emoji",
   "local-archive",
   "mobile",
   "updates",
-  "moderation",
 ]);
 
 export function SettingsView({

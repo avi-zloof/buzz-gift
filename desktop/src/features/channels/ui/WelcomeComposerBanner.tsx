@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Bot, Check, X } from "lucide-react";
 

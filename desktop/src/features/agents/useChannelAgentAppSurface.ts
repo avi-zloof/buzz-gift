@@ -1,6 +1,10 @@
 import * as React from "react";
 
-import type { ChannelMember, ManagedAgent, RelayAgent } from "@/shared/api/types";
+import type {
+  ChannelMember,
+  ManagedAgent,
+  RelayAgent,
+} from "@/shared/api/types";
 
 import { listChannelAgentApps, type ChannelAgentApp } from "./lib/agentApp";
 

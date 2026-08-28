@@ -23,7 +23,9 @@ function parseSecret(raw) {
     return decoded.data;
   }
   if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
-    return Uint8Array.from(trimmed.match(/.{1,2}/g).map((b) => Number.parseInt(b, 16)));
+    return Uint8Array.from(
+      trimmed.match(/.{1,2}/g).map((b) => Number.parseInt(b, 16)),
+    );
   }
   throw new Error("expected nsec1 or 64-char hex");
 }
@@ -38,7 +40,9 @@ function secretFromPid(pid) {
 function displayNameFromPid(pid) {
   const out = execSync(`ps eww -p ${pid}`, { encoding: "utf8" });
   const match = out.match(/BUZZ_ACP_DISPLAY_NAME=([^\s]+)/);
-  return match?.[1]?.trim() || process.env.AGENT_NAME?.trim() || "Tab-Proof-Agent";
+  return (
+    match?.[1]?.trim() || process.env.AGENT_NAME?.trim() || "Tab-Proof-Agent"
+  );
 }
 
 async function nip98Header(url, method, body, sk) {
@@ -87,7 +91,9 @@ let agentName;
 if (args[0] === "--from-pid") {
   const pid = Number(args[1]);
   if (!pid) {
-    console.error("usage: publish-agent-app-url.mjs --from-pid <pid> <app_url> [channel_id...]");
+    console.error(
+      "usage: publish-agent-app-url.mjs --from-pid <pid> <app_url> [channel_id...]",
+    );
     process.exit(1);
   }
   secretArg = secretFromPid(pid);
@@ -131,4 +137,10 @@ const event = finalizeEvent(
 );
 
 const result = await submitEvent(event, sk);
-console.log(JSON.stringify({ pubkey: pk, name, app_url: appUrl, channels, result }, null, 2));
+console.log(
+  JSON.stringify(
+    { pubkey: pk, name, app_url: appUrl, channels, result },
+    null,
+    2,
+  ),
+);

@@ -162,10 +162,7 @@ test("relayAgentCanRespondInChannel: live channel membership overrides stale kin
   };
   const liveMembers = new Set([PUB_B]);
 
-  assert.equal(
-    relayAgentIsPresentInChannel(agent, "buzz", liveMembers),
-    true,
-  );
+  assert.equal(relayAgentIsPresentInChannel(agent, "buzz", liveMembers), true);
   assert.equal(
     relayAgentCanRespondInChannel(agent, "buzz", CURRENT_PUBKEY, liveMembers),
     true,

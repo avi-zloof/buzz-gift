@@ -1,7 +1,4 @@
-import {
-  agentAppEnvVars,
-  isPublicAgentAppUrl,
-} from "./agentApp";
+import { agentAppEnvVars, isPublicAgentAppUrl } from "./agentApp";
 import {
   agentAppEnvWithPersistedConfig,
   buildPersistedAgentAppConfig,

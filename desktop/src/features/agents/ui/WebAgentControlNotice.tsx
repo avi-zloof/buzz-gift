@@ -24,9 +24,7 @@ const COPY: Record<
   },
 };
 
-export function WebAgentControlNotice({
-  variant,
-}: WebAgentControlNoticeProps) {
+export function WebAgentControlNotice({ variant }: WebAgentControlNoticeProps) {
   const { title, body } = COPY[variant];
 
   return (

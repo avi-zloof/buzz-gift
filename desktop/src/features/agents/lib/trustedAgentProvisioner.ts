@@ -6,7 +6,9 @@ export const TRUSTED_AGENT_PROVISIONER_PUBKEYS = [
   EITAN_BUILDER_PUBKEY,
 ] as const;
 
-export function isTrustedAgentProvisioner(pubkey: string | null | undefined): boolean {
+export function isTrustedAgentProvisioner(
+  pubkey: string | null | undefined,
+): boolean {
   if (!pubkey) return false;
   const normalized = pubkey.trim().toLowerCase();
   return TRUSTED_AGENT_PROVISIONER_PUBKEYS.some(

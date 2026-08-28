@@ -23,10 +23,7 @@ export function hintFromSearchResult(
   };
 }
 
-function lookupProfile(
-  pubkey: string,
-  profiles?: UserProfileLookup,
-) {
+function lookupProfile(pubkey: string, profiles?: UserProfileLookup) {
   if (!profiles) {
     return undefined;
   }

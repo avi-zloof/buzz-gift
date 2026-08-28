@@ -175,7 +175,9 @@ test("rankUserCandidatesBySearch prefers exact human display names over crowded 
     }),
   );
 
-  const candidates = [humanAviz, ...agentMatches].filter((user) => !user.isAgent);
+  const candidates = [humanAviz, ...agentMatches].filter(
+    (user) => !user.isAgent,
+  );
 
   const ranked = rankUserCandidatesBySearch({
     candidates,

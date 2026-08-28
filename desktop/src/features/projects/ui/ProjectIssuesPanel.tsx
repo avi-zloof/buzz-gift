@@ -1,4 +1,5 @@
 import {
+  ChevronDown,
   Circle,
   CircleCheck,
   CircleDashed,
@@ -6,6 +7,7 @@ import {
   CircleX,
   MessageSquare,
   Tag,
+  Trash2,
   type LucideIcon,
   User,
 } from "lucide-react";
@@ -20,6 +22,10 @@ import {
   useCreateProjectIssueCommentMutation,
   useProjectIssuesQuery,
 } from "@/features/projects/hooks";
+import {
+  useDeleteProjectIssueMutation,
+  useUpdateProjectIssueStatusMutation,
+} from "@/features/projects/issueMutations";
 import {
   resolveUserLabel,
   type UserProfileLookup,
@@ -36,6 +42,23 @@ import { useIdentityQuery } from "@/shared/api/hooks";
 import type { ChannelMember } from "@/shared/api/types";
 import { BuzzLoadingState } from "@/shared/ui/BuzzLoadingState";
 import { normalizePubkey } from "@/shared/lib/pubkey";
+import { cn } from "@/shared/lib/cn";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/ui/alert-dialog";
 import { IssueAssigneeFacepile, IssueAssigneesRow } from "./IssueAssigneesRow";
 import { DiscussedInChannels } from "./DiscussionChannels";
 import { ProjectIssueCommentTimeline } from "./ProjectIssueCommentTimeline";
@@ -267,14 +290,20 @@ function IssueRow({
 /** Full issue conversation and comment composer. */
 export function ProjectIssueDetail({
   issue,
+  onDeleted,
   profiles,
   project,
 }: {
   issue: ProjectIssue;
+  onDeleted?: () => void;
   profiles?: UserProfileLookup;
   project: Project;
 }) {
   const commentMutation = useCreateProjectIssueCommentMutation(project);
+  const updateStatusMutation = useUpdateProjectIssueStatusMutation(project);
+  const deleteMutation = useDeleteProjectIssueMutation(project);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
+
   const members = React.useMemo(
     () => issueMembers(project, issue, profiles),
     [issue, profiles, project],
@@ -302,6 +331,39 @@ export function ProjectIssueDetail({
     },
     [commentMutation, issue],
   );
+
+  const handleStatusChange = React.useCallback(
+    async (newStatus: ProjectIssue["status"]) => {
+      try {
+        await updateStatusMutation.mutateAsync({
+          issue,
+          status: newStatus,
+        });
+        toast.success(`Task status updated to ${newStatus}.`);
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to update task status.",
+        );
+      }
+    },
+    [issue, updateStatusMutation],
+  );
+
+  const handleDelete = React.useCallback(async () => {
+    try {
+      await deleteMutation.mutateAsync(issue);
+      toast.success("Task deleted.");
+      setConfirmDeleteOpen(false);
+      onDeleted?.();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to delete task.",
+      );
+    }
+  }, [deleteMutation, issue, onDeleted]);
+
   const identityQuery = useIdentityQuery();
   const status = issueStatusVisual(issue.status);
   const labels = projectTaskUserLabels(issue.labels);
@@ -309,8 +371,16 @@ export function ProjectIssueDetail({
   const viewer = viewerPubkey ? normalizePubkey(viewerPubkey) : null;
   const isAuthor = viewer === normalizePubkey(issue.author);
   const isOwner = viewer === normalizePubkey(project.owner);
+  const isAssignee = viewer
+    ? issue.assignees.some((a) => normalizePubkey(a) === viewer)
+    : false;
   const isManagedAgentOwner = useIsManagedAgent(project.owner) === true;
   const canAssignOthers =
+    Boolean(viewer) && (isAuthor || isOwner || isManagedAgentOwner);
+  const canChangeStatus =
+    Boolean(viewer) &&
+    (isAuthor || isOwner || isAssignee || isManagedAgentOwner);
+  const canDelete =
     Boolean(viewer) && (isAuthor || isOwner || isManagedAgentOwner);
 
   return (
@@ -331,6 +401,50 @@ export function ProjectIssueDetail({
             link={issueShareLink(issue)}
             testId="project-issue-copy-link"
           />
+          {canDelete ? (
+            <>
+              <button
+                aria-label="Delete task"
+                className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring align-text-bottom"
+                data-testid="project-issue-delete-button"
+                disabled={deleteMutation.isPending}
+                onClick={() => setConfirmDeleteOpen(true)}
+                title="Delete task"
+                type="button"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+              <AlertDialog
+                open={confirmDeleteOpen}
+                onOpenChange={setConfirmDeleteOpen}
+              >
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete task</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Are you sure you want to delete &ldquo;{issue.title}
+                      &rdquo;? This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={deleteMutation.isPending}>
+                      Cancel
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      disabled={deleteMutation.isPending}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void handleDelete();
+                      }}
+                    >
+                      {deleteMutation.isPending ? "Deleting…" : "Delete"}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </>
+          ) : null}
         </h3>
         <p className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-muted-foreground">
           <span>Task created</span>
@@ -348,9 +462,51 @@ export function ProjectIssueDetail({
       </header>
       <ProjectDetailMetaList>
         <ProjectDetailMetaRow icon={status.icon} label="Status">
-          <span className={`font-medium ${status.className}`}>
-            {issue.status}
-          </span>
+          {canChangeStatus ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className={cn(
+                    "group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors hover:bg-muted/80 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring",
+                    status.className,
+                  )}
+                  data-testid="project-issue-status-trigger"
+                  disabled={updateStatusMutation.isPending}
+                  type="button"
+                >
+                  <span>{issue.status}</span>
+                  <ChevronDown className="h-3 w-3 opacity-60 transition-opacity group-hover:opacity-100" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {ISSUE_STATUS_ORDER.map((candidateStatus) => {
+                  const visual = issueStatusVisual(candidateStatus);
+                  const Icon = visual.icon;
+                  return (
+                    <DropdownMenuItem
+                      className={cn(
+                        "gap-2 text-xs",
+                        candidateStatus === issue.status && "font-semibold",
+                      )}
+                      disabled={
+                        updateStatusMutation.isPending ||
+                        candidateStatus === issue.status
+                      }
+                      key={candidateStatus}
+                      onSelect={() => void handleStatusChange(candidateStatus)}
+                    >
+                      <Icon className={cn("h-3.5 w-3.5", visual.className)} />
+                      <span>{candidateStatus}</span>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <span className={`font-medium ${status.className}`}>
+              {issue.status}
+            </span>
+          )}
         </ProjectDetailMetaRow>
         <ProjectDetailMetaRow icon={CircleDot} label="Category">
           {projectTaskCategoryLabel(issue.category)}
@@ -447,6 +603,7 @@ export function ProjectIssuesPanel({
     return (
       <ProjectIssueDetail
         issue={selectedIssue}
+        onDeleted={() => onSelectedIssueIdChange(null)}
         profiles={profiles}
         project={project}
       />

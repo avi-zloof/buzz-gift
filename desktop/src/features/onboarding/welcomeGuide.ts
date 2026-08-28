@@ -249,7 +249,6 @@ export function welcomeTeammateAccessUpdate(
       };
 }
 
-
 export function ensureWelcomeTeam(
   _channelId: string,
   _relayUrl?: string | null,

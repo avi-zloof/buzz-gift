@@ -45,7 +45,10 @@ test("channelMembersFrom39002Event defaults missing role to member", () => {
     pubkey: "relay",
     created_at: 1,
     content: "",
-    tags: [["d", "channel-uuid"], ["p", "member-pk"]],
+    tags: [
+      ["d", "channel-uuid"],
+      ["p", "member-pk"],
+    ],
   });
 
   assert.equal(members.length, 1);

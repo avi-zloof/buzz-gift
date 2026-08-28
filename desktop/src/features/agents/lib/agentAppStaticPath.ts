@@ -34,7 +34,9 @@ export function agentAppStaticPathErrorMessage(
 /**
  * Browser-safe structural check for draft payloads (existence checks run in Tauri).
  */
-export function validateAgentAppStaticPathInput(path: string): AgentAppStaticPathValidation {
+export function validateAgentAppStaticPathInput(
+  path: string,
+): AgentAppStaticPathValidation {
   const trimmed = path.trim();
   if (!trimmed) {
     return {

@@ -25,9 +25,10 @@ function decodeHtmlEntities(value: string): string {
     const end = decoded.indexOf(";", start);
     if (end < 0) break;
     const entity = decoded.slice(start + 2, end);
-    const parsed = entity.startsWith("x") || entity.startsWith("X")
-      ? Number.parseInt(entity.slice(1), 16)
-      : Number.parseInt(entity, 10);
+    const parsed =
+      entity.startsWith("x") || entity.startsWith("X")
+        ? Number.parseInt(entity.slice(1), 16)
+        : Number.parseInt(entity, 10);
     if (!Number.isFinite(parsed)) break;
     decoded =
       decoded.slice(0, start) +
@@ -87,8 +88,7 @@ function attrValue(tag: string, attr: string): string | null {
     const nameEnd = nameStart + needle.length;
     const before = lower[nameStart - 1];
     const after = lower[nameEnd];
-    const boundaryBefore =
-      !before || !/[a-z0-9_-]/i.test(before);
+    const boundaryBefore = !before || !/[a-z0-9_-]/i.test(before);
     const boundaryAfter = !after || !/[a-z0-9_-]/i.test(after);
     if (boundaryBefore && boundaryAfter) {
       const rest = tag.slice(nameEnd);
@@ -210,7 +210,10 @@ export function extractImageUrl(html: string, pageUrl: string): string | null {
   return null;
 }
 
-export function extractFaviconUrl(html: string, pageUrl: string): string | null {
+export function extractFaviconUrl(
+  html: string,
+  pageUrl: string,
+): string | null {
   const lower = html.toLowerCase();
   let searchFrom = 0;
   let fallback: string | null = null;
@@ -223,16 +226,14 @@ export function extractFaviconUrl(html: string, pageUrl: string): string | null 
     const end = relativeEnd + 1;
     const tag = html.slice(start, end);
     const rel = attrValue(tag, "rel");
-    const isIcon = rel
-      ?.split(/\s+/)
-      .some(
-        (token) =>
-          token.localeCompare("icon", undefined, { sensitivity: "accent" }) ===
-            0 ||
-          token.localeCompare("apple-touch-icon", undefined, {
-            sensitivity: "accent",
-          }) === 0,
-      );
+    const isIcon = rel?.split(/\s+/).some(
+      (token) =>
+        token.localeCompare("icon", undefined, { sensitivity: "accent" }) ===
+          0 ||
+        token.localeCompare("apple-touch-icon", undefined, {
+          sensitivity: "accent",
+        }) === 0,
+    );
     if (isIcon) {
       const href = attrValue(tag, "href");
       if (href) {

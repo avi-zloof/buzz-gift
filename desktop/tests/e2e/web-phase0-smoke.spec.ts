@@ -47,7 +47,9 @@ test.describe("INT-1275 web Phase 0 smoke", () => {
     await expect(page.getByText("Start new identity")).toHaveCount(0);
     await saveScreenshot(page, "01-landing");
 
-    await page.getByRole("button", { name: "Create a new identity key" }).click();
+    await page
+      .getByRole("button", { name: "Create a new identity key" })
+      .click();
     await expect(page.getByTestId("onboarding-page-backup")).toBeVisible({
       timeout: 30_000,
     });
@@ -92,7 +94,9 @@ test.describe("INT-1275 web Phase 0 smoke", () => {
     });
     await saveScreenshot(page, "07-locked-after-reload");
 
-    await page.getByTestId("web-identity-unlock-password").fill(BACKUP_PASSWORD);
+    await page
+      .getByTestId("web-identity-unlock-password")
+      .fill(BACKUP_PASSWORD);
     await page.getByTestId("web-identity-unlock-submit").click();
 
     await expect(page.getByTestId("keyring-locked")).toHaveCount(0, {

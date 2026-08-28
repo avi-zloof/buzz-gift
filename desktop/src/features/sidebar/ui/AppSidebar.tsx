@@ -2,7 +2,10 @@
 import * as React from "react";
 import { FeatureGate } from "@/shared/features";
 import { SidebarDndContext } from "@/features/sidebar/ui/SidebarDnd";
-import { readSsoDisplayName, resolveSsoDisplayName } from "@/shared/platform/ssoSessionStorage";
+import {
+  readSsoDisplayName,
+  resolveSsoDisplayName,
+} from "@/shared/platform/ssoSessionStorage";
 
 import { AddCommunityDialog } from "@/features/communities/ui/AddCommunityDialog";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
@@ -399,7 +402,11 @@ export function AppSidebar({
     isLoading,
     streamChannels,
   });
-  const resolvedDisplayName = resolveSsoDisplayName(profile?.displayName, fallbackDisplayName, readSsoDisplayName());
+  const resolvedDisplayName = resolveSsoDisplayName(
+    profile?.displayName,
+    fallbackDisplayName,
+    readSsoDisplayName(),
+  );
   const isCreatingAny =
     createDialogKind === "stream"
       ? isCreatingChannel

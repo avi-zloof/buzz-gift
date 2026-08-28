@@ -7,7 +7,6 @@ import {
 } from "@/features/channels/ui/ChannelPane.helpers";
 import { isWelcomeExperienceChannel } from "@/features/onboarding/welcome";
 import type { Channel } from "@/shared/api/types";
-import { isWebClient } from "@/shared/platform/runtime";
 import { HashSearch } from "@/shared/ui/icons";
 
 type ChannelIntroAction = {
@@ -64,7 +63,7 @@ export function useChannelIntro({
         });
       }
 
-      if (onWelcomeAddAgent && !isWebClient()) {
+      if (onWelcomeAddAgent) {
         actions.push({
           icon: <Bot aria-hidden className="h-6 w-6" />,
           label: "Create an agent",

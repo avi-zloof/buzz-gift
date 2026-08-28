@@ -12,6 +12,31 @@ const EMPTY_WEB_GLOBAL_AGENT_CONFIG: GlobalAgentConfig = {
   preferred_runtime: null,
 };
 
+const WEB_GLOBAL_AGENT_CONFIG_KEY = "buzz-web-global-agent-config.v1";
+
+function readWebGlobalAgentConfig(): GlobalAgentConfig {
+  if (typeof window === "undefined") return EMPTY_WEB_GLOBAL_AGENT_CONFIG;
+  try {
+    const raw = window.localStorage.getItem(WEB_GLOBAL_AGENT_CONFIG_KEY);
+    if (!raw) return EMPTY_WEB_GLOBAL_AGENT_CONFIG;
+    return JSON.parse(raw) as GlobalAgentConfig;
+  } catch {
+    return EMPTY_WEB_GLOBAL_AGENT_CONFIG;
+  }
+}
+
+function writeWebGlobalAgentConfig(config: GlobalAgentConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      WEB_GLOBAL_AGENT_CONFIG_KEY,
+      JSON.stringify(config),
+    );
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Read the current global agent configuration defaults.
  *
@@ -19,7 +44,7 @@ const EMPTY_WEB_GLOBAL_AGENT_CONFIG: GlobalAgentConfig = {
  */
 export async function getGlobalAgentConfig(): Promise<GlobalAgentConfig> {
   if (isWebClient()) {
-    return EMPTY_WEB_GLOBAL_AGENT_CONFIG;
+    return readWebGlobalAgentConfig();
   }
   return invokeTauri<GlobalAgentConfig>("get_global_agent_config");
 }
@@ -37,6 +62,7 @@ export async function setGlobalAgentConfig(
   config: GlobalAgentConfig,
 ): Promise<GlobalAgentConfigSaveResult> {
   if (isWebClient()) {
+    writeWebGlobalAgentConfig(config);
     return { config, restarted_count: 0, failed_restart_count: 0 };
   }
   return invokeTauri<GlobalAgentConfigSaveResult>("set_global_agent_config", {

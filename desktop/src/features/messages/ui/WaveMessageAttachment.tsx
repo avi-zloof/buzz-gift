@@ -32,12 +32,9 @@ export function WaveMessageAttachment({
   huddleMemberPubkeysPending = false,
   searchQuery,
 }: WaveMessageAttachmentProps) {
-  if (isWebClient()) {
-    return null;
-  }
-
   const queryClient = useQueryClient();
   const { isStarting, startHuddle } = useHuddle();
+
   const startHuddleDisabled =
     !channelId || isStarting || huddleMemberPubkeysPending;
 
@@ -65,6 +62,10 @@ export function WaveMessageAttachment({
       startHuddleDisabled,
     ],
   );
+
+  if (isWebClient()) {
+    return null;
+  }
 
   return (
     <Attachment

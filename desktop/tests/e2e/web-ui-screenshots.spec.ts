@@ -1,10 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  bootWebClient,
-  clearBrowserStorage,
-} from "./webSmokeHelpers";
+import { bootWebClient, clearBrowserStorage } from "./webSmokeHelpers";
 
 const BACKUP_PASSWORD = "int1279-ui-screens";
 const SCREENSHOT_DIR = path.resolve(
@@ -50,9 +47,9 @@ test.describe("INT-1280 web UI screenshots", () => {
     const onboardingPage = await onboardingContext.newPage();
     await clearBrowserStorage(onboardingPage);
     await onboardingPage.waitForLoadState("networkidle");
-    await expect(onboardingPage.getByTestId("machine-onboarding-gate")).toBeVisible(
-      { timeout: 120_000 },
-    );
+    await expect(
+      onboardingPage.getByTestId("machine-onboarding-gate"),
+    ).toBeVisible({ timeout: 120_000 });
     await saveScreenshot(onboardingPage, "INT-1280-ui-onboarding-create.png");
     await onboardingContext.close();
 

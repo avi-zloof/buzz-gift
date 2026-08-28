@@ -34,11 +34,7 @@ import {
 import { useActivePreparedLinkPreviews } from "./useActivePreparedLinkPreviews";
 import { invokeTauri } from "@/shared/api/tauri";
 import { isWebClient } from "@/shared/platform/runtime";
-import type {
-  AcpRuntime,
-  ManagedAgent,
-  RelayEvent,
-} from "@/shared/api/types";
+import type { AcpRuntime, ManagedAgent, RelayEvent } from "@/shared/api/types";
 import { normalizePubkey, truncatePubkey } from "@/shared/lib/pubkey";
 import { buildCustomEmojiTags } from "@/shared/lib/customEmojiTags";
 import {

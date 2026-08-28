@@ -15,7 +15,10 @@ const OUT_DIR =
   process.argv[2] ||
   path.join(__dirname, "..", "test-results", "int1370-web-tabs");
 const NSEC = fs
-  .readFileSync(path.join(process.env.HOME, ".atrium/buzz-aviz-nsec-ONCE.txt"), "utf8")
+  .readFileSync(
+    path.join(process.env.HOME, ".atrium/buzz-aviz-nsec-ONCE.txt"),
+    "utf8",
+  )
   .trim();
 const PASSWORD = "buzzproof123";
 const CHANNEL_ID = "a5825002-c093-59a7-b4d4-e83dac0a398f";
@@ -119,7 +122,9 @@ async function seedWebSession(page, storedRecord) {
 async function main() {
   const storedRecord = await buildStoredRecord(sk, PASSWORD);
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
   const page = await context.newPage();
 
   await seedWebSession(page, storedRecord);
@@ -128,25 +133,38 @@ async function main() {
   });
   await page.waitForTimeout(8000);
 
-  const generalLink = page.locator("[data-testid='channel-general'], a[href*='a5825002']").first();
+  const generalLink = page
+    .locator("[data-testid='channel-general'], a[href*='a5825002']")
+    .first();
   if (await generalLink.isVisible().catch(() => false)) {
     await generalLink.click();
   } else {
-    await page.getByRole("link", { name: /^general$/i }).click().catch(() => {});
+    await page
+      .getByRole("link", { name: /^general$/i })
+      .click()
+      .catch(() => {});
   }
   await page.waitForTimeout(10000);
 
-  await page.waitForSelector("[data-testid='channel-agent-app-tabs']", {
-    timeout: 30000,
-  }).catch(() => {});
+  await page
+    .waitForSelector("[data-testid='channel-agent-app-tabs']", {
+      timeout: 30000,
+    })
+    .catch(() => {});
 
   const bodyText = await page.locator("body").innerText();
-  fs.writeFileSync(path.join(OUT_DIR, "00-page-text.txt"), bodyText.slice(0, 5000));
+  fs.writeFileSync(
+    path.join(OUT_DIR, "00-page-text.txt"),
+    bodyText.slice(0, 5000),
+  );
 
   const tabs = page.getByTestId("channel-agent-app-tabs");
   const hasTabs = await tabs.isVisible().catch(() => false);
   if (!hasTabs) {
-    await page.screenshot({ path: path.join(OUT_DIR, "00-no-tabs.png"), fullPage: true });
+    await page.screenshot({
+      path: path.join(OUT_DIR, "00-no-tabs.png"),
+      fullPage: true,
+    });
     throw new Error("channel-agent-app-tabs not found");
   }
 
@@ -164,7 +182,8 @@ async function main() {
         channelId: CHANNEL_ID,
         channelName: "general",
         identityPubkey: pubkey,
-        proofAgent: "6030ba48b757ff02096459c610a68ba71673c2437c17059741ca84cbee89b2c6",
+        proofAgent:
+          "6030ba48b757ff02096459c610a68ba71673c2437c17059741ca84cbee89b2c6",
         url: page.url(),
       },
       null,

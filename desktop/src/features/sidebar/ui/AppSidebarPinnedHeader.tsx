@@ -4,7 +4,6 @@ import { TopbarSearch } from "@/features/search/ui/TopbarSearch";
 import { SidebarProjectsSection } from "@/features/sidebar/ui/SidebarProjectsSection";
 import { FeatureGate } from "@/shared/features";
 import type { Channel, SearchHit } from "@/shared/api/types";
-import { isWebClient } from "@/shared/platform/runtime";
 import {
   SidebarHeader,
   SidebarMenu,
@@ -143,38 +142,32 @@ export function AppSidebarPrimaryMenu({
             </SidebarMenuItem>
           </FeatureGate>
           <FeatureGate feature="projects">
-            {!isWebClient() ? (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  data-testid="open-projects-view"
-                  isActive={
-                    selectedView === "projects" && projectsOverviewActive
-                  }
-                  onClick={onSelectProjects}
-                  tooltip="Projects"
-                  type="button"
-                >
-                  <Folders className="h-4 w-4" />
-                  <SidebarMenuLabel>Projects</SidebarMenuLabel>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ) : null}
-          </FeatureGate>
-          {!isWebClient() ? (
             <SidebarMenuItem>
               <SidebarMenuButton
-                className="data-[active=true]:font-normal"
-                data-testid="open-agents-view"
-                isActive={selectedView === "agents"}
-                onClick={onSelectAgents}
-                tooltip="Agents"
+                data-testid="open-projects-view"
+                isActive={selectedView === "projects" && projectsOverviewActive}
+                onClick={onSelectProjects}
+                tooltip="Projects"
                 type="button"
               >
-                <Bot className="h-4 w-4" />
-                <SidebarMenuLabel>Agents</SidebarMenuLabel>
+                <Folders className="h-4 w-4" />
+                <SidebarMenuLabel>Projects</SidebarMenuLabel>
               </SidebarMenuButton>
             </SidebarMenuItem>
-          ) : null}
+          </FeatureGate>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              className="data-[active=true]:font-normal"
+              data-testid="open-agents-view"
+              isActive={selectedView === "agents"}
+              onClick={onSelectAgents}
+              tooltip="Agents"
+              type="button"
+            >
+              <Bot className="h-4 w-4" />
+              <SidebarMenuLabel>Agents</SidebarMenuLabel>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <FeatureGate feature="workflows">
             <SidebarMenuItem>
               <SidebarMenuButton
@@ -191,7 +184,7 @@ export function AppSidebarPrimaryMenu({
           </FeatureGate>
         </SidebarMenu>
       </SidebarHeader>
-      {!isWebClient() ? <SidebarProjectsSection /> : null}
+      <SidebarProjectsSection />
     </>
   );
 }

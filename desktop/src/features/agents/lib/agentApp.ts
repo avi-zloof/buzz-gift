@@ -123,7 +123,9 @@ function sanitizeLocalUrl(url: string | null | undefined): string | null {
   return url && isLoopbackAgentAppUrl(url) ? url : null;
 }
 
-function sanitizePublishedAppUrl(url: string | null | undefined): string | null {
+function sanitizePublishedAppUrl(
+  url: string | null | undefined,
+): string | null {
   return url && isSafeAgentAppUrl(url) ? url : null;
 }
 
@@ -134,9 +136,7 @@ function isChannelMember(
   memberPubkeys: readonly string[] | undefined,
 ): boolean {
   const key = normalizePubkey(pubkey);
-  if (
-    members?.some((member) => normalizePubkey(member.pubkey) === key)
-  ) {
+  if (members?.some((member) => normalizePubkey(member.pubkey) === key)) {
     return true;
   }
   return (
@@ -215,9 +215,7 @@ export function listChannelAgentApps({
     const existing = byPubkey.get(key);
     const localUrl = sanitizeLocalUrl(parsed.localUrl);
     const tunnelUrl =
-      sanitizePublishedAppUrl(parsed.tunnelUrl) ??
-      existing?.tunnelUrl ??
-      null;
+      sanitizePublishedAppUrl(parsed.tunnelUrl) ?? existing?.tunnelUrl ?? null;
     byPubkey.set(key, {
       pubkey: key,
       name: existing?.name || agent.name,

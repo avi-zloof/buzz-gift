@@ -39,7 +39,8 @@ export function buildPersistedAgentAppConfig(input: {
   resolvedLocalUrl?: string;
 }): PersistedAgentAppConfig | null {
   const published = input.publishedAppUrl?.trim() || null;
-  const localUrl = input.resolvedLocalUrl?.trim() || input.localAppUrl?.trim() || null;
+  const localUrl =
+    input.resolvedLocalUrl?.trim() || input.localAppUrl?.trim() || null;
   const localPath = input.localAppPath?.trim() || null;
   const directUrl = input.appUrl?.trim() || null;
 
@@ -76,7 +77,8 @@ export function buildPersistedAgentAppConfig(input: {
   }
 
   const publicUrl =
-    (directUrl && isPublicAgentAppUrl(directUrl) ? directUrl : null) ?? published;
+    (directUrl && isPublicAgentAppUrl(directUrl) ? directUrl : null) ??
+    published;
   if (!publicUrl) return null;
 
   return {

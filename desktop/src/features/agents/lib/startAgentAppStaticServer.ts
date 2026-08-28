@@ -13,9 +13,12 @@ export async function startAgentAppStaticServer(
       "Serving a local App from disk requires Buzz desktop (Tauri).",
     );
   }
-  return invoke<StartAgentAppStaticServerResult>("start_agent_app_static_server", {
-    path,
-  });
+  return invoke<StartAgentAppStaticServerResult>(
+    "start_agent_app_static_server",
+    {
+      path,
+    },
+  );
 }
 
 export async function bindAgentAppStaticServer(

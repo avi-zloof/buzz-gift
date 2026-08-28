@@ -3,9 +3,7 @@ import type { Channel, ManagedAgent } from "@/shared/api/types";
 import { isTrustedAgentProvisioner } from "./lib/trustedAgentProvisioner";
 
 function senderSharesOriginChannel(
-  originChannel:
-    | Pick<Channel, "id" | "isMember" | "memberPubkeys">
-    | undefined,
+  originChannel: Pick<Channel, "id" | "isMember" | "memberPubkeys"> | undefined,
   normalizedAgentPubkey: string,
 ): boolean {
   return (

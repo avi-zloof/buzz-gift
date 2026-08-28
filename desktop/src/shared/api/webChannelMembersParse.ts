@@ -1,4 +1,8 @@
-import type { ChannelMember, ChannelRole, RelayEvent } from "@/shared/api/types";
+import type {
+  ChannelMember,
+  ChannelRole,
+  RelayEvent,
+} from "@/shared/api/types";
 
 function getTag(tags: string[][], name: string): string | null {
   return tags.find((tag) => tag[0] === name)?.[1] ?? null;

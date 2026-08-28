@@ -31,7 +31,11 @@ import {
   webSetChannelWebsites,
 } from "@/shared/api/webRelayBridge";
 import { webGetHomeFeed } from "@/shared/api/webHomeFeed";
-import { webUploadMediaBytes } from "@/shared/api/webMediaUpload";
+import {
+  webUploadMediaBytes,
+  webUploadMediaFile,
+} from "@/shared/api/webMediaUpload";
+import { promptWebFilePicker } from "@/shared/lib/webFilePicker";
 import {
   defaultWebRelayWsUrl,
   getWebRelayHttpUrl,
@@ -709,6 +713,12 @@ export async function uploadMedia(
 export async function pickAndUploadMedia(
   progressId?: string,
 ): Promise<BlobDescriptor[]> {
+  if (isWebClient()) {
+    void progressId;
+    const files = await promptWebFilePicker();
+    if (files.length === 0) return [];
+    return Promise.all(files.map((file) => webUploadMediaFile(file)));
+  }
   return invokeTauri<BlobDescriptor[]>("pick_and_upload_media", { progressId });
 }
 export async function uploadMediaBytes(

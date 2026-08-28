@@ -55,11 +55,7 @@ export function relayAgentIsPresentInChannel(
 export function relayAgentCanRespondInChannel(
   agent: Pick<
     RelayAgent,
-    | "pubkey"
-    | "channelIds"
-    | "ownerPubkey"
-    | "respondTo"
-    | "respondToAllowlist"
+    "pubkey" | "channelIds" | "ownerPubkey" | "respondTo" | "respondToAllowlist"
   >,
   channelId: string,
   currentPubkey?: string | null,
@@ -85,11 +81,7 @@ export function relayAgentCanRespondInChannel(
     return true;
   }
 
-  return relayAgentIsSharedWithUser(
-    agent,
-    new Set([channelId]),
-    currentPubkey,
-  );
+  return relayAgentIsSharedWithUser(agent, new Set([channelId]), currentPubkey);
 }
 
 export type AgentEligibilityScope =

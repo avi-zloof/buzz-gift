@@ -84,7 +84,9 @@ test.describe("INT-1384 web channel websites", () => {
     await expect(page.getByTestId("channel-website-tabs")).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.getByTestId(`channel-website-tab-${websiteId}`)).toBeVisible();
+    await expect(
+      page.getByTestId(`channel-website-tab-${websiteId}`),
+    ).toBeVisible();
     await saveScreenshot(page, "03-header-tabs");
 
     await page.getByTestId(`channel-website-tab-${websiteId}`).click();
@@ -109,10 +111,9 @@ test.describe("INT-1384 web channel websites", () => {
       .getByTestId(`channel-website-row-${websiteId}`)
       .getByRole("button", { name: `Remove ${siteTitle}` })
       .click();
-    await expect(page.getByTestId(`channel-website-row-${websiteId}`)).toHaveCount(
-      0,
-      { timeout: 60_000 },
-    );
+    await expect(
+      page.getByTestId(`channel-website-row-${websiteId}`),
+    ).toHaveCount(0, { timeout: 60_000 });
 
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("channel-website-tabs")).toHaveCount(0, {

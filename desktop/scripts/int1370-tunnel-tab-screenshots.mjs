@@ -15,7 +15,10 @@ const OUT_DIR =
   process.argv[2] ||
   path.join(__dirname, "..", "test-results", "int1370-tunnel-paths");
 const NSEC = fs
-  .readFileSync(path.join(process.env.HOME, ".atrium/buzz-aviz-nsec-ONCE.txt"), "utf8")
+  .readFileSync(
+    path.join(process.env.HOME, ".atrium/buzz-aviz-nsec-ONCE.txt"),
+    "utf8",
+  )
   .trim();
 const PASSWORD = "buzzproof123";
 const CHANNEL_ID = "a5825002-c093-59a7-b4d4-e83dac0a398f";
@@ -123,13 +126,18 @@ async function clickTabAndShot(page, tabs, nameRe, fileName) {
   const iframe = page.locator("[data-testid='channel-agent-app-pane'] iframe");
   const hasIframe = await iframe.count();
   if (hasIframe > 0) {
-    await iframe.first().waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
+    await iframe
+      .first()
+      .waitFor({ state: "attached", timeout: 15000 })
+      .catch(() => {});
   }
   await page.screenshot({ path: path.join(OUT_DIR, fileName) });
   if (hasIframe > 0) {
     try {
       const frame = iframe.first().contentFrame();
-      const title = await frame?.locator("title").textContent({ timeout: 5000 });
+      const title = await frame
+        ?.locator("title")
+        .textContent({ timeout: 5000 });
       return { fileName, iframeTitle: title?.trim() ?? null };
     } catch {
       return { fileName, iframeTitle: null };
@@ -146,7 +154,9 @@ async function main() {
       "--host-resolver-rules=MAP buzz-app-int1370-file-demo.aviz.co.il 104.21.37.22, MAP buzz-app-luf-app-1542.aviz.co.il 104.21.37.22",
     ],
   });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
   const page = await context.newPage();
 
   await seedWebSession(page, storedRecord);
@@ -158,7 +168,10 @@ async function main() {
     .getByTestId("channel-general")
     .click({ timeout: 15000 })
     .catch(() =>
-      page.getByRole("link", { name: /^general$/i }).first().click(),
+      page
+        .getByRole("link", { name: /^general$/i })
+        .first()
+        .click(),
     );
   await page.waitForTimeout(28000);
 
@@ -167,7 +180,14 @@ async function main() {
 
   const shots = [];
   await page.screenshot({ path: path.join(OUT_DIR, "01-chat-tab.png") });
-  shots.push(await clickTabAndShot(page, tabs, /Luf-App-1542|Luf App/i, "02-path1-luf-app-tab.png"));
+  shots.push(
+    await clickTabAndShot(
+      page,
+      tabs,
+      /Luf-App-1542|Luf App/i,
+      "02-path1-luf-app-tab.png",
+    ),
+  );
   shots.push(
     await clickTabAndShot(
       page,

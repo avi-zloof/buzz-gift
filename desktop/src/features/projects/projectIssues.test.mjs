@@ -107,6 +107,47 @@ test("honors status events from the issue author and repo owner", () => {
   );
 });
 
+test("honors status events from assigned actors and supports 1630 status labels", () => {
+  const ASSIGNEE = "d".repeat(64);
+  const assign = assignmentComment(AUTHOR, [ASSIGNEE], "assign-1");
+  const assigneeInProgress = {
+    ...statusEvent({
+      kind: 1630,
+      pubkey: ASSIGNEE,
+      createdAt: 300,
+    }),
+    tags: [
+      ["e", "e".repeat(64), "", "root"],
+      ["a", REPO_ADDRESS],
+      ["t", "in-progress"],
+    ],
+  };
+
+  const issue = eventToProjectIssue(
+    issueEvent(),
+    [assigneeInProgress],
+    [assign],
+  );
+  assert.equal(issue.status, PROJECT_ISSUE_STATUS.IN_PROGRESS);
+
+  const assigneeInReview = {
+    ...statusEvent({
+      kind: 1630,
+      pubkey: ASSIGNEE,
+      createdAt: 400,
+    }),
+    tags: [
+      ["e", "e".repeat(64), "", "root"],
+      ["a", REPO_ADDRESS],
+      ["t", "in-review"],
+    ],
+  };
+  assert.equal(
+    eventToProjectIssue(issueEvent(), [assigneeInReview], [assign]).status,
+    PROJECT_ISSUE_STATUS.IN_REVIEW,
+  );
+});
+
 test("tag helpers drop malformed value-less tags", () => {
   const event = issueEvent({
     tags: [

@@ -55,13 +55,18 @@ export function allowedActorsForRoot(rootEvent) {
   return allowed;
 }
 
-function latestStatusForIssue(issue, statusEvents) {
+function latestStatusForIssue(issue, statusEvents, assignees = []) {
   const allowedActors = allowedActorsForRoot(issue);
+  for (const assignee of assignees) {
+    if (assignee) allowedActors.add(assignee.toLowerCase());
+  }
   return statusEvents
     .filter(
       (event) =>
         allowedActors.has(event.pubkey.toLowerCase()) &&
-        event.tags.some((tag) => tag[0] === "e" && tag[1] === issue.id),
+        event.tags.some(
+          (tag) => (tag[0] === "e" || tag[0] === "E") && tag[1] === issue.id,
+        ),
     )
     .sort((left, right) => right.created_at - left.created_at)[0];
 }
@@ -72,6 +77,25 @@ function statusFromEvent(issue, statusEvent) {
   // NIP-34 calls 1633 "Draft"; we surface it as Triage for issues. The
   // label-based fallbacks below are client-side heuristics, not protocol.
   if (statusEvent?.kind === 1633) return PROJECT_ISSUE_STATUS.TRIAGE;
+
+  if (statusEvent?.kind === 1630) {
+    const statusLabels = getAllTags(statusEvent, "t").map((label) =>
+      label.toLowerCase(),
+    );
+    if (statusLabels.includes("in-review") || statusLabels.includes("review")) {
+      return PROJECT_ISSUE_STATUS.IN_REVIEW;
+    }
+    if (
+      statusLabels.includes("in-progress") ||
+      statusLabels.includes("active")
+    ) {
+      return PROJECT_ISSUE_STATUS.IN_PROGRESS;
+    }
+    if (statusLabels.includes("triage")) return PROJECT_ISSUE_STATUS.TRIAGE;
+    if (statusLabels.includes("backlog") || statusLabels.includes("open")) {
+      return PROJECT_ISSUE_STATUS.BACKLOG;
+    }
+  }
 
   const labels = getAllTags(issue, "t").map((label) => label.toLowerCase());
   if (labels.includes("in-review") || labels.includes("review")) {
@@ -183,7 +207,6 @@ export function eventToProjectIssue(
   statusEvents = [],
   commentEvents = [],
 ) {
-  const latestStatus = latestStatusForIssue(issue, statusEvents);
   const issueCommentEvents = commentEvents.filter((event) =>
     event.tags.some(
       (tag) => (tag[0] === "e" || tag[0] === "E") && tag[1] === issue.id,
@@ -191,6 +214,11 @@ export function eventToProjectIssue(
   );
   const comments = commentsForIssue(issueCommentEvents);
   const assignmentState = assignmentStateForIssue(issue, issueCommentEvents);
+  const latestStatus = latestStatusForIssue(
+    issue,
+    statusEvents,
+    assignmentState.assignees,
+  );
   const labels = getAllTags(issue, "t");
   const title =
     getTag(issue, "subject") || issue.content.split("\n")[0] || "Untitled task";

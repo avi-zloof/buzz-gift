@@ -1,9 +1,32 @@
 import { invokeTauri } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
 import type {
   AgentTeam,
   CreateTeamInput,
   UpdateTeamInput,
 } from "@/shared/api/types";
+
+const WEB_TEAMS_STORAGE_KEY = "buzz-web-teams.v1";
+
+function readWebTeams(): AgentTeam[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(WEB_TEAMS_STORAGE_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw) as AgentTeam[];
+  } catch {
+    return [];
+  }
+}
+
+function writeWebTeams(teams: AgentTeam[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(WEB_TEAMS_STORAGE_KEY, JSON.stringify(teams));
+  } catch {
+    // ignore
+  }
+}
 
 type RawTeam = {
   id: string;
@@ -38,10 +61,37 @@ function fromRawTeam(team: RawTeam): AgentTeam {
 }
 
 export async function listTeams(): Promise<AgentTeam[]> {
+  if (isWebClient()) {
+    return readWebTeams();
+  }
   return (await invokeTauri<RawTeam[]>("list_teams")).map(fromRawTeam);
 }
 
 export async function createTeam(input: CreateTeamInput): Promise<AgentTeam> {
+  if (isWebClient()) {
+    const id =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `t_${Date.now()}`;
+    const now = new Date().toISOString();
+    const team: AgentTeam = {
+      id,
+      name: input.name,
+      description: input.description ?? null,
+      instructions: input.instructions ?? null,
+      personaIds: input.personaIds,
+      isBuiltin: false,
+      sourceDir: null,
+      isSymlink: false,
+      symlinkTarget: null,
+      version: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const teams = [...readWebTeams(), team];
+    writeWebTeams(teams);
+    return team;
+  }
   return fromRawTeam(
     await invokeTauri<RawTeam>("create_team", {
       input: {
@@ -55,6 +105,25 @@ export async function createTeam(input: CreateTeamInput): Promise<AgentTeam> {
 }
 
 export async function updateTeam(input: UpdateTeamInput): Promise<AgentTeam> {
+  if (isWebClient()) {
+    const teams = readWebTeams();
+    const index = teams.findIndex((t) => t.id === input.id);
+    if (index >= 0) {
+      const existing = teams[index];
+      const updated: AgentTeam = {
+        ...existing,
+        name: input.name,
+        description: input.description ?? existing.description,
+        instructions: input.instructions ?? null,
+        personaIds: input.personaIds,
+        updatedAt: new Date().toISOString(),
+      };
+      teams[index] = updated;
+      writeWebTeams(teams);
+      return updated;
+    }
+    throw new Error("Team not found");
+  }
   return fromRawTeam(
     await invokeTauri<RawTeam>("update_team", {
       input: {
@@ -69,6 +138,11 @@ export async function updateTeam(input: UpdateTeamInput): Promise<AgentTeam> {
 }
 
 export async function deleteTeam(id: string): Promise<void> {
+  if (isWebClient()) {
+    const teams = readWebTeams().filter((t) => t.id !== id);
+    writeWebTeams(teams);
+    return;
+  }
   await invokeTauri("delete_team", { id });
 }
 

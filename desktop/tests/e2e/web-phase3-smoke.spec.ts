@@ -28,7 +28,9 @@ async function saveScreenshot(
 }
 
 test.describe("INT-1281 web browser completeness", () => {
-  test("onboarding assets, harness skip, welcome not stuck", async ({ page }) => {
+  test("onboarding assets, harness skip, welcome not stuck", async ({
+    page,
+  }) => {
     test.setTimeout(540_000);
 
     await clearBrowserStorage(page);

@@ -119,14 +119,17 @@ test("allowlist chips show display names instead of truncated pubkeys", () => {
   assert.match(respondToFieldSource, /aria-label=\{`Remove \$\{chipLabel\}`\}/);
   const chipBlock = respondToFieldSource.slice(
     respondToFieldSource.indexOf("agent-respond-to-chip-label"),
-    respondToFieldSource.indexOf('{deferredQuery.length > 0 ? ('),
+    respondToFieldSource.indexOf("{deferredQuery.length > 0 ? ("),
   );
   assert.doesNotMatch(chipBlock, /<PubKey pubkey=\{pubkey\} \/>/);
 });
 
 test("allowlist chips resolve profiles for edit-loaded pubkeys", () => {
   assert.match(respondToFieldSource, /useUsersBatchQuery\(allowlist/);
-  assert.match(respondToFieldSource, /allowlistProfiles=\{allowlistProfilesQuery\.data\?\.profiles\}/);
+  assert.match(
+    respondToFieldSource,
+    /allowlistProfiles=\{allowlistProfilesQuery\.data\?\.profiles\}/,
+  );
 });
 
 test("search selection remembers display metadata for allowlist chips", () => {

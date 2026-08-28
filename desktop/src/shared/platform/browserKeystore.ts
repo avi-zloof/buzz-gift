@@ -8,6 +8,7 @@ import {
 } from "nostr-tools/pure";
 
 import type { Identity, RelayEvent } from "@/shared/api/types";
+import { truncatePubkey } from "@/shared/lib/pubkey";
 import { readSsoDisplayName } from "@/shared/platform/ssoSessionStorage";
 
 const IDB_NAME = "buzz-web-keystore";
@@ -47,12 +48,9 @@ function base64ToBytes(value: string): Uint8Array {
 function truncatedDisplayName(pubkeyHex: string): string {
   try {
     const npub = npubEncode(pubkeyHex);
-    if (npub.length <= 16) {
-      return npub;
-    }
-    return `${npub.slice(0, 10)}…${npub.slice(-4)}`;
+    return truncatePubkey(npub);
   } catch {
-    return `${pubkeyHex.slice(0, 8)}…${pubkeyHex.slice(-4)}`;
+    return truncatePubkey(pubkeyHex);
   }
 }
 
@@ -239,8 +237,7 @@ export async function getBrowserIdentity(): Promise<Identity> {
     throw new Error("browser keystore has no identity");
   }
 
-  const displayName =
-    readSsoDisplayName() ?? truncatedDisplayName(pubkeyHex);
+  const displayName = readSsoDisplayName() ?? truncatedDisplayName(pubkeyHex);
 
   if (stored && !sessionSecretKey) {
     return {

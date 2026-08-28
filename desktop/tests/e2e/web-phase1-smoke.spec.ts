@@ -34,10 +34,7 @@ async function waitForAgentReply(
       if (!text.includes(prompt)) {
         const botAvatar = row.locator('[role="bot"]');
         const agentOwner = row.locator('[data-testid="message-agent-owner"]');
-        if (
-          (await botAvatar.count()) > 0 ||
-          (await agentOwner.count()) > 0
-        ) {
+        if ((await botAvatar.count()) > 0 || (await agentOwner.count()) > 0) {
           return row;
         }
       }
@@ -70,9 +67,7 @@ test.describe("INT-1276 web Phase 1 smoke", () => {
     const relayAgentCard = page
       .locator('[data-testid^="relay-agent-card-"]')
       .first();
-    const relayAgentName = (await relayAgentCard
-      .isVisible()
-      .catch(() => false))
+    const relayAgentName = (await relayAgentCard.isVisible().catch(() => false))
       ? (await relayAgentCard.locator(".text-base").first().innerText()).trim()
       : "Fizz";
 
@@ -157,7 +152,9 @@ test.describe("INT-1276 web Phase 1 smoke", () => {
     await expect(page.getByText(agentPrompt, { exact: false })).toBeVisible({
       timeout: 30_000,
     });
-    const agentHighlight = page.locator("[data-mention].agent-mention-highlight");
+    const agentHighlight = page.locator(
+      "[data-mention].agent-mention-highlight",
+    );
     if ((await agentHighlight.count()) > 0) {
       await expect(agentHighlight.first()).toBeVisible({ timeout: 15_000 });
     } else {

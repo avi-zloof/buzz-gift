@@ -7,7 +7,30 @@ import type {
   UpdatePersonaInput,
 } from "@/shared/api/types";
 
-const WEB_BUILTIN_PERSONAS: AgentPersona[] = [];
+const WEB_PERSONAS_STORAGE_KEY = "buzz-web-personas.v1";
+
+function readWebPersonas(): AgentPersona[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(WEB_PERSONAS_STORAGE_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw) as AgentPersona[];
+  } catch {
+    return [];
+  }
+}
+
+function writeWebPersonas(personas: AgentPersona[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      WEB_PERSONAS_STORAGE_KEY,
+      JSON.stringify(personas),
+    );
+  } catch {
+    // ignore
+  }
+}
 
 export type RawPersona = {
   id: string;
@@ -69,7 +92,7 @@ export function fromRawPersona(persona: RawPersona): AgentPersona {
 
 export async function listPersonas(): Promise<AgentPersona[]> {
   if (isWebClient()) {
-    return WEB_BUILTIN_PERSONAS;
+    return readWebPersonas();
   }
   return (await invokeTauri<RawPersona[]>("list_personas")).map(fromRawPersona);
 }
@@ -77,6 +100,38 @@ export async function listPersonas(): Promise<AgentPersona[]> {
 export async function createPersona(
   input: CreatePersonaInput,
 ): Promise<AgentPersona> {
+  if (isWebClient()) {
+    const id =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `p_${Date.now()}`;
+    const now = new Date().toISOString();
+    const persona: AgentPersona = {
+      id,
+      displayName: input.displayName,
+      avatarUrl: input.avatarUrl ?? null,
+      systemPrompt: input.systemPrompt,
+      runtime: input.runtime ?? null,
+      model: input.model ?? null,
+      provider: input.provider ?? null,
+      namePool: input.namePool ?? [],
+      isBuiltIn: false,
+      isActive: true,
+      shared: false,
+      sourceTeam: null,
+      catalogSource: input.catalogSource ?? null,
+      envVars: input.envVars ?? {},
+      respondTo:
+        (input.behavior?.respondTo as RespondToMode | undefined) ?? null,
+      respondToAllowlist: input.behavior?.respondToAllowlist ?? [],
+      parallelism: input.behavior?.parallelism ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const personas = [...readWebPersonas(), persona];
+    writeWebPersonas(personas);
+    return persona;
+  }
   return fromRawPersona(
     await invokeTauri<RawPersona>("create_persona", {
       input: {
@@ -118,6 +173,43 @@ function updatePersonaPayload(input: UpdatePersonaInput) {
 export async function updatePersona(
   input: UpdatePersonaInput,
 ): Promise<AgentPersona> {
+  if (isWebClient()) {
+    const personas = readWebPersonas();
+    const index = personas.findIndex((p) => p.id === input.id);
+    if (index >= 0) {
+      const existing = personas[index];
+      const updated: AgentPersona = {
+        ...existing,
+        displayName: input.displayName ?? existing.displayName,
+        avatarUrl:
+          input.avatarUrl !== undefined ? input.avatarUrl : existing.avatarUrl,
+        systemPrompt: input.systemPrompt ?? existing.systemPrompt,
+        runtime: input.runtime !== undefined ? input.runtime : existing.runtime,
+        model: input.model !== undefined ? input.model : existing.model,
+        provider:
+          input.provider !== undefined ? input.provider : existing.provider,
+        namePool: input.namePool ?? existing.namePool,
+        envVars: input.envVars
+          ? { ...existing.envVars, ...input.envVars }
+          : existing.envVars,
+        respondTo:
+          input.behavior?.respondTo !== undefined
+            ? (input.behavior.respondTo as RespondToMode)
+            : existing.respondTo,
+        respondToAllowlist:
+          input.behavior?.respondToAllowlist ?? existing.respondToAllowlist,
+        parallelism:
+          input.behavior?.parallelism !== undefined
+            ? input.behavior.parallelism
+            : existing.parallelism,
+        updatedAt: new Date().toISOString(),
+      };
+      personas[index] = updated;
+      writeWebPersonas(personas);
+      return updated;
+    }
+    throw new Error("Persona not found");
+  }
   const raw = await invokeTauri<RawPersona>("update_persona", {
     input: updatePersonaPayload(input),
   });
@@ -140,6 +232,14 @@ export async function updatePersona(
 export async function updatePersonaAndPublish(
   input: UpdatePersonaInput,
 ): Promise<PersonaSharePublicationResult> {
+  if (isWebClient()) {
+    const persona = await updatePersona(input);
+    return {
+      persona,
+      publicationStatus: "published",
+      relayMessage: null,
+    };
+  }
   return fromRawPublicationResult(
     await invokeTauri<RawPersonaSharePublicationResult>(
       "update_persona_and_publish",
@@ -165,6 +265,11 @@ function fromRawPublicationResult(
 }
 
 export async function deletePersona(id: string): Promise<void> {
+  if (isWebClient()) {
+    const personas = readWebPersonas().filter((p) => p.id !== id);
+    writeWebPersonas(personas);
+    return;
+  }
   await invokeTauri("delete_persona", { id });
 }
 
@@ -172,6 +277,20 @@ export async function setPersonaActive(
   id: string,
   active: boolean,
 ): Promise<AgentPersona> {
+  if (isWebClient()) {
+    const personas = readWebPersonas();
+    const index = personas.findIndex((p) => p.id === id);
+    if (index >= 0) {
+      personas[index] = {
+        ...personas[index],
+        isActive: active,
+        updatedAt: new Date().toISOString(),
+      };
+      writeWebPersonas(personas);
+      return personas[index];
+    }
+    throw new Error("Persona not found");
+  }
   return fromRawPersona(
     await invokeTauri<RawPersona>("set_persona_active", { id, active }),
   );
@@ -181,6 +300,24 @@ export async function setPersonaShared(
   id: string,
   shared: boolean,
 ): Promise<PersonaSharePublicationResult> {
+  if (isWebClient()) {
+    const personas = readWebPersonas();
+    const index = personas.findIndex((p) => p.id === id);
+    if (index >= 0) {
+      personas[index] = {
+        ...personas[index],
+        shared,
+        updatedAt: new Date().toISOString(),
+      };
+      writeWebPersonas(personas);
+      return {
+        persona: personas[index],
+        publicationStatus: "published",
+        relayMessage: null,
+      };
+    }
+    throw new Error("Persona not found");
+  }
   return fromRawPublicationResult(
     await invokeTauri<RawPersonaSharePublicationResult>("set_persona_shared", {
       id,

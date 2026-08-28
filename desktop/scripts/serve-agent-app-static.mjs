@@ -6,15 +6,12 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const port = Number(process.argv[2]);
 const rootArg = process.argv[3];
 
 if (!Number.isInteger(port) || port <= 0 || port > 65535 || !rootArg) {
-  console.error(
-    "usage: serve-agent-app-static.mjs <port> <file-or-directory>",
-  );
+  console.error("usage: serve-agent-app-static.mjs <port> <file-or-directory>");
   process.exit(2);
 }
 

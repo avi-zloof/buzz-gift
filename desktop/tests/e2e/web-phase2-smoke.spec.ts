@@ -31,7 +31,10 @@ async function openFirstChannel(page: import("@playwright/test").Page) {
   });
 }
 
-function messageRowForText(page: import("@playwright/test").Page, text: string) {
+function messageRowForText(
+  page: import("@playwright/test").Page,
+  text: string,
+) {
   return page.getByTestId("message-row").filter({ hasText: text }).last();
 }
 

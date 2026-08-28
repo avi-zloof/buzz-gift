@@ -296,7 +296,7 @@ async function expectWelcomeComposerBannerLayout(page: Page) {
   expect(radii.zIndex).toBe("1");
 }
 
-async function expectWelcomePersonaMention(page: Page) {
+async function _expectWelcomePersonaMention(page: Page) {
   const banner = page.getByTestId("welcome-composer-guide-banner");
   const personaMention = page.getByTestId("welcome-composer-persona-mention");
   await expect(personaMention).toBeVisible();
@@ -564,12 +564,11 @@ async function seedCurrentAvatar(page: Page, avatarUrl: string) {
   });
 }
 
-async function getWelcomeChannelId(page: Page) {
+async function _getWelcomeChannelId(page: Page) {
   const channels = await getMockChannels(page);
   return (
     channels.find(
-      (channel) =>
-        channel.name === "Welcome" && channel.visibility === "open",
+      (channel) => channel.name === "Welcome" && channel.visibility === "open",
     )?.id ?? null
   );
 }

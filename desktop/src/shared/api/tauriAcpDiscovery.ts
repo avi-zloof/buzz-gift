@@ -4,6 +4,8 @@ import {
   invokeTauri,
   type RawAcpRuntimeCatalogEntry,
 } from "@/shared/api/tauri";
+import { isWebClient } from "@/shared/platform/runtime";
+import { isTauri } from "@tauri-apps/api/core";
 
 /**
  * Discover the ACP runtime catalog.
@@ -16,6 +18,9 @@ import {
 export async function discoverAcpRuntimes(options?: {
   force?: boolean;
 }): Promise<AcpRuntimeCatalogEntry[]> {
+  if (isWebClient() || !isTauri()) {
+    return [];
+  }
   const raw = await invokeTauri<RawAcpRuntimeCatalogEntry[]>(
     "discover_acp_providers",
     { force: options?.force ?? false },

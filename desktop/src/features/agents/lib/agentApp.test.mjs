@@ -60,7 +60,13 @@ test("does not pin a relay-only or non-member agent", () => {
     listChannelAgentApps({
       managedAgents: [agent({ backend: { type: "remote" } })],
       members: [
-        { pubkey: LUF, role: "bot", isAgent: true, joinedAt: "", displayName: "x" },
+        {
+          pubkey: LUF,
+          role: "bot",
+          isAgent: true,
+          joinedAt: "",
+          displayName: "x",
+        },
       ],
     }),
     [],
@@ -110,11 +116,14 @@ test("only intranet https, public https, and loopback http app URLs are embeddab
 });
 
 test("agentAppEnvVars writes optional local URL", () => {
-  assert.deepEqual(agentAppEnvVars({ title: "Infra", localUrl: "http://127.0.0.1:9" }), {
-    BUZZ_AGENT_APP: "1",
-    BUZZ_AGENT_APP_TITLE: "Infra",
-    BUZZ_AGENT_APP_LOCAL_URL: "http://127.0.0.1:9",
-  });
+  assert.deepEqual(
+    agentAppEnvVars({ title: "Infra", localUrl: "http://127.0.0.1:9" }),
+    {
+      BUZZ_AGENT_APP: "1",
+      BUZZ_AGENT_APP_TITLE: "Infra",
+      BUZZ_AGENT_APP_LOCAL_URL: "http://127.0.0.1:9",
+    },
+  );
 });
 
 test("lists relay agent profiles with app_url for any channel member role", () => {
@@ -148,8 +157,20 @@ test("channelAgentAppTabLabel uses agent title for public URLs", () => {
       { pubkey: OTHER, name: "google-agent", appUrl: "https://google.com" },
     ],
     members: [
-      { pubkey: LUF, role: "bot", isAgent: true, joinedAt: "", displayName: "Luf-Probe-828" },
-      { pubkey: OTHER, role: "bot", isAgent: true, joinedAt: "", displayName: "google-agent" },
+      {
+        pubkey: LUF,
+        role: "bot",
+        isAgent: true,
+        joinedAt: "",
+        displayName: "Luf-Probe-828",
+      },
+      {
+        pubkey: OTHER,
+        role: "bot",
+        isAgent: true,
+        joinedAt: "",
+        displayName: "google-agent",
+      },
     ],
   });
   assert.equal(channelAgentAppTabLabel(apps, apps[0]), "Luf-Probe-828");

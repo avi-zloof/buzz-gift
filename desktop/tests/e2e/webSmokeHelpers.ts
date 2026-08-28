@@ -37,7 +37,8 @@ export function watchRelayAuth(page: Page) {
   };
 
   const onFrame = (payload: string | Buffer) => {
-    const text = typeof payload === "string" ? payload : payload.toString("utf8");
+    const text =
+      typeof payload === "string" ? payload : payload.toString("utf8");
     if (!text) return;
     state.frames.push(text.slice(0, 200));
     if (text.includes("AUTH") || text.includes('"kind":22242')) {
@@ -123,7 +124,10 @@ export async function joinBuzz2Community(page: Page) {
   await expectWebSkipsCommunityJoinChoice(page);
 }
 
-export async function completeCommunityOnboarding(page: Page, displayName: string) {
+export async function completeCommunityOnboarding(
+  page: Page,
+  displayName: string,
+) {
   await expect(page.getByTestId("community-onboarding-flow")).toBeVisible({
     timeout: 120_000,
   });
@@ -149,7 +153,10 @@ export async function bootWebClient(
   await completeCommunityOnboarding(page, options.displayName);
 }
 
-export async function expectRelayAuth(page: Page, auth: ReturnType<typeof watchRelayAuth>) {
+export async function expectRelayAuth(
+  page: Page,
+  auth: ReturnType<typeof watchRelayAuth>,
+) {
   if (!auth.wsOpened) {
     await page
       .waitForEvent("websocket", { timeout: 120_000 })
@@ -157,14 +164,11 @@ export async function expectRelayAuth(page: Page, auth: ReturnType<typeof watchR
   }
 
   await expect
-    .poll(
-      () => auth.wsOpened && auth.authSent && auth.authOk,
-      {
-        message: `NIP-42 AUTH did not succeed. ws=${auth.wsOpened} sent=${auth.authSent} ok=${auth.authOk} frames=${auth.frames.slice(-8).join(" | ")}`,
-        timeout: 120_000,
-        intervals: [500, 1_000, 2_000, 3_000],
-      },
-    )
+    .poll(() => auth.wsOpened && auth.authSent && auth.authOk, {
+      message: `NIP-42 AUTH did not succeed. ws=${auth.wsOpened} sent=${auth.authSent} ok=${auth.authOk} frames=${auth.frames.slice(-8).join(" | ")}`,
+      timeout: 120_000,
+      intervals: [500, 1_000, 2_000, 3_000],
+    })
     .toBe(true);
   await expect(page.getByTestId("community-apply-error")).toHaveCount(0);
 }
@@ -177,7 +181,10 @@ export async function waitForStableMessageId(
   await expect
     .poll(
       async () => {
-        const row = page.getByTestId("message-row").filter({ hasText: text }).last();
+        const row = page
+          .getByTestId("message-row")
+          .filter({ hasText: text })
+          .last();
         messageId = (await row.getAttribute("data-message-id")) ?? "";
         return messageId.length > 0 && !messageId.startsWith("optimistic-");
       },
